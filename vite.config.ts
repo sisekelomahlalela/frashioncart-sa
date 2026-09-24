@@ -7,6 +7,11 @@ import { defineConfig } from "vite";
 export default defineConfig({
   // Support the existing browser-safe NEXT_PUBLIC_* Supabase variables.
   envPrefix: ["VITE_", "NEXT_PUBLIC_"],
-  plugins: [tanstackStart({ server: { entry: "server" } }), react(), tailwindcss(), nitro()],
+  plugins: [
+    tanstackStart({ srcDirectory: "frontend/src", server: { entry: "server" } }),
+    react(),
+    tailwindcss(),
+    nitro(),
+  ],
   resolve: { tsconfigPaths: true },
 });
