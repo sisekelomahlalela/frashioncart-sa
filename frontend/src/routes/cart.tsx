@@ -328,23 +328,25 @@ function CartPage() {
               <div className="border border-border p-6 sticky top-24">
                 <div className="eyebrow mb-4">Summary</div>
                 <div className="space-y-2.5 text-sm">
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <span>{formatZAR(subtotal)}</span>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4">
+                    <span className="min-w-0">Subtotal</span>
+                    <span className="whitespace-nowrap text-right">{formatZAR(subtotal)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span>Shipping</span>
-                    <span>{shipping === 0 ? "Complimentary" : formatZAR(shipping)}</span>
+                  <div className="space-y-1">
+                    <span className="block">Shipping</span>
+                    <span className="block whitespace-nowrap text-muted-foreground">
+                      {shipping === 0 ? "Complimentary" : formatZAR(shipping)}
+                    </span>
                   </div>
                   {couponApplied && (
-                    <div className="flex justify-between text-emerald-600">
-                      <span>Promo Discount (10%)</span>
-                      <span>−{formatZAR(discount)}</span>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 text-emerald-600">
+                      <span className="min-w-0">Promo Discount (10%)</span>
+                      <span className="whitespace-nowrap text-right">−{formatZAR(discount)}</span>
                     </div>
                   )}
-                  <div className="mt-4 border-t border-border pt-4 flex justify-between text-base font-medium">
-                    <span>Total</span>
-                    <span>{formatZAR(total)}</span>
+                  <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-t border-border pt-4 text-base font-medium">
+                    <span className="min-w-0">Total</span>
+                    <span className="whitespace-nowrap text-right">{formatZAR(total)}</span>
                   </div>
                 </div>
 
@@ -530,7 +532,7 @@ function CartPage() {
                     <select
                       value={addressForm.province}
                       onChange={(e) => setAddressForm({ ...addressForm, province: e.target.value })}
-                      className="w-full border-b border-border bg-transparent py-1.5 text-sm outline-none focus:border-foreground"
+                      className="w-full border border-border bg-secondary px-3 py-2 text-sm text-secondary-foreground outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/30"
                     >
                       {[
                         "Gauteng",
@@ -543,7 +545,7 @@ function CartPage() {
                         "North West",
                         "Northern Cape",
                       ].map((p) => (
-                        <option key={p} value={p}>
+                        <option key={p} value={p} className="bg-background text-foreground">
                           {p}
                         </option>
                       ))}

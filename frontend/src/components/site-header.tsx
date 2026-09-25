@@ -33,7 +33,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between px-6 md:px-10">
         <div className="flex items-center gap-8 min-w-0">
           <button
-            className="md:hidden -ml-1 p-1"
+            className="xl:hidden -ml-1 p-1"
             aria-label="Open menu"
             onClick={() => setMobile(true)}
           >
@@ -45,7 +45,10 @@ export function SiteHeader() {
           >
             <Wordmark />
           </Link>
-          <nav className="hidden md:flex items-center gap-7 text-[13px]" aria-label="Primary">
+          <nav
+            className="hidden xl:flex items-center gap-7 whitespace-nowrap text-[13px]"
+            aria-label="Primary"
+          >
             <Link
               to="/shop"
               activeOptions={{ exact: true, includeHash: true }}
@@ -180,13 +183,13 @@ export function SiteHeader() {
             <>
               <Link
                 to="/login"
-                className="hidden md:inline text-[11px] tracking-[0.2em] uppercase border-b border-foreground pb-0.5"
+                className="hidden xl:inline text-[11px] tracking-[0.2em] uppercase border-b border-foreground pb-0.5"
               >
                 Sign in
               </Link>
               <Link
                 to={accountLink}
-                className="hidden md:inline text-[11px] tracking-[0.2em] uppercase border-b border-foreground pb-0.5"
+                className="hidden xl:inline text-[11px] tracking-[0.2em] uppercase border-b border-foreground pb-0.5"
               >
                 Account
               </Link>
@@ -208,46 +211,46 @@ export function SiteHeader() {
         </div>
       </div>
 
-      {/* Mobile drawer */}
+      {/* Mobile navigation */}
       {mobile && (
-        <div
-          className="fixed inset-0 z-50 bg-foreground/40 md:hidden"
-          onClick={() => setMobile(false)}
-        >
-          <div
-            className="absolute inset-y-0 left-0 w-72 bg-background p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-8 flex items-center justify-between">
-              <Wordmark size="sm" />
-              <button onClick={() => setMobile(false)} aria-label="Close menu">
-                <X className="h-5 w-5" />
+        <div className="border-t border-border bg-background xl:hidden">
+          <div className="mx-auto max-h-[calc(100dvh-4rem)] max-w-[1400px] overflow-y-auto px-6 py-7 md:px-10">
+            <div className="mb-6 flex items-center justify-between">
+              <div className="eyebrow">Explore FrashionCart</div>
+              <button
+                onClick={() => setMobile(false)}
+                aria-label="Close menu"
+                className="grid h-9 w-9 place-items-center border border-border"
+              >
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <nav className="grid gap-4 text-sm">
+            <nav className="grid gap-x-10 gap-y-1 sm:grid-cols-2" aria-label="Mobile navigation">
               <Link to="/shop" onClick={() => setMobile(false)}>
-                Shop
+                <span className="font-display text-3xl">Shop</span>
               </Link>
               <Link to="/shop" hash="women" onClick={() => setMobile(false)}>
-                Women
+                <span className="font-display text-3xl">Women</span>
               </Link>
               <Link to="/shop" hash="men" onClick={() => setMobile(false)}>
-                Men
+                <span className="font-display text-3xl">Men</span>
               </Link>
               <Link to="/shop" hash="unisex" onClick={() => setMobile(false)}>
-                Unisex
+                <span className="font-display text-3xl">Unisex</span>
               </Link>
               <Link to="/brands" onClick={() => setMobile(false)}>
-                Brands
+                <span className="font-display text-3xl">Brands</span>
               </Link>
               <Link to="/sell" onClick={() => setMobile(false)}>
-                Sell on FrashionCart
+                <span className="font-display text-3xl">Sell on FrashionCart</span>
               </Link>
               <Link to="/wishlist" onClick={() => setMobile(false)}>
-                Wishlist
+                <span className="font-display text-3xl">Wishlist</span>
               </Link>
               <Link to={accountLink} onClick={() => setMobile(false)}>
-                {user ? (user.role === "brand" ? "Seller dashboard" : "My account") : "Sign in"}
+                <span className="font-display text-3xl">
+                  {user ? (user.role === "brand" ? "Seller dashboard" : "My account") : "Sign in"}
+                </span>
               </Link>
             </nav>
           </div>
