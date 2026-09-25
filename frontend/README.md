@@ -28,9 +28,9 @@ frontend/src/
 
 ## Path Aliases
 
-| Alias | Resolves to |
-|---|---|
-| `@/*` | `frontend/src/*` (all frontend source) |
+| Alias       | Resolves to                                    |
+| ----------- | ---------------------------------------------- |
+| `@/*`       | `frontend/src/*` (all frontend source)         |
 | `@shared/*` | `shared/*` (shared types, pricing, validation) |
 
 ## Shared Code

@@ -1,6 +1,7 @@
 # FrashionCart Monorepo Restructuring Report
 
 ## 1. Old Structure
+
 The original application was a monolithic Vite/TanStack Start structure combined with Supabase migrations at the root, leading to a disorganized root directory with overlapping concerns:
 
 ```
@@ -18,6 +19,7 @@ c:\Projects\frashioncart\
 ```
 
 ## 2. New Structure
+
 The application has been restructured into a clean, logical monorepo separating frontend, backend, shared business logic, databases, tests, and documentation, **without breaking TanStack routing** or existing features.
 
 ```
@@ -49,6 +51,7 @@ c:\Projects\frashioncart\
 ```
 
 ## 3. Files Moved
+
 - All 21 `0*.sql` files from `/` → `/database/migrations/`
 - `database.types.ts` from `/` → `/shared/types/database.types.ts`
 - `src/lib/pricing.ts` → `/shared/constants/pricing.ts`
@@ -59,11 +62,14 @@ c:\Projects\frashioncart\
 - `README (2).md` → `/docs/SPECIFICATION.md`
 
 ## 4. Files Deleted (Duplicates/Obsolete)
+
 - `backend/services/email.ts`: Deleted because it was an accidental duplicate of `backend/email/index.ts`.
 - `src/types/database.ts`: Deleted because it was an outdated, incomplete 362-line schema file that was never imported by any active code.
 
 ## 5. Imports Updated
+
 A new `@shared/*` alias was introduced. The following 11 imports were updated to ensure the frontend cleanly references shared types and utilities:
+
 - `frontend/src/lib/orders-store.tsx`: Updated pricing & validation imports.
 - `frontend/src/routes/account/invoices.tsx`: Updated pricing import.
 - `frontend/src/routes/cart.tsx`: Updated pricing import.
@@ -77,6 +83,7 @@ A new `@shared/*` alias was introduced. The following 11 imports were updated to
 - `frontend/src/lib/supabase/server.ts`: Updated `database.types` import.
 
 ## 6. Configuration Changes
+
 - **`tsconfig.json`**:
   - Updated `include` array to scan `frontend/src` and `shared`.
   - Updated `@/*` alias to point to `./frontend/src/*`.
@@ -89,6 +96,7 @@ A new `@shared/*` alias was introduced. The following 11 imports were updated to
   - Updated CSS path from `src/styles.css` to `frontend/src/styles.css`.
 
 ## 7. Tests Performed
+
 - **Unit Tests (`npm install -D vitest && npx vitest run`)**: Wrote and executed 77 automated unit tests across 3 files:
   - `pricing.test.ts`: Verified South African VAT logic, R1,500 shipping bounds, and discount calculations.
   - `validation.test.ts`: Verified all Zod schemas, defensive XSS checks (`sanitizeImageUrl`), and phone formatting.
@@ -99,10 +107,13 @@ A new `@shared/*` alias was introduced. The following 11 imports were updated to
 - **Secret Audit (`npx tsx scripts/dev/secret-audit.ts`)**: Confirmed no hardcoded production secrets, API keys, or database credentials were accidentally exposed to frontend code.
 
 ## 8. Build Result
+
 **Success.** `npm run build` completed with `0 errors`.
+
 - All TanStack routes generated properly.
 - Nitro server successfully bundled.
 - All styles, components, and layout files resolved correctly.
 
 ## 9. Remaining Issues
+
 There are **zero remaining functional issues**. The reorganization achieved "CLEAN ORGANIZATION WITHOUT BREAKING FUNCTIONALITY", strictly preserving all business logic, UI behavior, database interactions, and backend routines.

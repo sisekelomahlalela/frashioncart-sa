@@ -112,11 +112,15 @@ describe("signupSchema", () => {
 
 describe("loginSchema", () => {
   it("accepts email + password", () => {
-    expect(loginSchema.safeParse({ email: "user@example.com", password: "anypassword" }).success).toBe(true);
+    expect(
+      loginSchema.safeParse({ email: "user@example.com", password: "anypassword" }).success,
+    ).toBe(true);
   });
 
   it("accepts a Brand ID (FC-BR-XXXXXXXXXXXX) as email field", () => {
-    expect(loginSchema.safeParse({ email: "FC-BR-ABCD12345678", password: "pw" }).success).toBe(true);
+    expect(loginSchema.safeParse({ email: "FC-BR-ABCD12345678", password: "pw" }).success).toBe(
+      true,
+    );
   });
 
   it("rejects empty password", () => {
@@ -211,7 +215,9 @@ describe("productSchema", () => {
 
 describe("sanitizeImageUrl", () => {
   it("allows https:// URLs", () => {
-    expect(sanitizeImageUrl("https://cdn.example.com/image.jpg")).toBe("https://cdn.example.com/image.jpg");
+    expect(sanitizeImageUrl("https://cdn.example.com/image.jpg")).toBe(
+      "https://cdn.example.com/image.jpg",
+    );
   });
 
   it("allows data:image/ URLs", () => {

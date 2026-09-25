@@ -11,15 +11,18 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as R403RouteImport } from './routes/403'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BrandsRouteImport } from './routes/brands'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SellRouteImport } from './routes/sell'
 import { Route as SellerRouteImport } from './routes/seller'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as AccountAddressesRouteImport } from './routes/account/addresses'
 import { Route as AccountCouponsRouteImport } from './routes/account/coupons'
@@ -50,6 +53,11 @@ const R403Route = R403RouteImport.update({
   path: '/403',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
@@ -75,6 +83,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SellRoute = SellRouteImport.update({
   id: '/sell',
   path: '/sell',
@@ -93,6 +106,11 @@ const ShopRoute = ShopRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WishlistRoute = WishlistRouteImport.update({
@@ -196,15 +214,18 @@ const AccountSettingsSecurityRoute = AccountSettingsSecurityRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/403': typeof R403Route
+  '/about': typeof AboutRoute
   '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRoute
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
   '/sell': typeof SellRoute
   '/seller': typeof SellerRoute
   '/shop': typeof ShopRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
   '/wishlist': typeof WishlistRoute
   '/account/addresses': typeof AccountAddressesRoute
   '/account/coupons': typeof AccountCouponsRoute
@@ -228,15 +249,18 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/403': typeof R403Route
+  '/about': typeof AboutRoute
   '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRoute
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
   '/sell': typeof SellRoute
   '/seller': typeof SellerRoute
   '/shop': typeof ShopRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
   '/wishlist': typeof WishlistRoute
   '/account/addresses': typeof AccountAddressesRoute
   '/account/coupons': typeof AccountCouponsRoute
@@ -261,15 +285,18 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/403': typeof R403Route
+  '/about': typeof AboutRoute
   '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRoute
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
   '/sell': typeof SellRoute
   '/seller': typeof SellerRoute
   '/shop': typeof ShopRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
   '/wishlist': typeof WishlistRoute
   '/account/addresses': typeof AccountAddressesRoute
   '/account/coupons': typeof AccountCouponsRoute
@@ -295,15 +322,18 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/403'
+    | '/about'
     | '/account'
     | '/admin'
     | '/brands'
     | '/cart'
     | '/login'
+    | '/privacy'
     | '/sell'
     | '/seller'
     | '/shop'
     | '/signup'
+    | '/terms'
     | '/wishlist'
     | '/account/addresses'
     | '/account/coupons'
@@ -327,15 +357,18 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/403'
+    | '/about'
     | '/account'
     | '/admin'
     | '/brands'
     | '/cart'
     | '/login'
+    | '/privacy'
     | '/sell'
     | '/seller'
     | '/shop'
     | '/signup'
+    | '/terms'
     | '/wishlist'
     | '/account/addresses'
     | '/account/coupons'
@@ -359,15 +392,18 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/403'
+    | '/about'
     | '/account'
     | '/admin'
     | '/brands'
     | '/cart'
     | '/login'
+    | '/privacy'
     | '/sell'
     | '/seller'
     | '/shop'
     | '/signup'
+    | '/terms'
     | '/wishlist'
     | '/account/addresses'
     | '/account/coupons'
@@ -392,15 +428,18 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   R403Route: typeof R403Route
+  AboutRoute: typeof AboutRoute
   AccountRoute: typeof AccountRouteWithChildren
   AdminRoute: typeof AdminRoute
   BrandsRoute: typeof BrandsRoute
   CartRoute: typeof CartRoute
   LoginRoute: typeof LoginRoute
+  PrivacyRoute: typeof PrivacyRoute
   SellRoute: typeof SellRoute
   SellerRoute: typeof SellerRoute
   ShopRoute: typeof ShopRoute
   SignupRoute: typeof SignupRoute
+  TermsRoute: typeof TermsRoute
   WishlistRoute: typeof WishlistRoute
   BrandSlugRoute: typeof BrandSlugRoute
   ProductIdRoute: typeof ProductIdRoute
@@ -420,6 +459,13 @@ declare module '@tanstack/react-router' {
       path: '/403'
       fullPath: '/403'
       preLoaderRoute: typeof R403RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account': {
@@ -457,6 +503,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sell': {
       id: '/sell'
       path: '/sell'
@@ -483,6 +536,13 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/wishlist': {
@@ -675,15 +735,18 @@ const AccountRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R403Route: R403Route,
+  AboutRoute: AboutRoute,
   AccountRoute: AccountRouteWithChildren,
   AdminRoute: AdminRoute,
   BrandsRoute: BrandsRoute,
   CartRoute: CartRoute,
   LoginRoute: LoginRoute,
+  PrivacyRoute: PrivacyRoute,
   SellRoute: SellRoute,
   SellerRoute: SellerRoute,
   ShopRoute: ShopRoute,
   SignupRoute: SignupRoute,
+  TermsRoute: TermsRoute,
   WishlistRoute: WishlistRoute,
   BrandSlugRoute: BrandSlugRoute,
   ProductIdRoute: ProductIdRoute,

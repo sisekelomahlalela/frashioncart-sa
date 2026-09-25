@@ -171,7 +171,10 @@ function ProductDetail() {
                 <div className="eyebrow">
                   Size {requiresSize && <span className="text-destructive">*</span>}
                 </div>
-                <button className="text-[11px] uppercase tracking-widest underline underline-offset-4">
+                <button
+                  disabled
+                  className="text-[11px] uppercase tracking-widest underline underline-offset-4 opacity-50 cursor-not-allowed"
+                >
                   Size guide
                 </button>
               </div>

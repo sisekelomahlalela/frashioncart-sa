@@ -325,7 +325,10 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       return {
         id: `item_${orderId}_${idx + 1}`,
         orderId,
-        sellerId: (line.product as any).ownerId || line.product.brandSlug || "brand_fc",
+        sellerId:
+          (line.product as Product & { ownerId?: string }).ownerId ||
+          line.product.brandSlug ||
+          "brand_fc",
         brandName: line.product.brand,
         brandSlug: line.product.brandSlug,
         productId: line.product.id,

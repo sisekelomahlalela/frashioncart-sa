@@ -19,7 +19,10 @@ describe("verifyPayFastSignature", () => {
     originalDigest = crypto.subtle.digest;
     crypto.subtle.digest = async (algo, data) => {
       if (algo === "MD5") {
-        return nodeCrypto.createHash("md5").update(new Uint8Array(data as ArrayBuffer)).digest().buffer;
+        return nodeCrypto
+          .createHash("md5")
+          .update(new Uint8Array(data as ArrayBuffer))
+          .digest().buffer;
       }
       return originalDigest(algo, data);
     };
@@ -88,9 +91,7 @@ describe("validatePayFastWithHost", () => {
   });
 
   it("returns false when provider responds with non-VALID body", async () => {
-    vi.stubGlobal("fetch", async () =>
-      new Response("INVALID", { status: 200 }),
-    );
+    vi.stubGlobal("fetch", async () => new Response("INVALID", { status: 200 }));
 
     const payload: PayFastPayload = { m_payment_id: "123", signature: "sig" };
     const result = await validatePayFastWithHost(payload, false);
@@ -100,9 +101,7 @@ describe("validatePayFastWithHost", () => {
   });
 
   it("returns true when provider responds with 'VALID'", async () => {
-    vi.stubGlobal("fetch", async () =>
-      new Response("VALID", { status: 200 }),
-    );
+    vi.stubGlobal("fetch", async () => new Response("VALID", { status: 200 }));
 
     const payload: PayFastPayload = { m_payment_id: "123", signature: "sig" };
     const result = await validatePayFastWithHost(payload, false);

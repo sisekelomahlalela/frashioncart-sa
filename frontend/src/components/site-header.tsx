@@ -46,22 +46,53 @@ export function SiteHeader() {
             <Wordmark />
           </Link>
           <nav className="hidden md:flex items-center gap-7 text-[13px]" aria-label="Primary">
-            <Link to="/shop" className="hover:opacity-60 transition-opacity">
+            <Link
+              to="/shop"
+              activeOptions={{ exact: true, includeHash: true }}
+              activeProps={{ className: "opacity-100 font-medium" }}
+              className="opacity-60 hover:opacity-100 transition-opacity"
+            >
               Shop
             </Link>
-            <Link to="/shop" hash="women" className="hover:opacity-60">
+            <Link
+              to="/shop"
+              hash="women"
+              activeOptions={{ includeHash: true }}
+              activeProps={{ className: "opacity-100 font-medium" }}
+              className="opacity-60 hover:opacity-100 transition-opacity"
+            >
               Women
             </Link>
-            <Link to="/shop" hash="men" className="hover:opacity-60">
+            <Link
+              to="/shop"
+              hash="men"
+              activeOptions={{ includeHash: true }}
+              activeProps={{ className: "opacity-100 font-medium" }}
+              className="opacity-60 hover:opacity-100 transition-opacity"
+            >
               Men
             </Link>
-            <Link to="/shop" hash="unisex" className="hover:opacity-60">
+            <Link
+              to="/shop"
+              hash="unisex"
+              activeOptions={{ includeHash: true }}
+              activeProps={{ className: "opacity-100 font-medium" }}
+              className="opacity-60 hover:opacity-100 transition-opacity"
+            >
               Unisex
             </Link>
-            <Link to="/brands" className="hover:opacity-60">
+            <Link
+              to="/brands"
+              activeProps={{ className: "opacity-100 font-medium" }}
+              className="opacity-60 hover:opacity-100 transition-opacity"
+            >
               Brands
             </Link>
-            <Link to="/sell" className="hover:opacity-60">
+            <Link
+              to="/sell"
+              activeProps={{ className: "opacity-100 font-medium" }}
+              className="opacity-60 hover:opacity-100 transition-opacity"
+            >
               Sell
             </Link>
           </nav>
@@ -197,13 +228,13 @@ export function SiteHeader() {
               <Link to="/shop" onClick={() => setMobile(false)}>
                 Shop
               </Link>
-              <Link to="/shop" onClick={() => setMobile(false)}>
+              <Link to="/shop" hash="women" onClick={() => setMobile(false)}>
                 Women
               </Link>
-              <Link to="/shop" onClick={() => setMobile(false)}>
+              <Link to="/shop" hash="men" onClick={() => setMobile(false)}>
                 Men
               </Link>
-              <Link to="/shop" onClick={() => setMobile(false)}>
+              <Link to="/shop" hash="unisex" onClick={() => setMobile(false)}>
                 Unisex
               </Link>
               <Link to="/brands" onClick={() => setMobile(false)}>
