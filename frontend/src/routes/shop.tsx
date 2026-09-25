@@ -12,7 +12,7 @@ import {
   type Product,
 } from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
-import { X, SlidersHorizontal } from "lucide-react";
+import { X, SlidersHorizontal, Search, RotateCcw, ShoppingBag } from "lucide-react";
 
 export const Route = createFileRoute("/shop")({
   head: () => ({ meta: [{ title: "Shop — FrashionCart S.A" }] }),
@@ -87,7 +87,6 @@ function Shop() {
   else if (sort === "discount")
     items = [...items].sort((a, b) => (b.discountPct ?? 0) - (a.discountPct ?? 0));
   else if (sort === "rating") items = [...items].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
-  // 'new' is already the default order from products-store
 
   const reset = () => {
     setCat(null);
@@ -100,19 +99,11 @@ function Shop() {
     setQ("");
   };
 
-  const activeCount = [
-    cat,
-    gender,
-    brand,
-    size,
-    color,
-    minRating ? "r" : null,
-    maxPrice < 15000 ? "p" : null,
-    q,
-  ].filter(Boolean).length;
+  const activeCount = [cat, gender, brand, size, color, minRating ? "r" : null, maxPrice < 15000 ? "p" : null, q]
+    .filter(Boolean).length;
 
   const filtersPanel = (
-    <div className="space-y-8 text-sm">
+    <div className="space-y-7 text-sm">
       <FilterGroup title="Category">
         <ChipList items={categories} value={cat} onChange={setCat} />
       </FilterGroup>
@@ -132,7 +123,11 @@ function Shop() {
               key={c.name}
               onClick={() => setColor(color === c.name ? null : c.name)}
               aria-label={c.name}
-              className={`flex items-center gap-2 border px-2 py-1 text-[11px] uppercase tracking-widest ${color === c.name ? "border-foreground" : "border-border"}`}
+              className={`flex items-center gap-2 border px-2 py-1 text-[11px] uppercase tracking-widest transition-all ${
+                color === c.name
+                  ? "border-primary bg-primary/5 text-primary"
+                  : "border-border hover:border-foreground/50"
+              }`}
             >
               <span
                 className="inline-block h-3 w-3 rounded-full border border-border"
@@ -151,62 +146,93 @@ function Shop() {
           step={100}
           value={maxPrice}
           onChange={(e) => setMaxPrice(parseInt(e.target.value))}
-          className="w-full accent-foreground"
+          className="w-full accent-primary"
         />
+        <div className="mt-1.5 flex justify-between text-[10px] text-muted-foreground">
+          <span>R500</span>
+          <span>R15 000</span>
+        </div>
       </FilterGroup>
       <FilterGroup title="Minimum rating">
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           {[0, 4, 4.5, 4.8].map((r) => (
             <button
               key={r}
               onClick={() => setMinRating(r)}
-              className={`border px-3 py-1.5 text-[11px] uppercase tracking-widest ${minRating === r ? "border-foreground bg-foreground text-background" : "border-border"}`}
+              className={`border px-3 py-1.5 text-[11px] uppercase tracking-widest transition-all ${
+                minRating === r
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border hover:border-foreground/50"
+              }`}
             >
               {r === 0 ? "Any" : `${r}★+`}
             </button>
           ))}
         </div>
       </FilterGroup>
-      <button
-        onClick={reset}
-        className="text-[11px] uppercase tracking-widest border-b border-foreground pb-0.5"
-      >
-        Reset filters
-      </button>
+
+      {activeCount > 0 && (
+        <button
+          onClick={reset}
+          className="flex items-center gap-2 text-[11px] uppercase tracking-widest text-primary hover:text-primary/70 transition-colors"
+        >
+          <RotateCcw className="h-3 w-3" /> Reset all filters
+        </button>
+      )}
     </div>
   );
 
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader />
-      <div className="mx-auto max-w-[1400px] px-6 py-12 md:px-10">
+      <div className="mx-auto max-w-[1440px] px-6 py-12 md:px-10">
+        {/* Page heading */}
         <div className="eyebrow mb-3">Marketplace</div>
         <h1 className="font-display text-5xl md:text-6xl mb-8">
-          {gender ? `${gender}` : (cat ?? "Everything")}
-          <span className="text-muted-foreground">.</span>
+          {gender ? `${gender}` : cat ?? "Everything"}
+          <span className="text-primary">.</span>
         </h1>
 
+        {/* Search + sort bar */}
         <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-border pb-5">
+          {/* Mobile filter button */}
           <button
             onClick={() => setFiltersOpen(true)}
-            className="md:hidden inline-flex items-center gap-2 border border-border px-4 py-2 text-[11px] uppercase tracking-widest w-fit"
+            className="md:hidden btn-outline w-fit"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" /> Filters{" "}
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters
             {activeCount > 0 && (
-              <span className="bg-foreground text-background px-1.5">{activeCount}</span>
+              <span className="badge badge-primary ml-1">{activeCount}</span>
             )}
           </button>
-          <div className="flex flex-1 gap-3">
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search products or brands"
-              className="w-full border-b border-foreground/40 bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground focus:border-foreground"
-            />
+
+          <div className="flex flex-1 items-center gap-3">
+            {/* Search */}
+            <div className="relative flex-1">
+              <Search className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search products or brands"
+                className="w-full border-b border-border bg-transparent py-2 pl-6 text-sm outline-none placeholder:text-muted-foreground focus:border-primary transition-colors"
+              />
+              {q && (
+                <button
+                  onClick={() => setQ("")}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Sort */}
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value as Sort)}
-              className="border-b border-foreground/40 bg-transparent py-2 text-sm outline-none"
+              className="border-b border-border bg-transparent py-2 text-sm text-foreground outline-none cursor-pointer hover:border-primary transition-colors focus:border-primary"
             >
               <option value="new">Newest</option>
               <option value="trending">Trending</option>
@@ -218,12 +244,33 @@ function Shop() {
           </div>
         </div>
 
-        <div className="grid gap-10 md:grid-cols-[240px_1fr]">
-          <aside className="hidden md:block sticky top-24 self-start">{filtersPanel}</aside>
+        {/* Grid layout */}
+        <div className="grid gap-10 md:grid-cols-[220px_1fr]">
+          {/* Desktop sidebar filters */}
+          <aside className="hidden md:block sticky top-24 self-start">
+            {activeCount > 0 && (
+              <div className="mb-5 flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">{activeCount} filter{activeCount !== 1 ? "s" : ""} active</span>
+                <button
+                  onClick={reset}
+                  className="text-[11px] text-primary hover:text-primary/70 transition-colors"
+                >
+                  Reset
+                </button>
+              </div>
+            )}
+            {filtersPanel}
+          </aside>
 
+          {/* Product grid */}
           <div>
-            <div className="mb-6 text-xs text-muted-foreground">
-              {items.length} pieces from {new Set(items.map((i) => i.brand)).size} brands
+            <div className="mb-5 text-xs text-muted-foreground">
+              {!loading && (
+                <>
+                  {items.length} piece{items.length !== 1 ? "s" : ""} from{" "}
+                  {new Set(items.map((i) => i.brand)).size} brand{new Set(items.map((i) => i.brand)).size !== 1 ? "s" : ""}
+                </>
+              )}
             </div>
             {loading ? (
               <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 md:gap-x-6">
@@ -232,16 +279,17 @@ function Shop() {
                 ))}
               </div>
             ) : items.length === 0 ? (
-              <div className="py-24 text-center text-sm text-muted-foreground">
-                Nothing here yet — try another filter.
-                <div className="mt-4">
-                  <button
-                    onClick={reset}
-                    className="text-[11px] uppercase tracking-widest border-b border-foreground pb-0.5"
-                  >
-                    Reset filters
-                  </button>
+              <div className="py-24 text-center">
+                <div className="mx-auto mb-5 h-14 w-14 rounded-full bg-secondary grid place-items-center text-muted-foreground">
+                  <ShoppingBag className="h-6 w-6" />
                 </div>
+                <h3 className="font-display text-2xl mb-2">Nothing matches your filters.</h3>
+                <p className="text-sm text-muted-foreground mb-6">
+                  Try adjusting or clearing your filters to see more pieces.
+                </p>
+                <button onClick={reset} className="btn-primary mx-auto">
+                  <RotateCcw className="h-3.5 w-3.5" /> Reset filters
+                </button>
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 md:gap-x-6">
@@ -254,18 +302,30 @@ function Shop() {
         </div>
       </div>
 
+      {/* Mobile filter drawer */}
       {filtersOpen && (
         <div
-          className="fixed inset-0 z-50 bg-foreground/40 md:hidden"
+          className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm md:hidden"
           onClick={() => setFiltersOpen(false)}
         >
           <div
-            className="absolute inset-y-0 right-0 w-80 max-w-full overflow-y-auto bg-background p-6"
+            className="absolute inset-y-0 right-0 w-80 max-w-full overflow-y-auto bg-background p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-6 flex items-center justify-between">
-              <div className="eyebrow">Filters</div>
-              <button onClick={() => setFiltersOpen(false)} aria-label="Close filters">
+              <div>
+                <div className="eyebrow">Filters</div>
+                {activeCount > 0 && (
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    {activeCount} active
+                  </div>
+                )}
+              </div>
+              <button
+                onClick={() => setFiltersOpen(false)}
+                aria-label="Close filters"
+                className="p-2 text-muted-foreground hover:text-foreground transition-colors"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -305,7 +365,11 @@ function ChipList({
         <button
           key={it}
           onClick={() => onChange(value === it ? null : it)}
-          className={`border ${small ? "px-2.5 py-1" : "px-3 py-1.5"} text-[11px] uppercase tracking-widest ${value === it ? "border-foreground bg-foreground text-background" : "border-border hover:border-foreground"}`}
+          className={`border ${small ? "px-2.5 py-1" : "px-3 py-1.5"} text-[11px] uppercase tracking-widest transition-all ${
+            value === it
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border hover:border-foreground/50"
+          }`}
         >
           {it}
         </button>

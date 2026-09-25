@@ -7,7 +7,7 @@ import { categoriesForProduct, formatZAR, priceAfterDiscount } from "@/lib/mock-
 import { useProducts } from "@/lib/products-store";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
-import { Heart, RotateCcw, Shield, Check, Star } from "lucide-react";
+import { Heart, RotateCcw, Shield, Check, Star, ChevronLeft, Truck } from "lucide-react";
 import { getProductReviews, submitProductReview, type ProductReview } from "@/lib/reviews";
 import { useAuth } from "@/lib/auth-store";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
@@ -54,13 +54,16 @@ function ProductDetail() {
     return (
       <div className="min-h-screen bg-background">
         <SiteHeader />
-        <div className="mx-auto max-w-[1400px] px-6 py-24 text-center">
+        <div className="mx-auto max-w-[1440px] px-6 py-24 text-center">
+          <div className="mx-auto mb-5 h-14 w-14 rounded-full bg-secondary grid place-items-center text-muted-foreground">
+            <Heart className="h-6 w-6" />
+          </div>
           <div className="eyebrow mb-3">404</div>
-          <h1 className="font-display text-4xl">Piece not found</h1>
-          <Link
-            to="/shop"
-            className="mt-6 inline-block border-b border-foreground pb-0.5 text-xs uppercase tracking-widest"
-          >
+          <h1 className="font-display text-4xl mb-4">Piece not found.</h1>
+          <p className="text-sm text-muted-foreground mb-8">
+            This piece may no longer be available.
+          </p>
+          <Link to="/shop" className="btn-primary inline-flex">
             Back to shop
           </Link>
         </div>
@@ -73,6 +76,7 @@ function ProductDetail() {
   const requiresSize = product.sizes.length > 1;
   const wished = has(product.id);
   const discounted = priceAfterDiscount(product);
+  const hasDiscount = product.discountPct && product.discountPct > 0;
 
   const addToBag = () => {
     if (pending) return;
@@ -86,73 +90,126 @@ function ProductDetail() {
     setTimeout(() => {
       setAdded(true);
       setPending(false);
-      setTimeout(() => setAdded(false), 1600);
+      setTimeout(() => setAdded(false), 2000);
     }, 200);
   };
+
+  const avgRating =
+    reviews.length > 0
+      ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+      : product.rating ?? 0;
 
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader />
-      <div className="mx-auto max-w-[1400px] px-6 py-8 md:px-10">
+      <div className="mx-auto max-w-[1440px] px-6 py-8 md:px-10">
+        {/* Breadcrumb */}
         <nav
-          className="mb-6 text-[11px] uppercase tracking-widest text-muted-foreground"
+          className="mb-8 flex items-center gap-2 text-[11px] uppercase tracking-widest text-muted-foreground"
           aria-label="Breadcrumb"
         >
-          <Link to="/">Home</Link> / <Link to="/shop">Shop</Link> /{" "}
+          <Link to="/" className="hover:text-primary transition-colors flex items-center gap-1">
+            <ChevronLeft className="h-3 w-3" /> Home
+          </Link>
+          <span>/</span>
+          <Link to="/shop" className="hover:text-primary transition-colors">Shop</Link>
+          <span>/</span>
           <span className="text-foreground">{product.name}</span>
         </nav>
 
-        <div className="grid gap-10 md:grid-cols-2">
-          <div className="aspect-[3/4] overflow-hidden bg-muted">
+        {/* Main product grid */}
+        <div className="grid gap-10 md:grid-cols-2 lg:gap-16">
+          {/* Product image */}
+          <div className="aspect-[3/4] overflow-hidden bg-muted relative group">
             <img
               src={product.image}
               alt={product.name}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
               width={900}
               height={1100}
             />
+            {/* Badges overlay */}
+            <div className="absolute left-4 top-4 flex flex-col gap-1.5">
+              {product.isNew && <span className="badge badge-primary">New arrival</span>}
+              {product.trending && <span className="badge badge-ink">Trending</span>}
+              {hasDiscount && <span className="badge badge-accent text-ink">−{product.discountPct}%</span>}
+            </div>
           </div>
 
-          <div className="md:pl-6 lg:pl-12">
+          {/* Product info */}
+          <div className="md:pl-4 lg:pl-8">
+            {/* Brand + categories */}
             <div className="eyebrow mb-3">
               <Link
                 to="/brand/$slug"
                 params={{ slug: product.brandSlug }}
-                className="hover:text-foreground"
+                className="text-primary hover:text-primary/70 transition-colors"
               >
                 {product.brand}
-              </Link>{" "}
-              · {categoriesForProduct(product).join(", ")} · {product.gender}
+              </Link>
+              {" · "}
+              {categoriesForProduct(product).join(", ")} · {product.gender}
             </div>
+
+            {/* Name */}
             <h1 className="font-display text-4xl md:text-5xl leading-tight">{product.name}</h1>
+
+            {/* Rating summary */}
+            {avgRating > 0 && (
+              <div className="mt-3 flex items-center gap-2">
+                <div className="flex items-center gap-0.5">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star
+                      key={i}
+                      className={`h-3.5 w-3.5 ${
+                        i < Math.round(avgRating) ? "fill-accent text-accent" : "text-border"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {avgRating.toFixed(1)} ({reviews.length > 0 ? reviews.length : "no"} review{reviews.length !== 1 ? "s" : ""})
+                </span>
+              </div>
+            )}
+
+            {/* Price */}
             <div className="mt-6 flex items-baseline gap-3">
-              <div className="text-xl">{formatZAR(discounted)}</div>
-              {product.discountPct ? (
+              <div className="text-2xl font-medium">{formatZAR(discounted)}</div>
+              {hasDiscount && (
                 <>
                   <div className="text-sm text-muted-foreground line-through">
                     {formatZAR(product.price)}
                   </div>
-                  <div className="bg-foreground px-2 py-0.5 text-[10px] uppercase tracking-widest text-background">
-                    −{product.discountPct}%
-                  </div>
+                  <div className="badge badge-accent text-ink">−{product.discountPct}%</div>
                 </>
-              ) : null}
+              )}
             </div>
 
-            <p className="mt-8 text-sm leading-relaxed text-muted-foreground max-w-md">
+            {/* Description */}
+            <p className="mt-7 text-sm leading-relaxed text-muted-foreground max-w-md">
               {product.description}
             </p>
 
+            {/* Colour selector */}
             {product.colors.length > 0 && (
               <div className="mt-8">
-                <div className="eyebrow mb-3">Colour · {color}</div>
+                <div className="eyebrow mb-3">
+                  Colour{color && (
+                    <span className="ml-2 normal-case tracking-normal text-foreground font-sans text-xs">· {color}</span>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {product.colors.map((c) => (
                     <button
                       key={c.name}
                       onClick={() => setColor(c.name)}
                       aria-label={c.name}
-                      className={`flex items-center gap-2 border px-2.5 py-1.5 text-[11px] uppercase tracking-widest ${color === c.name ? "border-foreground" : "border-border"}`}
+                      className={`flex items-center gap-2 border px-2.5 py-1.5 text-[11px] uppercase tracking-widest transition-all ${
+                        color === c.name
+                          ? "border-primary text-primary bg-primary/5"
+                          : "border-border hover:border-foreground/50"
+                      }`}
                     >
                       <span
                         className="inline-block h-3.5 w-3.5 rounded-full border border-border"
@@ -166,19 +223,21 @@ function ProductDetail() {
               </div>
             )}
 
+            {/* Size selector */}
             <div className="mt-8">
               <div className="flex items-center justify-between mb-3">
                 <div className="eyebrow">
-                  Size {requiresSize && <span className="text-destructive">*</span>}
+                  Size{" "}
+                  {requiresSize && <span className="text-destructive">*</span>}
                 </div>
                 <button
                   disabled
-                  className="text-[11px] uppercase tracking-widest underline underline-offset-4 opacity-50 cursor-not-allowed"
+                  className="text-[11px] uppercase tracking-widest text-muted-foreground underline underline-offset-4 opacity-50 cursor-not-allowed"
                 >
                   Size guide
                 </button>
               </div>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-5 gap-2 sm:grid-cols-6">
                 {product.sizes.map((s) => (
                   <button
                     key={s}
@@ -186,94 +245,156 @@ function ProductDetail() {
                       setSize(s);
                       setSizeErr(false);
                     }}
-                    className={`border py-3 text-sm ${size === s ? "border-foreground bg-foreground text-background" : "border-border hover:border-foreground"}`}
+                    className={`border py-3 text-sm transition-all ${
+                      size === s
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border hover:border-foreground/50"
+                    }`}
                   >
                     {s}
                   </button>
                 ))}
               </div>
               {sizeErr && (
-                <div className="mt-2 text-xs text-destructive">Please select a size.</div>
+                <p className="mt-2 text-xs text-destructive">Please select a size to continue.</p>
               )}
             </div>
 
-            <div className="mt-8 flex gap-3">
+            {/* Stock indicator */}
+            <div className="mt-4 flex items-center gap-2 text-xs">
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${
+                  product.stock === 0
+                    ? "bg-destructive"
+                    : product.stock <= 5
+                      ? "bg-amber-500"
+                      : "bg-green-500"
+                }`}
+              />
+              <span className="text-muted-foreground">
+                {product.stock === 0
+                  ? "Out of stock"
+                  : product.stock > 5
+                    ? "In stock"
+                    : `Only ${product.stock} left`}
+              </span>
+            </div>
+
+            {/* Add to bag + wishlist */}
+            <div className="mt-7 flex gap-3">
               <button
                 onClick={addToBag}
-                disabled={pending}
-                className="flex-1 bg-foreground py-4 text-[11px] tracking-[0.2em] uppercase text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+                disabled={pending || product.stock === 0}
+                className={`flex-1 py-4 text-[11px] tracking-[0.2em] uppercase font-medium transition-all ${
+                  added
+                    ? "bg-primary/80 text-primary-foreground"
+                    : product.stock === 0
+                      ? "bg-muted text-muted-foreground cursor-not-allowed"
+                      : "bg-primary text-primary-foreground hover:opacity-88 disabled:opacity-50 disabled:cursor-not-allowed"
+                }`}
               >
-                {added ? "Added to bag" : pending ? "Adding…" : "Add to bag"}
+                {added
+                  ? "✓ Added to bag"
+                  : pending
+                    ? "Adding…"
+                    : product.stock === 0
+                      ? "Sold out"
+                      : "Add to bag"}
               </button>
               <button
                 aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
                 onClick={() => toggle(product.id)}
-                className={`border p-4 hover:border-foreground ${wished ? "border-foreground" : "border-border"}`}
+                className={`border p-4 transition-all ${
+                  wished
+                    ? "border-primary bg-primary/5 text-primary"
+                    : "border-border hover:border-foreground/50"
+                }`}
               >
-                <Heart className={`h-4 w-4 ${wished ? "fill-foreground" : ""}`} />
+                <Heart className={`h-4 w-4 ${wished ? "fill-primary" : ""}`} />
               </button>
             </div>
 
-            <div className="mt-4 text-xs text-muted-foreground">
-              {product.stock === 0
-                ? "Out of stock"
-                : product.stock > 5
-                  ? "In stock"
-                  : `Only ${product.stock} left`}
-            </div>
-
-            <div className="mt-10 space-y-3 border-t border-border pt-6 text-sm">
-              <div className="flex items-center gap-3">
-                <RotateCcw className="h-4 w-4" /> 14-day returns via seller
+            {/* Trust signals */}
+            <div className="mt-8 grid grid-cols-1 gap-3 border border-border bg-secondary/30 p-4 sm:grid-cols-3">
+              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>14-day returns via seller</span>
               </div>
-              <div className="flex items-center gap-3">
-                <Shield className="h-4 w-4" /> FrashionCart buyer protection
+              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+                <Shield className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>Buyer protection</span>
+              </div>
+              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+                <Truck className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>3–5 day delivery</span>
               </div>
             </div>
           </div>
         </div>
 
-        <section className="mt-32 border-t border-border pt-12">
-          <div className="flex items-end justify-between gap-4">
+        {/* Reviews */}
+        <section className="mt-24 border-t border-border pt-12">
+          <div className="flex items-end justify-between gap-4 mb-10">
             <div>
               <div className="eyebrow mb-3">Customer reviews</div>
               <h2 className="font-display text-3xl md:text-4xl">Real opinions from shoppers.</h2>
             </div>
-            <div className="text-sm text-muted-foreground">
-              {reviews.length} review{reviews.length === 1 ? "" : "s"}
-            </div>
+            {reviews.length > 0 && (
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-0.5">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star
+                      key={i}
+                      className={`h-4 w-4 ${
+                        i < Math.round(avgRating) ? "fill-accent text-accent" : "text-border"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-sm text-muted-foreground">
+                  {avgRating.toFixed(1)} · {reviews.length} review{reviews.length !== 1 ? "s" : ""}
+                </span>
+              </div>
+            )}
           </div>
-          <div className="mt-10 grid gap-10 md:grid-cols-[1fr_320px]">
+
+          <div className="grid gap-10 md:grid-cols-[1fr_320px]">
+            {/* Review list */}
             <div className="space-y-6">
               {reviews.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No reviews yet. Be the first to share your experience.
-                </p>
+                <div className="py-10 text-center border border-border bg-secondary/30">
+                  <Star className="h-8 w-8 mx-auto text-muted-foreground/40 mb-3" />
+                  <p className="text-sm text-muted-foreground">
+                    No reviews yet. Be the first to share your experience.
+                  </p>
+                </div>
               ) : (
                 reviews.map((review) => (
                   <article key={review.id} className="border-b border-border pb-6">
-                    <div className="flex gap-1" aria-label={`${review.rating} out of 5 stars`}>
-                      {Array.from({ length: 5 }).map((_, index) => (
+                    <div className="flex gap-0.5 mb-3" aria-label={`${review.rating} out of 5 stars`}>
+                      {Array.from({ length: 5 }).map((_, i) => (
                         <Star
-                          key={index}
-                          className={`h-3.5 w-3.5 ${index < review.rating ? "fill-foreground" : "text-muted-foreground"}`}
+                          key={i}
+                          className={`h-3.5 w-3.5 ${
+                            i < review.rating ? "fill-accent text-accent" : "text-border"
+                          }`}
                         />
                       ))}
                     </div>
-                    {review.title && <h3 className="mt-3 font-medium">{review.title}</h3>}
+                    {review.title && <h3 className="font-medium mb-1.5">{review.title}</h3>}
                     {review.body && (
-                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                        {review.body}
-                      </p>
+                      <p className="text-sm leading-relaxed text-muted-foreground">{review.body}</p>
                     )}
                   </article>
                 ))
               )}
             </div>
+
+            {/* Write review form */}
             <form
-              className="border border-border p-6"
-              onSubmit={async (event) => {
-                event.preventDefault();
+              className="border border-border p-6 self-start"
+              onSubmit={async (e) => {
+                e.preventDefault();
                 if (!user) {
                   setReviewMessage("Please sign in to leave a review.");
                   return;
@@ -299,51 +420,65 @@ function ProductDetail() {
                 }
               }}
             >
-              <div className="eyebrow mb-4">Write a review</div>
-              <label className="text-sm" htmlFor="review-rating">
-                Rating
-              </label>
-              <select
-                id="review-rating"
-                value={reviewRating}
-                onChange={(event) => setReviewRating(Number(event.target.value))}
-                className="mt-2 w-full border-b border-border bg-transparent py-2 text-sm outline-none"
-              >
-                {[5, 4, 3, 2, 1].map((rating) => (
-                  <option key={rating} value={rating}>
-                    {rating} star{rating === 1 ? "" : "s"}
-                  </option>
-                ))}
-              </select>
-              <label className="mt-5 block text-sm" htmlFor="review-body">
-                Comment
+              <div className="eyebrow mb-5">Write a review</div>
+
+              {/* Star rating picker */}
+              <div className="mb-4">
+                <div className="text-xs text-muted-foreground mb-2">Your rating</div>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setReviewRating(r)}
+                      className="p-0.5 transition-transform hover:scale-110"
+                      aria-label={`${r} star${r !== 1 ? "s" : ""}`}
+                    >
+                      <Star
+                        className={`h-5 w-5 transition-colors ${
+                          r <= reviewRating ? "fill-accent text-accent" : "text-border"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {reviewRating} star{reviewRating !== 1 ? "s" : ""}
+                  </span>
+                </div>
+              </div>
+
+              <label className="block text-xs text-muted-foreground mb-2" htmlFor="review-body">
+                Comment (optional)
               </label>
               <textarea
                 id="review-body"
                 value={reviewBody}
-                onChange={(event) => setReviewBody(event.target.value)}
+                onChange={(e) => setReviewBody(e.target.value)}
                 maxLength={1000}
-                rows={5}
-                className="mt-2 w-full resize-none border border-border bg-transparent p-3 text-sm outline-none"
-                placeholder="Share your experience"
+                rows={4}
+                className="w-full resize-none border border-border bg-transparent p-3 text-sm outline-none focus:border-primary transition-colors"
+                placeholder="Share your experience with this piece…"
               />
-              <button className="mt-4 w-full bg-foreground py-3 text-[11px] uppercase tracking-widest text-background">
+              <button
+                type="submit"
+                className="btn-primary w-full mt-4 justify-center"
+              >
                 Publish review
               </button>
               {reviewMessage && (
-                <p className="mt-3 text-xs text-muted-foreground">{reviewMessage}</p>
+                <p className={`mt-3 text-xs ${reviewMessage.includes("published") ? "text-primary" : "text-muted-foreground"}`}>
+                  {reviewMessage}
+                </p>
               )}
             </form>
           </div>
         </section>
 
-        <section className="mt-32">
+        {/* You may also like */}
+        <section className="mt-24">
           <div className="mb-10 flex items-end justify-between">
             <h2 className="font-display text-3xl md:text-4xl">You may also like.</h2>
-            <Link
-              to="/shop"
-              className="text-[11px] tracking-[0.2em] uppercase border-b border-foreground pb-0.5"
-            >
+            <Link to="/shop" className="text-link hidden md:inline-flex items-center gap-2">
               View all
             </Link>
           </div>

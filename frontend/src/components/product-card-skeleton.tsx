@@ -1,11 +1,11 @@
 export function ProductCardSkeleton() {
   return (
-    <div className="animate-pulse">
-      <div className="aspect-[3/4] bg-muted" />
-      <div className="mt-3 space-y-2">
-        <div className="h-3 w-16 bg-muted" />
-        <div className="h-3 w-32 bg-muted" />
-        <div className="h-3 w-20 bg-muted" />
+    <div aria-hidden="true">
+      <div className="aspect-[3/4] skeleton rounded-sm" />
+      <div className="mt-3.5 space-y-2">
+        <div className="h-2.5 w-20 skeleton rounded-sm" />
+        <div className="h-3.5 w-36 skeleton rounded-sm" />
+        <div className="h-2.5 w-16 skeleton rounded-sm" />
       </div>
     </div>
   );

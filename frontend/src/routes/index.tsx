@@ -3,16 +3,16 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
 import { useProducts } from "@/lib/products-store";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import heroImg from "@/assets/hero.jpg";
 import brand1 from "@/assets/brand1.jpg";
 import p1 from "@/assets/p1.jpg";
 import p2 from "@/assets/p2.jpg";
 import p4 from "@/assets/p4.jpg";
 import p6 from "@/assets/p6.jpg";
-import { ArrowRight, ArrowUpRight, ShoppingCart, Sparkles, WandSparkles } from "lucide-react";
+import { ArrowRight, ArrowUpRight, WandSparkles, Sparkles } from "lucide-react";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/")(({
   head: () => ({
     meta: [
       { title: "FrashionCart S.A — Independent South African fashion brands" },
@@ -24,15 +24,16 @@ export const Route = createFileRoute("/")({
     ],
   }),
   component: Landing,
-});
+}));
 
 const prompts = [
-  "search in FrashionCart",
   "find your next style",
   "discover independent designers",
   "explore South African fashion",
   "what are you looking for?",
+  "search in FrashionCart",
 ];
+
 const categories = [
   { title: "Women", note: "Quiet confidence", image: p1, hash: "women" },
   { title: "Men", note: "Modern tailoring", image: p2, hash: "men" },
@@ -40,20 +41,44 @@ const categories = [
   { title: "Accessories", note: "The finishing touch", image: p4, hash: "" },
 ];
 
+/** Attach IntersectionObserver to trigger scroll-reveal on elements */
+function useReveal() {
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" },
+    );
+    const els = document.querySelectorAll(".reveal");
+    els.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  });
+}
+
 function Landing() {
   const { all } = useProducts();
   const [promptIndex, setPromptIndex] = useState(0);
   const [question, setQuestion] = useState("");
   const [assistantReply, setAssistantReply] = useState("");
+  useReveal();
+
   useEffect(() => {
     const id = window.setInterval(
-      () => setPromptIndex((value) => (value + 1) % prompts.length),
+      () => setPromptIndex((v) => (v + 1) % prompts.length),
       3600,
     );
     return () => window.clearInterval(id);
   }, []);
+
   const featuredPieces = useMemo(() => all.slice(0, 4), [all]);
-  const labels = useMemo(() => Array.from(new Set(all.map((product) => product.brand))), [all]);
+  const labels = useMemo(() => Array.from(new Set(all.map((p) => p.brand))), [all]);
+
   const askAssistant = (value = question) => {
     const clean = value.trim();
     if (!clean) return;
@@ -69,51 +94,73 @@ function Landing() {
             : "Start with a point of view. I can help you explore pieces, labels, and silhouettes that feel like you.";
     setAssistantReply(direction);
   };
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
       <SiteHeader />
       <main>
-        <section className="relative mx-auto max-w-[1540px] px-4 pt-4 md:px-8 md:pt-8">
-          <div className="relative isolate grid min-h-[760px] overflow-hidden bg-foreground md:grid-cols-[.9fr_1.1fr]">
-            <div className="relative z-10 flex flex-col justify-between p-7 text-background sm:p-10 md:p-14">
-              <div className="eyebrow text-background/60">
+        {/* ── HERO ── */}
+        <section className="relative mx-auto max-w-[1540px] px-4 pt-4 md:px-8 md:pt-6">
+          <div className="relative isolate grid min-h-[680px] overflow-hidden md:min-h-[760px] md:grid-cols-[.9fr_1.1fr]">
+            {/* Left: copy */}
+            <div className="relative z-10 flex flex-col justify-between bg-foreground p-7 text-background sm:p-10 md:p-14">
+              <div className="eyebrow text-background/55">
                 A digital fashion destination · South Africa
               </div>
-              <div className="max-w-xl py-14 md:py-20">
-                <h1 className="font-display text-6xl leading-[.88] tracking-[-.045em] sm:text-7xl lg:text-[6.8rem]">
-                  The new ateliers of South Africa.
+              <div className="py-12 md:py-0 md:my-auto">
+                <h1 className="font-display text-5xl leading-[.92] tracking-[-0.04em] sm:text-6xl lg:text-[5.8rem]">
+                  The new<br />ateliers of<br />South Africa.
                 </h1>
-                <p className="mt-8 max-w-sm text-sm leading-7 text-background/70 md:text-base">
+                <p className="mt-7 max-w-sm text-sm leading-7 text-background/65 md:text-[0.95rem]">
                   Discover the independent voices shaping how South Africa dresses now.
                 </p>
                 <Link
                   to="/shop"
-                  className="mt-9 inline-flex items-center gap-3 border-b border-background pb-2 text-[11px] uppercase tracking-[.22em] transition-opacity hover:opacity-60"
+                  className="mt-9 inline-flex items-center gap-3 border-b border-background/60 pb-1.5 text-[11px] uppercase tracking-[.22em] transition-all hover:gap-4 hover:border-background"
                 >
                   Enter the edit <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
-              <div className="flex items-center gap-3 text-[10px] uppercase tracking-[.18em] text-background/55">
-                <span className="h-px w-12 bg-background/45" /> Scroll to discover
+              <div className="flex items-center gap-3 text-[10px] uppercase tracking-[.18em] text-background/40">
+                <span className="h-px w-10 bg-background/35" /> Scroll to discover
               </div>
             </div>
-            <div className="relative min-h-[380px] overflow-hidden md:min-h-0">
+
+            {/* Right: image */}
+            <div className="relative min-h-[340px] overflow-hidden md:min-h-0">
               <img
                 src={heroImg}
                 alt="FrashionCart editorial campaign"
-                className="h-full w-full object-cover object-center transition-transform duration-[2s] hover:scale-[1.03]"
+                className="h-full w-full object-cover object-center transition-transform duration-[2s] hover:scale-[1.04]"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-foreground/45 via-transparent to-transparent md:hidden" />
-              <div className="absolute bottom-7 right-7 max-w-[170px] border-l border-background/70 pl-3 text-[10px] uppercase leading-5 tracking-[.18em] text-background sm:bottom-10 sm:right-10">
+              {/* Mobile overlay gradient */}
+              <div className="absolute inset-0 bg-gradient-to-r from-foreground/50 via-transparent to-transparent md:hidden" />
+              {/* Image caption */}
+              <div className="absolute bottom-6 right-6 max-w-[160px] border-l-2 border-background/60 pl-3 text-[10px] uppercase leading-5 tracking-[.18em] text-background sm:bottom-10 sm:right-10">
                 A considered wardrobe begins with a story.
               </div>
             </div>
           </div>
         </section>
 
+        {/* ── SCROLLING BRAND STRIP ── */}
+        {labels.length > 0 && (
+          <div className="overflow-hidden border-b border-border py-4 bg-secondary/50">
+            <div className="marquee flex w-max gap-12 text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
+              {[...labels, ...labels].map((l, i) => (
+                <span key={i} className="shrink-0 flex items-center gap-3">
+                  <span className="h-1 w-1 rounded-full bg-primary/40 inline-block" />
+                  {l}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── AI DISCOVER SECTION ── */}
         <section id="discover" className="scroll-mt-20 px-4 py-16 md:px-8 md:py-28">
-          <div className="mx-auto max-w-[1240px]">
-            <div className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div className="mx-auto max-w-[1280px]">
+            <div className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end reveal">
               <div>
                 <div className="eyebrow mb-3">Discover differently</div>
                 <h2 className="font-display text-5xl leading-none md:text-6xl">
@@ -124,16 +171,14 @@ function Landing() {
                 A new way to find the labels, pieces and possibilities that belong in your world.
               </p>
             </div>
-            <div className="border border-foreground bg-[#e8dec9] p-3 shadow-[10px_10px_0_var(--color-foreground)] md:p-5">
+
+            <div className="reveal reveal-delay-1 border border-border bg-secondary/40 p-3 shadow-lg shadow-foreground/[0.04] md:p-5">
               <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  askAssistant();
-                }}
-                className="flex items-center gap-3 border-b border-foreground/35 bg-background px-4 py-3 md:px-5"
+                onSubmit={(e) => { e.preventDefault(); askAssistant(); }}
+                className="flex items-center gap-3 border-b border-border bg-background px-4 py-3 md:px-5"
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-foreground text-background">
-                  <ShoppingCart className="h-4 w-4" />
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+                  <WandSparkles className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <label htmlFor="fashion-search" className="sr-only">
@@ -142,20 +187,21 @@ function Landing() {
                   <input
                     id="fashion-search"
                     value={question}
-                    onChange={(event) => setQuestion(event.target.value)}
+                    onChange={(e) => setQuestion(e.target.value)}
                     placeholder={prompts[promptIndex]}
-                    className="w-full bg-transparent py-2 text-base outline-none placeholder:text-foreground/65 md:text-lg"
+                    className="w-full bg-transparent py-2 text-base outline-none placeholder:text-foreground/55 md:text-lg"
                   />
                 </div>
                 <button
                   type="submit"
                   aria-label="Ask FrashionCart AI"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-foreground text-background transition-transform hover:scale-105"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95"
                 >
                   <ArrowUpRight className="h-4 w-4" />
                 </button>
               </form>
-              <div className="flex flex-col gap-4 px-2 pb-2 pt-5 md:flex-row md:items-center md:justify-between">
+
+              <div className="flex flex-col gap-4 px-2 pb-2 pt-4 md:flex-row md:items-center md:justify-between">
                 <div className="flex flex-wrap gap-2">
                   {[
                     "Wedding guest dressing",
@@ -165,29 +211,29 @@ function Landing() {
                   ].map((item) => (
                     <button
                       key={item}
-                      onClick={() => {
-                        setQuestion(item);
-                        askAssistant(item);
-                      }}
-                      className="border border-foreground/25 px-3 py-2 text-[10px] uppercase tracking-[.15em] transition-colors hover:bg-foreground hover:text-background"
+                      onClick={() => { setQuestion(item); askAssistant(item); }}
+                      className="border border-border/70 px-3 py-1.5 text-[10px] uppercase tracking-[.15em] transition-all hover:border-primary hover:text-primary hover:bg-primary/5"
                     >
                       {item}
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-2 text-[10px] uppercase tracking-[.16em] text-foreground/70">
-                  <WandSparkles className="h-3.5 w-3.5" /> FrashionCart AI
+                <div className="flex items-center gap-2 text-[10px] uppercase tracking-[.16em] text-muted-foreground">
+                  <WandSparkles className="h-3.5 w-3.5 text-primary" /> FrashionCart AI
                 </div>
               </div>
+
               {assistantReply && (
                 <div
                   aria-live="polite"
-                  className="mx-2 mt-1 flex flex-col gap-4 border-t border-foreground/20 px-2 py-5 md:flex-row md:items-center md:justify-between"
+                  className="mx-2 mt-1 flex flex-col gap-4 border-t border-border px-2 py-5 md:flex-row md:items-center md:justify-between"
                 >
-                  <p className="max-w-2xl font-display text-2xl leading-tight">{assistantReply}</p>
+                  <p className="max-w-2xl font-display text-2xl leading-tight md:text-3xl">
+                    {assistantReply}
+                  </p>
                   <Link
                     to="/shop"
-                    className="shrink-0 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.18em] underline underline-offset-4"
+                    className="shrink-0 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.18em] text-primary border-b border-primary pb-0.5 hover:opacity-70 transition-opacity"
                   >
                     Explore the edit <ArrowRight className="h-3 w-3" />
                   </Link>
@@ -197,39 +243,40 @@ function Landing() {
           </div>
         </section>
 
+        {/* ── CATEGORY CARDS ── */}
         <section className="border-y border-border py-16 md:py-24">
           <div className="mx-auto max-w-[1540px] px-4 md:px-8">
-            <div className="mb-8 flex items-end justify-between">
+            <div className="mb-8 flex items-end justify-between reveal">
               <div>
                 <div className="eyebrow mb-3">Find your perspective</div>
                 <h2 className="font-display text-5xl md:text-6xl">Explore the wardrobe.</h2>
               </div>
-              <Link
-                to="/shop"
-                className="hidden text-[10px] uppercase tracking-[.18em] underline underline-offset-4 md:block"
-              >
-                All pieces
+              <Link to="/shop" className="hidden text-link md:inline-flex items-center gap-2">
+                All pieces <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
           </div>
           <div className="flex gap-3 overflow-x-auto px-4 pb-2 md:gap-5 md:px-8 [scrollbar-width:none]">
-            {categories.map((category) => (
+            {categories.map((cat, i) => (
               <Link
-                key={category.title}
+                key={cat.title}
                 to="/shop"
-                hash={category.hash || undefined}
-                className="group relative block h-[430px] min-w-[250px] overflow-hidden sm:min-w-[310px] md:h-[520px] md:min-w-[350px]"
+                hash={cat.hash || undefined}
+                className={`group relative block h-[420px] min-w-[240px] overflow-hidden sm:min-w-[300px] md:h-[520px] md:min-w-[340px] reveal reveal-delay-${i + 1}`}
               >
                 <img
-                  src={category.image}
-                  alt=""
-                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  src={cat.image}
+                  alt={cat.title}
+                  className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-foreground/80 via-foreground/5 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-foreground/75 via-foreground/10 to-transparent" />
+                <div className="absolute inset-0 bg-primary/0 transition-colors duration-500 group-hover:bg-primary/10" />
                 <div className="absolute bottom-0 left-0 p-6 text-background">
-                  <div className="eyebrow mb-2 text-background/65">{category.note}</div>
-                  <h3 className="font-display text-4xl">{category.title}</h3>
-                  <span className="mt-4 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.18em] opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="eyebrow mb-2 text-background/60">{cat.note}</div>
+                  <h3 className="font-display text-4xl transition-transform duration-300 group-hover:-translate-y-1">
+                    {cat.title}
+                  </h3>
+                  <span className="mt-3 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.18em] opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-x-1">
                     Explore <ArrowRight className="h-3 w-3" />
                   </span>
                 </div>
@@ -238,14 +285,13 @@ function Landing() {
           </div>
         </section>
 
-        <section className="mx-auto grid max-w-[1540px] gap-10 px-4 py-20 md:grid-cols-[.82fr_1.18fr] md:px-8 md:py-32">
-          <div className="flex flex-col justify-between">
+        {/* ── BRANDS SECTION ── */}
+        <section className="mx-auto grid max-w-[1540px] gap-12 px-4 py-20 md:grid-cols-[.8fr_1.2fr] md:px-8 md:py-32">
+          <div className="flex flex-col justify-between reveal">
             <div>
               <div className="eyebrow mb-4">Independent designers</div>
               <h2 className="font-display text-5xl leading-[.95] md:text-7xl">
-                The names
-                <br />
-                to know now.
+                The names<br />to know now.
               </h2>
             </div>
             <p className="mt-8 max-w-sm text-sm leading-7 text-muted-foreground">
@@ -253,36 +299,36 @@ function Landing() {
             </p>
             <Link
               to="/brands"
-              className="mt-8 inline-flex w-fit items-center gap-3 border-b border-foreground pb-2 text-[10px] uppercase tracking-[.18em]"
+              className="mt-8 inline-flex w-fit items-center gap-3 text-link"
             >
               Meet the ateliers <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="relative min-h-[420px] overflow-hidden sm:min-h-[600px]">
+          <div className="grid gap-4 sm:grid-cols-2 reveal reveal-delay-2">
+            <div className="relative min-h-[380px] overflow-hidden sm:min-h-[560px]">
               <img
                 src={brand1}
                 alt="Independent South African designer"
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover transition-transform duration-700 hover:scale-[1.03]"
               />
-              <span className="absolute left-5 top-5 bg-background px-3 py-2 text-[10px] uppercase tracking-[.15em]">
+              <span className="absolute left-4 top-4 bg-background px-3 py-1.5 text-[10px] uppercase tracking-[.15em] shadow-sm">
                 From the atelier
               </span>
             </div>
             <div className="flex flex-col justify-center border-y border-border py-8 sm:border-y-0 sm:border-l sm:px-8">
-              <Sparkles className="mb-6 h-5 w-5 text-[color:var(--sa-gold)]" />
-              <p className="font-display text-3xl leading-tight md:text-4xl">
+              <Sparkles className="mb-6 h-5 w-5 text-accent" />
+              <p className="font-display text-2xl leading-tight md:text-3xl">
                 Design with an unmistakable sense of place.
               </p>
-              <div className="mt-10 space-y-4">
-                {labels.map((label) => (
+              <div className="mt-8 space-y-0">
+                {labels.slice(0, 6).map((label) => (
                   <Link
                     key={label}
                     to="/brands"
-                    className="flex items-center justify-between border-b border-border pb-3 text-sm transition-opacity hover:opacity-50"
+                    className="group flex items-center justify-between border-b border-border py-3 text-sm transition-all hover:pl-1 hover:text-primary"
                   >
                     <span>{label}</span>
-                    <ArrowUpRight className="h-4 w-4" />
+                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
                   </Link>
                 ))}
               </div>
@@ -290,51 +336,63 @@ function Landing() {
           </div>
         </section>
 
+        {/* ── FEATURED PIECES (dark section) ── */}
         <section className="bg-foreground py-20 text-background md:py-28">
           <div className="mx-auto max-w-[1540px] px-4 md:px-8">
-            <div className="mb-10 grid gap-5 md:grid-cols-2 md:items-end">
+            <div className="mb-10 grid gap-5 md:grid-cols-2 md:items-end reveal">
               <div>
-                <div className="eyebrow mb-3 text-background/55">The FrashionCart edit</div>
+                <div className="eyebrow mb-3 text-background/50">The FrashionCart edit</div>
                 <h2 className="font-display text-5xl leading-none md:text-6xl">
                   Pieces with a point of view.
                 </h2>
               </div>
-              <p className="max-w-sm text-sm leading-6 text-background/65">
+              <p className="max-w-sm text-sm leading-6 text-background/60">
                 An evolving selection of objects, silhouettes and makers worth spending time with.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 md:gap-x-6">
-              {featuredPieces.map((piece) => (
+              {featuredPieces.map((piece, i) => (
                 <Link
                   key={piece.id}
                   to="/product/$id"
                   params={{ id: piece.id }}
-                  className="group block"
+                  className={`group block reveal reveal-delay-${i + 1}`}
                 >
                   <div className="relative aspect-[3/4] overflow-hidden bg-background/10">
                     <img
                       src={piece.image}
                       alt={piece.name}
-                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
                     />
-                    <span className="absolute bottom-3 left-3 text-[10px] uppercase tracking-[.16em] text-background opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="absolute inset-0 bg-gradient-to-t from-foreground/60 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+                    <span className="absolute bottom-3 left-3 text-[10px] uppercase tracking-[.16em] text-background opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-[-2px]">
                       View piece
                     </span>
                   </div>
                   <div className="mt-3">
-                    <div className="text-[10px] uppercase tracking-[.16em] text-background/55">
+                    <div className="text-[10px] uppercase tracking-[.16em] text-background/50">
                       {piece.brand}
                     </div>
-                    <div className="mt-1 text-sm">{piece.name}</div>
+                    <div className="mt-1 text-sm text-background/90">{piece.name}</div>
                   </div>
                 </Link>
               ))}
             </div>
+
+            <div className="mt-12 flex justify-center">
+              <Link
+                to="/shop"
+                className="inline-flex items-center gap-3 border border-background/30 px-7 py-3.5 text-[11px] uppercase tracking-[.2em] text-background hover:bg-background/10 transition-colors"
+              >
+                View complete catalogue <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
         </section>
 
+        {/* ── FULL CATALOGUE ── */}
         <section id="catalogue" className="mx-auto max-w-[1540px] px-4 py-20 md:px-8 md:py-32">
-          <div className="mb-10 flex flex-col gap-5 border-b border-border pb-7 md:flex-row md:items-end md:justify-between">
+          <div className="mb-10 flex flex-col gap-5 border-b border-border pb-7 md:flex-row md:items-end md:justify-between reveal">
             <div>
               <div className="eyebrow mb-3">The complete catalogue</div>
               <h2 className="font-display text-5xl leading-none md:text-6xl">
@@ -346,8 +404,11 @@ function Landing() {
             </p>
           </div>
           {all.length === 0 ? (
-            <div className="py-16 text-sm text-muted-foreground">
-              The catalogue is being prepared.
+            <div className="py-20 text-center">
+              <div className="mx-auto mb-4 h-12 w-12 rounded-full bg-secondary grid place-items-center text-muted-foreground">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <p className="text-muted-foreground text-sm">The catalogue is being prepared.</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-x-4 gap-y-12 md:grid-cols-3 md:gap-x-6 lg:grid-cols-4">
@@ -358,48 +419,40 @@ function Landing() {
           )}
         </section>
 
-        <section className="mx-auto max-w-[1540px] px-4 py-20 md:px-8 md:py-32">
-          <div className="mb-9">
+        {/* ── STYLE STORIES ── */}
+        <section className="mx-auto max-w-[1540px] px-4 py-20 md:px-8 md:py-28">
+          <div className="mb-9 reveal">
             <div className="eyebrow mb-3">Style stories</div>
             <h2 className="font-display text-5xl md:text-6xl">A slower way to scroll.</h2>
           </div>
           <div className="grid gap-px bg-border md:grid-cols-3">
-            <Story
-              title="The Edit"
-              copy="A considered guide to silhouettes that work beyond one occasion."
-              image={p4}
-            />
-            <Story
-              title="How to wear it"
-              copy="An exercise in contrast: soft structure, sharp detail, and ease."
-              image={p2}
-            />
-            <Story
-              title="From the atelier"
-              copy="The makers, materials and moments behind a new local language of dress."
-              image={brand1}
-            />
+            <Story title="The Edit" copy="A considered guide to silhouettes that work beyond one occasion." image={p4} />
+            <Story title="How to wear it" copy="An exercise in contrast: soft structure, sharp detail, and ease." image={p2} />
+            <Story title="From the atelier" copy="The makers, materials and moments behind a new local language of dress." image={brand1} />
           </div>
         </section>
+
+        {/* ── SELL CTA ── */}
         <section className="mx-auto max-w-[1540px] px-4 pb-20 md:px-8 md:pb-32">
-          <div className="relative overflow-hidden bg-[#d3b579] px-7 py-16 md:px-16 md:py-24">
-            <div className="absolute right-0 top-0 font-display text-[15rem] leading-none text-foreground/5 md:text-[24rem]">
+          <div className="relative overflow-hidden bg-primary px-7 py-16 md:px-16 md:py-24">
+            {/* Decorative large letter */}
+            <div className="pointer-events-none absolute right-0 top-0 select-none font-display text-[12rem] leading-none text-primary-foreground/8 md:text-[20rem]">
               F
             </div>
             <div className="relative max-w-2xl">
-              <div className="eyebrow mb-4 text-foreground/65">For independent labels</div>
-              <h2 className="font-display text-5xl leading-[.95] md:text-7xl">
-                A home for what’s next.
+              <div className="eyebrow mb-4 text-primary-foreground/60">For independent labels</div>
+              <h2 className="font-display text-5xl leading-[.95] text-primary-foreground md:text-7xl">
+                A home for what's next.
               </h2>
-              <p className="mt-7 max-w-lg text-sm leading-7 text-foreground/75">
+              <p className="mt-7 max-w-lg text-sm leading-7 text-primary-foreground/70">
                 Bring your collection into a marketplace built for discovery, conversation and
                 considered fashion.
               </p>
               <Link
                 to="/sell"
-                className="mt-9 inline-flex items-center gap-3 bg-foreground px-5 py-3 text-[10px] uppercase tracking-[.18em] text-background"
+                className="mt-9 inline-flex items-center gap-3 bg-background text-foreground px-6 py-3.5 text-[11px] uppercase tracking-[.18em] hover:bg-background/90 transition-colors"
               >
-                Sell on FrashionCart <ArrowRight className="h-3 w-3" />
+                Sell on FrashionCart <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>
@@ -412,23 +465,25 @@ function Landing() {
 
 function Story({ title, copy, image }: { title: string; copy: string; image: string }) {
   return (
-    <article className="group relative min-h-[430px] overflow-hidden bg-background p-6 md:min-h-[520px] md:p-8">
+    <article className="group relative min-h-[400px] overflow-hidden bg-secondary p-6 md:min-h-[500px] md:p-8 cursor-pointer">
       <img
         src={image}
         alt=""
-        className="absolute inset-0 h-full w-full object-cover opacity-0 transition-all duration-700 group-hover:scale-105 group-hover:opacity-100"
+        className="absolute inset-0 h-full w-full object-cover opacity-0 transition-all duration-700 ease-out group-hover:scale-[1.06] group-hover:opacity-100"
       />
       <div className="absolute inset-0 bg-foreground/55 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
       <div className="relative z-10 flex h-full flex-col justify-between">
-        <div className="eyebrow transition-colors group-hover:text-background/65">Journal</div>
+        <div className="eyebrow transition-colors duration-300 group-hover:text-background/60">
+          Journal
+        </div>
         <div>
-          <h3 className="font-display text-4xl transition-colors group-hover:text-background">
+          <h3 className="font-display text-3xl transition-colors duration-300 group-hover:text-background">
             {title}
           </h3>
-          <p className="mt-3 max-w-xs text-sm leading-6 text-muted-foreground transition-colors group-hover:text-background/80">
+          <p className="mt-3 max-w-xs text-sm leading-6 text-muted-foreground transition-colors duration-300 group-hover:text-background/75">
             {copy}
           </p>
-          <span className="mt-6 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.16em] underline underline-offset-4 group-hover:text-background">
+          <span className="mt-5 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.16em] underline underline-offset-4 transition-all duration-300 group-hover:text-background group-hover:translate-x-1">
             Read story <ArrowRight className="h-3 w-3" />
           </span>
         </div>

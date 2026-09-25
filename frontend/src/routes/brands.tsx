@@ -4,7 +4,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { useProducts } from "@/lib/products-store";
 import { getPublicBrands, type PublicBrand } from "@/lib/brands";
 import { useEffect, useState } from "react";
-import { BadgeCheck, ArrowRight, Star } from "lucide-react";
+import { BadgeCheck, ArrowRight, Star, Store } from "lucide-react";
 
 export const Route = createFileRoute("/brands")({
   head: () => ({ meta: [{ title: "Brands — FrashionCart S.A" }] }),
@@ -14,75 +14,125 @@ export const Route = createFileRoute("/brands")({
 function BrandsPage() {
   const { all } = useProducts();
   const [brands, setBrands] = useState<PublicBrand[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
   useEffect(() => {
     void getPublicBrands()
       .then(setBrands)
-      .catch(() => setBrands([]));
+      .catch(() => setBrands([]))
+      .finally(() => setLoaded(true));
   }, []);
 
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader />
-      <div className="mx-auto max-w-[1400px] px-6 py-12 md:px-10">
+      <div className="mx-auto max-w-[1440px] px-6 py-12 md:px-10">
         <div className="eyebrow mb-3">The ateliers</div>
-        <h1 className="font-display text-5xl md:text-6xl mb-12">Brands.</h1>
-
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {brands.map((b) => {
-            const products = all.filter((p) => p.brandSlug === b.slug);
-            const cover = products[0]?.image;
-            return (
-              <Link
-                key={b.slug + b.name}
-                to="/brand/$slug"
-                params={{ slug: b.slug }}
-                className="group block border border-border bg-background overflow-hidden hover-lift"
-              >
-                <div className="relative aspect-[16/9] overflow-hidden bg-muted">
-                  {cover ? (
-                    <img
-                      src={cover}
-                      alt={b.name}
-                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
-                    />
-                  ) : (
-                    <div className="h-full w-full bg-gradient-to-br from-secondary via-muted to-background" />
-                  )}
-                  <div className="absolute left-4 top-4 grid h-12 w-12 place-items-center bg-background font-display text-xl border border-border">
-                    {b.name[0]}
-                  </div>
-                </div>
-                <div className="p-5">
-                  <div className="flex items-center gap-1.5">
-                    <div className="font-display text-2xl">{b.name}</div>
-                    {b.verified && <BadgeCheck className="h-4 w-4" aria-label="Verified" />}
-                  </div>
-                  <div className="eyebrow mt-1">{b.location}</div>
-                  <p className="mt-3 text-sm text-muted-foreground">{b.tagline}</p>
-                  <div className="mt-5 grid grid-cols-3 gap-2 text-xs">
-                    <Stat label="Products" value={String(products.length)} />
-                    <Stat
-                      label="Rating"
-                      value={
-                        b.rating > 0 ? (
-                          <span className="inline-flex items-center gap-1">
-                            {b.rating.toFixed(1)} <Star className="h-3 w-3 fill-foreground" />
-                          </span>
-                        ) : (
-                          "New"
-                        )
-                      }
-                    />
-                    <Stat label="Reviews" value={b.reviews.toLocaleString("en-ZA")} />
-                  </div>
-                  <div className="mt-5 inline-flex items-center gap-2 text-[11px] tracking-widest uppercase border-b border-foreground pb-0.5">
-                    Visit store <ArrowRight className="h-3 w-3" />
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+        <div className="mb-12 flex items-end justify-between gap-4">
+          <h1 className="font-display text-5xl md:text-6xl">
+            Brands<span className="text-primary">.</span>
+          </h1>
+          <Link to="/sell" className="text-link hidden md:inline-flex items-center gap-2 text-primary">
+            Become a seller <ArrowRight className="h-3 w-3" />
+          </Link>
         </div>
+
+        {!loaded ? (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="border border-border overflow-hidden">
+                <div className="aspect-[16/9] skeleton" />
+                <div className="p-5 space-y-2">
+                  <div className="h-5 w-32 skeleton" />
+                  <div className="h-3 w-24 skeleton" />
+                  <div className="h-3 w-48 skeleton" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : brands.length === 0 ? (
+          <div className="border border-border bg-secondary/30 py-24 text-center">
+            <div className="mx-auto mb-5 h-14 w-14 rounded-full bg-secondary grid place-items-center text-muted-foreground">
+              <Store className="h-6 w-6" />
+            </div>
+            <h2 className="font-display text-2xl mb-3">No brands listed yet.</h2>
+            <p className="text-sm text-muted-foreground mb-8">
+              Be the first to open a storefront.
+            </p>
+            <Link to="/sell" className="btn-primary inline-flex justify-center">
+              Open a storefront
+            </Link>
+          </div>
+        ) : (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {brands.map((b) => {
+              const products = all.filter((p) => p.brandSlug === b.slug);
+              const cover = products[0]?.image;
+              return (
+                <Link
+                  key={b.slug + b.name}
+                  to="/brand/$slug"
+                  params={{ slug: b.slug }}
+                  className="group block border border-border bg-background overflow-hidden transition-shadow duration-300 hover:shadow-lg hover:shadow-foreground/[0.06]"
+                >
+                  {/* Cover image */}
+                  <div className="relative aspect-[16/9] overflow-hidden bg-muted">
+                    {cover ? (
+                      <img
+                        src={cover}
+                        alt={b.name}
+                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05]"
+                      />
+                    ) : (
+                      <div className="h-full w-full bg-gradient-to-br from-secondary via-muted to-background flex items-center justify-center">
+                        <span className="font-display text-6xl text-muted-foreground/30">{b.name[0]}</span>
+                      </div>
+                    )}
+                    {/* Initial monogram */}
+                    <div className="absolute left-4 top-4 grid h-11 w-11 place-items-center bg-background font-display text-lg border border-border shadow-sm">
+                      {b.name[0]}
+                    </div>
+                  </div>
+
+                  {/* Brand info */}
+                  <div className="p-5">
+                    <div className="flex items-center gap-2 mb-1">
+                      <div className="font-display text-2xl">{b.name}</div>
+                      {b.verified && (
+                        <BadgeCheck className="h-4 w-4 text-primary shrink-0" aria-label="Verified brand" />
+                      )}
+                    </div>
+                    <div className="eyebrow text-[10px] text-primary/80 mb-3">{b.location}</div>
+                    <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">{b.tagline}</p>
+
+                    {/* Stats */}
+                    <div className="mt-5 grid grid-cols-3 gap-2 text-xs border-t border-border pt-4">
+                      <Stat label="Products" value={String(products.length)} />
+                      <Stat
+                        label="Rating"
+                        value={
+                          b.rating > 0 ? (
+                            <span className="inline-flex items-center gap-1">
+                              {b.rating.toFixed(1)}{" "}
+                              <Star className="h-2.5 w-2.5 fill-accent text-accent" />
+                            </span>
+                          ) : (
+                            "New"
+                          )
+                        }
+                      />
+                      <Stat label="Reviews" value={b.reviews.toLocaleString("en-ZA")} />
+                    </div>
+
+                    <div className="mt-4 inline-flex items-center gap-2 text-[11px] tracking-widest uppercase text-primary border-b border-primary/40 pb-0.5 transition-all group-hover:border-primary">
+                      Visit store <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
       <SiteFooter />
     </div>
@@ -92,8 +142,8 @@ function BrandsPage() {
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <div className="eyebrow text-[9px]">{label}</div>
-      <div className="mt-0.5">{value}</div>
+      <div className="eyebrow text-[9px] mb-1">{label}</div>
+      <div className="text-foreground font-medium">{value}</div>
     </div>
   );
 }
