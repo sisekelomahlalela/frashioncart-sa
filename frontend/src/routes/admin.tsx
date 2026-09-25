@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
-import { formatZAR } from "@/lib/mock-data";
+import { categoriesForProduct, formatZAR } from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
 import { useOrders } from "@/lib/orders-store";
 import { useAuth } from "@/lib/auth-store";
@@ -369,7 +369,7 @@ function AdminDashboard() {
                     <div>
                       <div className="font-medium truncate">{p.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        {p.category} · {p.gender}
+                        {categoriesForProduct(p).join(", ")} · {p.gender}
                       </div>
                     </div>
                     <div className="text-muted-foreground">{p.brand}</div>

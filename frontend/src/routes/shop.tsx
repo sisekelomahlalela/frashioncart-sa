@@ -4,7 +4,13 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
 import { ProductCardSkeleton } from "@/components/product-card-skeleton";
-import { CATEGORIES, GENDERS, priceAfterDiscount, type Product } from "@/lib/mock-data";
+import {
+  CATEGORIES,
+  GENDERS,
+  categoriesForProduct,
+  priceAfterDiscount,
+  type Product,
+} from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
 import { X, SlidersHorizontal } from "lucide-react";
 
@@ -49,6 +55,10 @@ function Shop() {
   }, [hash]);
 
   const brands = useMemo(() => Array.from(new Set(all.map((p) => p.brand))).sort(), [all]);
+  const categories = useMemo(
+    () => Array.from(new Set([...CATEGORIES, ...all.flatMap(categoriesForProduct)])).sort(),
+    [all],
+  );
   const allSizes = useMemo(() => Array.from(new Set(all.flatMap((p) => p.sizes))), [all]);
   const allColors = useMemo(() => {
     const map = new Map<string, string>();
@@ -58,7 +68,7 @@ function Shop() {
 
   let items: Product[] = all.filter(
     (p) =>
-      (!cat || p.category === cat) &&
+      (!cat || categoriesForProduct(p).includes(cat)) &&
       (!gender || p.gender === gender) &&
       (!brand || p.brand === brand) &&
       (!size || p.sizes.includes(size)) &&
@@ -104,7 +114,7 @@ function Shop() {
   const filtersPanel = (
     <div className="space-y-8 text-sm">
       <FilterGroup title="Category">
-        <ChipList items={CATEGORIES as unknown as string[]} value={cat} onChange={setCat} />
+        <ChipList items={categories} value={cat} onChange={setCat} />
       </FilterGroup>
       <FilterGroup title="Gender">
         <ChipList items={GENDERS} value={gender} onChange={setGender} />

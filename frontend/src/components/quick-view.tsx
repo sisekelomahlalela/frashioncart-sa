@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { formatZAR, priceAfterDiscount, type Product } from "@/lib/mock-data";
+import { categoriesForProduct, formatZAR, priceAfterDiscount, type Product } from "@/lib/mock-data";
 import { useCart } from "@/lib/cart-store";
 
 export function QuickView({
@@ -74,7 +74,7 @@ export function QuickView({
         </div>
         <div className="flex flex-col p-6 md:p-8">
           <div className="eyebrow mb-2">
-            {product.brand} · {product.category}
+            {product.brand} · {categoriesForProduct(product).join(", ")}
           </div>
           <h3 className="font-display text-2xl leading-tight">{product.name}</h3>
           <div className="mt-3 text-lg">

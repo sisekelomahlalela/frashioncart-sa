@@ -48,6 +48,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
       brandSlug: p.brandSlug,
       price: p.price,
       category: p.category,
+      categories: p.categories,
       gender: p.gender,
       sizes: p.sizes,
       colors: p.colors,

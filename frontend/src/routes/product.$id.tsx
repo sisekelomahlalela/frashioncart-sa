@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
-import { formatZAR, priceAfterDiscount } from "@/lib/mock-data";
+import { categoriesForProduct, formatZAR, priceAfterDiscount } from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
@@ -122,7 +122,7 @@ function ProductDetail() {
               >
                 {product.brand}
               </Link>{" "}
-              · {product.category} · {product.gender}
+              · {categoriesForProduct(product).join(", ")} · {product.gender}
             </div>
             <h1 className="font-display text-4xl md:text-5xl leading-tight">{product.name}</h1>
             <div className="mt-6 flex items-baseline gap-3">

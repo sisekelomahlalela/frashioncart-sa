@@ -14,6 +14,7 @@ export type Product = {
   brandSlug: string;
   price: number; // ZAR
   category: string;
+  categories?: string[];
   gender: Gender;
   sizes: string[];
   colors: ProductColor[];
@@ -29,6 +30,10 @@ export type Product = {
 };
 
 export const CATEGORIES = ["Womenswear", "Menswear", "Footwear"] as const;
+
+export function categoriesForProduct(product: Pick<Product, "category" | "categories">): string[] {
+  return product.categories?.length ? product.categories : [product.category];
+}
 
 export const GENDERS: Gender[] = ["Men", "Women", "Unisex", "Kids"];
 

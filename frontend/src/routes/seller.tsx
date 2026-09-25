@@ -4,6 +4,7 @@ import {
   formatZAR,
   CATEGORIES,
   GENDERS,
+  categoriesForProduct,
   sizePresetFor,
   type Product,
   type Gender,
@@ -66,6 +67,7 @@ function SellerDashboard() {
   const { getOrdersBySeller, getSellerMetrics, updateOrderItemStatus } = useOrders();
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("overview");
+  const [showProductForm, setShowProductForm] = useState<boolean | null>(null);
   const [copied, setCopied] = useState(false);
 
   // Tracking modal state
@@ -172,7 +174,7 @@ function SellerDashboard() {
                 {user.brandStatus !== "approved" && (
                   <p className="mt-2 max-w-xl text-sm text-muted-foreground">
                     Your application has been received. FrashionCart will review your information
-                    before your store becomes fully active.
+                    before your store becomes fully active. Product listings unlock after approval.
                   </p>
                 )}
                 {user.brandId && (
@@ -240,7 +242,10 @@ function SellerDashboard() {
                   </ol>
                   <button
                     disabled={!verified}
-                    onClick={() => setTab("products")}
+                    onClick={() => {
+                      setShowProductForm(true);
+                      setTab("products");
+                    }}
                     className="mt-6 inline-flex items-center gap-2 bg-foreground px-5 py-3 text-[11px] uppercase tracking-widest text-background disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Plus className="h-3.5 w-3.5" /> Add a product
@@ -275,6 +280,8 @@ function SellerDashboard() {
             <ProductsTab
               brandName={user.brandName!}
               products={products}
+              showForm={showProductForm ?? products.length === 0}
+              onShowFormChange={setShowProductForm}
               onAdd={(p) =>
                 addProduct({
                   ...p,
@@ -611,6 +618,7 @@ type NewProductInput = {
   name: string;
   price: number;
   category: string;
+  categories: string[];
   gender: Gender;
   stock: number;
   sizes: string[];
@@ -623,6 +631,8 @@ type NewProductInput = {
 function ProductsTab({
   brandName,
   products,
+  showForm,
+  onShowFormChange,
   onAdd,
   onUpdate,
   onRemove,
@@ -630,17 +640,18 @@ function ProductsTab({
 }: {
   brandName: string;
   products: Product[];
+  showForm: boolean;
+  onShowFormChange: (show: boolean) => void;
   onAdd: (p: NewProductInput) => void;
   onUpdate: (id: string, patch: Partial<Product>) => void;
   onRemove: (id: string) => void;
   canManage: boolean;
 }) {
-  const [showForm, setShowForm] = useState(products.length === 0);
   const initialCategory = CATEGORIES[0];
   const [form, setForm] = useState({
     name: "",
     price: "",
-    category: initialCategory as string,
+    categories: [initialCategory] as string[],
     gender: "Women" as Gender,
     stock: "10",
     description: "",
@@ -649,8 +660,13 @@ function ProductsTab({
     sizes: [] as string[],
     colors: [] as ProductColor[],
   });
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [newCategory, setNewCategory] = useState("");
+  const [customColorName, setCustomColorName] = useState("");
+  const [customColorHex, setCustomColorHex] = useState("#6b705c");
   const [errors, setErrors] = useState<FieldErrors>({});
-  const availableSizes = sizePresetFor(form.category);
+  const availableSizes = Array.from(new Set(form.categories.flatMap(sizePresetFor)));
+  const categoryOptions = Array.from(new Set([...CATEGORIES, ...customCategories]));
 
   const set =
     <K extends keyof typeof form>(k: K) =>
@@ -670,6 +686,43 @@ function ProductsTab({
         : [...f.colors, c],
     }));
 
+  const addCategory = (category: string) => {
+    const name = category.trim();
+    if (!name) return;
+    setCustomCategories((existing) => (existing.includes(name) ? existing : [...existing, name]));
+    setForm((current) => ({
+      ...current,
+      categories: current.categories.includes(name)
+        ? current.categories
+        : [...current.categories, name],
+      sizes: [],
+    }));
+    setNewCategory("");
+  };
+
+  const removeCategory = (category: string) =>
+    setForm((current) => {
+      if (current.categories.length <= 1) return current;
+      const categories = current.categories.filter((item) => item !== category);
+      return { ...current, categories, sizes: [] };
+    });
+
+  const addCustomColor = () => {
+    const name = customColorName.trim();
+    if (!name) return;
+    const color = { name, hex: customColorHex };
+    setForm((current) => ({
+      ...current,
+      colors: current.colors.some((item) => item.name.toLowerCase() === name.toLowerCase())
+        ? current.colors.map((item) =>
+            item.name.toLowerCase() === name.toLowerCase() ? color : item,
+          )
+        : [...current.colors, color],
+    }));
+    setCustomColorName("");
+    setErrors((current) => ({ ...current, colors: undefined }));
+  };
+
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -687,7 +740,8 @@ function ProductsTab({
     const payload = {
       name: form.name,
       price: form.price,
-      category: form.category,
+      category: form.categories[0] ?? "",
+      categories: form.categories,
       gender: form.gender,
       stock: form.stock,
       sizes: form.sizes.length ? form.sizes : availableSizes.length === 1 ? availableSizes : [],
@@ -703,6 +757,7 @@ function ProductsTab({
       name: parsed.data.name,
       price: parsed.data.price,
       category: parsed.data.category,
+      categories: parsed.data.categories ?? [parsed.data.category],
       gender: parsed.data.gender,
       stock: parsed.data.stock,
       sizes: parsed.data.sizes,
@@ -714,7 +769,7 @@ function ProductsTab({
     setForm({
       name: "",
       price: "",
-      category: initialCategory,
+      categories: [initialCategory],
       gender: "Women",
       stock: "10",
       description: "",
@@ -723,7 +778,7 @@ function ProductsTab({
       sizes: [],
       colors: [],
     });
-    setShowForm(false);
+    onShowFormChange(false);
   };
 
   return (
@@ -735,7 +790,7 @@ function ProductsTab({
         </div>
         <button
           disabled={!canManage}
-          onClick={() => setShowForm((v) => !v)}
+          onClick={() => onShowFormChange(!showForm)}
           className="inline-flex items-center gap-2 bg-foreground px-5 py-3 text-[11px] uppercase tracking-widest text-background"
         >
           <Plus className="h-3.5 w-3.5" />{" "}
@@ -800,24 +855,76 @@ function ProductsTab({
               <label className="block">
                 <div className="eyebrow mb-2">Category</div>
                 <select
-                  value={form.category}
-                  onChange={(e) => setForm((f) => ({ ...f, category: e.target.value, sizes: [] }))}
-                  className="w-full border-b border-border bg-transparent py-2 text-sm outline-none focus:border-foreground"
+                  value=""
+                  onChange={(e) => addCategory(e.target.value)}
+                  className="w-full border-b border-border bg-background py-2 text-sm text-foreground outline-none focus:border-foreground"
                 >
-                  {CATEGORIES.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
+                  <option value="" className="bg-background text-foreground">
+                    Add a category
+                  </option>
+                  {categoryOptions
+                    .filter((category) => !form.categories.includes(category))
+                    .map((category) => (
+                      <option
+                        key={category}
+                        value={category}
+                        className="bg-background text-foreground"
+                      >
+                        {category}
+                      </option>
+                    ))}
                 </select>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {form.categories.map((category) => (
+                    <span
+                      key={category}
+                      className="inline-flex items-center gap-2 border border-border px-2 py-1 text-xs"
+                    >
+                      {category}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${category} category`}
+                        title={`Remove ${category}`}
+                        disabled={form.categories.length === 1}
+                        onClick={() => removeCategory(category)}
+                        className="text-muted-foreground hover:text-foreground disabled:opacity-40"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <input
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    placeholder="Create a category"
+                    aria-label="Custom category name"
+                    className="min-w-0 flex-1 border-b border-border bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground focus:border-foreground"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addCategory(newCategory)}
+                    className="border border-border px-3 py-2 text-[11px] uppercase tracking-widest hover:bg-secondary"
+                  >
+                    Add
+                  </button>
+                </div>
+                {errors.categories && (
+                  <div className="mt-2 text-xs text-destructive">{errors.categories}</div>
+                )}
               </label>
               <label className="block">
                 <div className="eyebrow mb-2">Gender</div>
                 <select
                   value={form.gender}
                   onChange={set("gender")}
-                  className="w-full border-b border-border bg-transparent py-2 text-sm outline-none focus:border-foreground"
+                  className="w-full border-b border-border bg-background py-2 text-sm text-foreground outline-none focus:border-foreground"
                 >
                   {GENDERS.map((g) => (
-                    <option key={g}>{g}</option>
+                    <option key={g} className="bg-background text-foreground">
+                      {g}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -864,6 +971,34 @@ function ProductsTab({
               {errors.colors && (
                 <div className="mt-2 text-xs text-destructive">{errors.colors}</div>
               )}
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <label className="block min-w-[150px] flex-1">
+                  <span className="eyebrow mb-2 block">Custom colour name</span>
+                  <input
+                    value={customColorName}
+                    onChange={(e) => setCustomColorName(e.target.value)}
+                    placeholder="e.g. Sage"
+                    className="w-full border-b border-border bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground focus:border-foreground"
+                  />
+                </label>
+                <label className="block">
+                  <span className="eyebrow mb-2 block">Swatch</span>
+                  <input
+                    type="color"
+                    value={customColorHex}
+                    onChange={(e) => setCustomColorHex(e.target.value)}
+                    aria-label="Choose custom colour"
+                    className="h-10 w-12 cursor-pointer border border-border bg-background p-1"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={addCustomColor}
+                  className="inline-flex items-center gap-2 border border-border px-3 py-2 text-[11px] uppercase tracking-widest hover:bg-secondary"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add colour
+                </button>
+              </div>
             </div>
 
             <Field
@@ -938,7 +1073,9 @@ function ProductsTab({
                 onBlur={(e) => onUpdate(p.id, { stock: parseInt(e.target.value, 10) || 0 })}
                 className="border-b border-border bg-transparent py-1 text-sm outline-none focus:border-foreground w-16"
               />
-              <div className="text-xs text-muted-foreground">{p.category}</div>
+              <div className="text-xs text-muted-foreground">
+                {categoriesForProduct(p).join(", ")}
+              </div>
               <button
                 onClick={() => onRemove(p.id)}
                 aria-label="Delete"

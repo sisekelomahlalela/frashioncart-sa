@@ -57,12 +57,18 @@ export const addressSchema = z.object({
 export const productSchema = z.object({
   name: z.string().trim().min(2, "Name is required.").max(120),
   price: z.coerce.number().positive("Price must be greater than 0.").max(10_000_000),
-  category: z.string().min(1),
+  category: z.string().trim().min(1),
+  categories: z.array(z.string().trim().min(1).max(60)).min(1).optional(),
   gender: z.enum(["Men", "Women", "Unisex", "Kids"]),
   stock: z.coerce.number().int().min(0).max(100_000),
   sizes: z.array(z.string()).min(1, "Select at least one size."),
   colors: z
-    .array(z.object({ name: z.string(), hex: z.string() }))
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(40),
+        hex: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Choose a valid colour."),
+      }),
+    )
     .min(1, "Add at least one colour."),
   discountPct: z.coerce.number().int().min(0).max(90).optional(),
   description: z.string().trim().max(2000).optional().or(z.literal("")),
