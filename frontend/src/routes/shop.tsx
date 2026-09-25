@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
@@ -17,6 +17,7 @@ type Sort = "new" | "trending" | "discount" | "low" | "high" | "rating";
 
 function Shop() {
   const { all } = useProducts();
+  const hash = useLocation({ select: (location) => location.hash });
   const [loading, setLoading] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -35,12 +36,17 @@ function Shop() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const h = window.location.hash.replace("#", "").toLowerCase();
-    if (h === "women") setGender("Women");
-    else if (h === "men") setGender("Men");
-    else if (h === "unisex") setGender("Unisex");
-  }, []);
+    const normalizedHash = hash.toLowerCase();
+    setGender(
+      normalizedHash === "women"
+        ? "Women"
+        : normalizedHash === "men"
+          ? "Men"
+          : normalizedHash === "unisex"
+            ? "Unisex"
+            : null,
+    );
+  }, [hash]);
 
   const brands = useMemo(() => Array.from(new Set(all.map((p) => p.brand))).sort(), [all]);
   const allSizes = useMemo(() => Array.from(new Set(all.flatMap((p) => p.sizes))), [all]);

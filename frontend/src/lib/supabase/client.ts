@@ -3,30 +3,20 @@ import type { Database } from "@shared/types/database.types";
 
 let client: SupabaseClient<Database> | null = null;
 
-const browserEnv =
-  typeof import.meta !== "undefined"
-    ? ((import.meta as { env?: Record<string, string | undefined> }).env ?? {})
-    : {};
-
 type PublicEnvName = "SUPABASE_URL" | "SUPABASE_PUBLISHABLE_KEY";
 
 function readPublicEnv(name: PublicEnvName): string {
-  const names =
-    name === "SUPABASE_PUBLISHABLE_KEY"
-      ? [
-          "VITE_SUPABASE_PUBLISHABLE_KEY",
-          "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-          "VITE_SUPABASE_ANON_KEY",
-          "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-        ]
-      : ["VITE_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"];
-
-  for (const envName of names) {
-    const value =
-      browserEnv[envName] ?? (typeof process !== "undefined" ? process.env[envName] : undefined);
-    if (value) return value;
+  if (name === "SUPABASE_URL") {
+    return import.meta.env.VITE_SUPABASE_URL ?? import.meta.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   }
-  return "";
+
+  return (
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
+    import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+    import.meta.env.VITE_SUPABASE_ANON_KEY ??
+    import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    ""
+  );
 }
 
 export const isSupabaseConfigured = Boolean(

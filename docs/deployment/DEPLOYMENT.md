@@ -28,6 +28,24 @@ Configure the following in your hosting provider (Vercel, Cloudflare, AWS, or Do
 | `YOCO_SECRET_KEY`               | Server-only      | Yoco webhook signature secret      |
 | `EMAIL_API_KEY`                 | Server-only      | Resend transactional email API key |
 
+### Google sign-in
+
+Google sign-in is handled by Supabase Auth. Do not add the Google client secret
+to this repository or to a `VITE_` variable.
+
+1. In Google Cloud Console, create a Web OAuth client.
+2. Add this Supabase callback URL as an authorised redirect URI:
+	`https://<project-ref>.supabase.co/auth/v1/callback`
+3. In Supabase Dashboard, open Authentication > Providers > Google, enable the
+	provider, and paste the Google client ID and client secret there.
+4. Add the local and production app URLs to Supabase Authentication > URL
+	Configuration > Redirect URLs, for example:
+	`http://localhost:3000/login` and `https://your-domain.example/login`.
+
+The app sends users to `/login` after Google completes authentication. The
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` variables still need to
+be configured for the browser to use Supabase Auth.
+
 ---
 
 ## 2. Supabase Migrations & Edge Functions

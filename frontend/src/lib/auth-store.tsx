@@ -52,6 +52,36 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 const SAFE_AUTH_ERROR = "We couldn't complete that request. Check your details and try again.";
+const LOCAL_USERS_KEY = "frashioncart.auth.users";
+const LOCAL_SESSION_KEY = "frashioncart.auth.session";
+type LocalUser = User & { password: string };
+
+function readLocalUsers(): LocalUser[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_USERS_KEY);
+    return raw ? (JSON.parse(raw) as LocalUser[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalUsers(users: LocalUser[]) {
+  localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
+}
+
+function readLocalSession(): User | null {
+  try {
+    const raw = localStorage.getItem(LOCAL_SESSION_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalSession(nextUser: User | null) {
+  if (nextUser) localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(nextUser));
+  else localStorage.removeItem(LOCAL_SESSION_KEY);
+}
 
 function splitName(fullName: string | null, metadata: Record<string, unknown>) {
   const parts = fullName?.trim().split(/\s+/) ?? [];
@@ -108,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
+      setUser(readLocalSession());
       setReady(true);
       return;
     }
@@ -134,6 +165,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signup = async (data: SignupData): Promise<AuthResult> => {
+    if (!isSupabaseConfigured) {
+      const email = data.email.trim().toLowerCase();
+      const users = readLocalUsers();
+      if (users.some((existing) => existing.email === email)) {
+        return { ok: false, error: "An account with this email already exists." };
+      }
+      const nextUser: User = {
+        id: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+        email,
+        role: data.role,
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+        phone: data.phone,
+        brandName: data.brandName,
+        brandTagline: data.brandTagline,
+        brandLocation: data.brandLocation,
+        brandId:
+          data.role === "brand"
+            ? `FC-BR-${Math.random().toString(36).slice(2, 14).toUpperCase()}`
+            : undefined,
+        brandStatus: data.role === "brand" ? "pending" : undefined,
+        addresses: [],
+        createdAt: new Date().toISOString(),
+      };
+      writeLocalUsers([...users, { ...nextUser, password: data.password }]);
+      writeLocalSession(nextUser);
+      setUser(nextUser);
+      return { ok: true };
+    }
     try {
       const supabase = getSupabaseClient();
       const { data: result, error } = await supabase.auth.signUp({
@@ -162,6 +222,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login = async (identifier: string, password: string): Promise<AuthResult> => {
+    if (!isSupabaseConfigured) {
+      const email = identifier.trim().toLowerCase();
+      const localUser = readLocalUsers().find(
+        (candidate) => candidate.email === email && candidate.password === password,
+      );
+      if (!localUser) return { ok: false, error: "Invalid sign-in details." };
+      const { password: _password, ...nextUser } = localUser;
+      writeLocalSession(nextUser);
+      setUser(nextUser);
+      return { ok: true };
+    }
     try {
       const supabase = getSupabaseClient();
       const email = identifier.trim().toLowerCase();
@@ -179,10 +250,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const loginWithGoogle = async (): Promise<AuthResult> => {
+    if (!isSupabaseConfigured) {
+      return { ok: false, error: "Google sign-in needs Supabase to be configured." };
+    }
     try {
       const { error } = await getSupabaseClient().auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: `${window.location.origin}/login` },
+        options: {
+          redirectTo: `${window.location.origin}/login`,
+          queryParams: { prompt: "select_account" },
+        },
       });
       if (error) throw error;
       return { ok: true };
@@ -196,6 +273,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    if (!isSupabaseConfigured) {
+      writeLocalSession(null);
+      setUser(null);
+      return;
+    }
     await getSupabaseClient().auth.signOut();
     setUser(null);
   };
@@ -250,7 +332,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq("id", user.id);
       if (error) throw error;
     }
-    setUser((current) => (current ? { ...current, ...patch } : current));
+    const nextUser = { ...user, ...patch };
+    if (!isSupabaseConfigured) {
+      const users = readLocalUsers();
+      writeLocalUsers(
+        users.map((candidate) =>
+          candidate.id === user.id ? { ...candidate, ...patch } : candidate,
+        ),
+      );
+      writeLocalSession(nextUser);
+    }
+    setUser(nextUser);
   };
 
   return (
