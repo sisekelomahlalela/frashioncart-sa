@@ -59,6 +59,8 @@ export function SiteHeader() {
     { to: "/shop" as const, label: "Women", hash: "women" },
     { to: "/shop" as const, label: "Men", hash: "men" },
     { to: "/shop" as const, label: "Unisex", hash: "unisex" },
+    { to: "/shop" as const, label: "Kids", hash: "kids" },
+    { to: "/shop" as const, label: "Sports", hash: "sports-kits" },
     { to: "/brands" as const, label: "Brands", hash: undefined },
     { to: "/sell" as const, label: "Sell", hash: undefined },
   ];
@@ -74,7 +76,7 @@ export function SiteHeader() {
           {/* Left: hamburger + wordmark + desktop nav */}
           <div className="flex items-center gap-7 min-w-0">
             <button
-              className="xl:hidden -ml-1 p-1.5 rounded-sm text-foreground/70 hover:text-foreground transition-colors"
+              className="lg:hidden -ml-1 p-1.5 rounded-sm text-foreground/70 hover:text-foreground transition-colors"
               aria-label="Open menu"
               onClick={() => setMobileOpen(true)}
             >
@@ -89,7 +91,7 @@ export function SiteHeader() {
             </Link>
 
             <nav
-              className="hidden xl:flex items-center gap-6 whitespace-nowrap"
+              className="hidden lg:flex items-center gap-3 xl:gap-5 whitespace-nowrap"
               aria-label="Primary navigation"
             >
               {navLinks.map((link) => (
@@ -238,7 +240,7 @@ export function SiteHeader() {
 
       {/* Mobile nav — full-screen drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 xl:hidden">
+        <div className="fixed inset-0 z-50 lg:hidden">
           {/* Backdrop */}
           <div
             className="mobile-nav-backdrop absolute inset-0 bg-surface-inverse/65 backdrop-blur-sm"

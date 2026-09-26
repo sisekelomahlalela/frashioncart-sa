@@ -19,7 +19,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Discover independent South African designers across womenswear, menswear, and footwear.",
+          "Discover independent South African designers across womenswear, menswear, kidswear, sports kits, and footwear.",
       },
     ],
   }),
@@ -38,7 +38,17 @@ const categories = [
   { title: "Women", note: "Quiet confidence", image: p1, hash: "women" },
   { title: "Men", note: "Modern tailoring", image: p2, hash: "men" },
   { title: "Unisex", note: "Made for expression", image: p6, hash: "unisex" },
+  { title: "Kids", note: "Everyday, made playful", image: p1, hash: "kids" },
+  { title: "Footwear", note: "Step into something new", image: p6, hash: "footwear" },
   { title: "Accessories", note: "The finishing touch", image: p4, hash: "" },
+  { title: "Sports Kits", note: "Made to move", image: p2, hash: "sports-kits" },
+];
+
+const heroCategories = [
+  { title: "Women", hash: "women" },
+  { title: "Men", hash: "men" },
+  { title: "Kids", hash: "kids" },
+  { title: "Sports", hash: "sports-kits" },
 ];
 
 /** Attach IntersectionObserver to trigger scroll-reveal on elements */
@@ -97,48 +107,60 @@ function Landing() {
       <SiteHeader />
       <main>
         {/* ── HERO ── */}
-        <section className="relative mx-auto max-w-[1540px] px-4 pt-4 md:px-8 md:pt-6">
-          <div className="relative isolate grid min-h-[680px] overflow-hidden md:min-h-[760px] md:grid-cols-[.9fr_1.1fr]">
-            {/* Left: copy */}
-            <div className="relative z-10 flex flex-col justify-between bg-foreground p-7 text-background sm:p-10 md:p-14">
+        <section className="pointer-events-none relative mx-auto max-w-[1540px] px-4 pt-4 md:px-8 md:pt-6">
+          <div className="relative isolate min-h-[560px] overflow-hidden sm:min-h-[620px] md:min-h-[680px]">
+            <Link
+              to="/shop"
+              aria-label="Shop the FrashionCart collection"
+              className="pointer-events-auto absolute inset-0 z-0 block"
+            >
+              <img
+                src={heroImg}
+                alt="FrashionCart fashion collection"
+                className="h-full w-full object-cover object-center transition-transform duration-[2s] hover:scale-[1.03]"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/10 md:bg-gradient-to-r md:from-black/75 md:via-black/35 md:to-black/10"
+              />
+            </Link>
+            <div className="pointer-events-none relative z-10 flex min-h-[560px] flex-col justify-between p-6 text-background sm:min-h-[620px] sm:p-10 md:min-h-[680px] md:p-14">
               <div className="eyebrow text-background/55">
                 A digital fashion destination · South Africa
               </div>
-              <div className="py-12 md:py-0 md:my-auto">
+              <div className="my-auto max-w-2xl py-12 md:py-0">
                 <h1 className="font-display text-5xl leading-[.92] tracking-[-0.04em] sm:text-6xl lg:text-[5.8rem]">
-                  The new
+                  Elevate
                   <br />
-                  ateliers of
-                  <br />
-                  South Africa.
+                  Your Style.
                 </h1>
                 <p className="mt-7 max-w-sm text-sm leading-7 text-background/65 md:text-[0.95rem]">
-                  Discover the independent voices shaping how South Africa dresses now.
+                  Discover independent style, everyday essentials, and sports kits made to move.
                 </p>
                 <Link
                   to="/shop"
-                  className="mt-9 inline-flex items-center gap-3 border-b border-background/60 pb-1.5 text-[11px] uppercase tracking-[.22em] transition-all hover:gap-4 hover:border-background"
+                  className="pointer-events-auto mt-7 inline-flex items-center gap-3 border-b border-background/60 pb-1.5 text-[11px] uppercase tracking-[.22em] transition-all hover:gap-4 hover:border-background"
                 >
-                  Enter the edit <ArrowRight className="h-3.5 w-3.5" />
+                  Shop now <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
+                <nav
+                  aria-label="Shop categories"
+                  className="pointer-events-auto mt-6 flex flex-wrap gap-2"
+                >
+                  {heroCategories.map((category) => (
+                    <Link
+                      key={category.hash}
+                      to="/shop"
+                      hash={category.hash}
+                      className="border border-background/45 bg-black/15 px-3 py-2 text-[10px] uppercase tracking-[.15em] text-background backdrop-blur-sm transition-colors hover:bg-background hover:text-foreground"
+                    >
+                      {category.title}
+                    </Link>
+                  ))}
+                </nav>
               </div>
               <div className="flex items-center gap-3 text-[10px] uppercase tracking-[.18em] text-background/40">
                 <span className="h-px w-10 bg-background/35" /> Scroll to discover
-              </div>
-            </div>
-
-            {/* Right: image */}
-            <div className="relative min-h-[340px] overflow-hidden md:min-h-0">
-              <img
-                src={heroImg}
-                alt="FrashionCart editorial campaign"
-                className="h-full w-full object-cover object-center transition-transform duration-[2s] hover:scale-[1.04]"
-              />
-              {/* Mobile overlay gradient */}
-              <div className="absolute inset-0 bg-gradient-to-r from-surface-inverse/50 via-transparent to-transparent md:hidden" />
-              {/* Image caption */}
-              <div className="absolute bottom-6 right-6 max-w-[160px] border-l-2 border-background/60 pl-3 text-[10px] uppercase leading-5 tracking-[.18em] text-background sm:bottom-10 sm:right-10">
-                A considered wardrobe begins with a story.
               </div>
             </div>
           </div>
@@ -157,6 +179,48 @@ function Landing() {
             </div>
           </div>
         )}
+
+        {/* ── CATEGORY CARDS ── */}
+        <section className="border-y border-border py-10 md:py-14">
+          <div className="mx-auto max-w-[1540px] px-4 md:px-8">
+            <div className="mb-6 flex items-end justify-between reveal">
+              <div>
+                <div className="eyebrow mb-2">Find your perspective</div>
+                <h2 className="font-display text-4xl md:text-5xl">Shop by category.</h2>
+              </div>
+              <Link to="/shop" className="hidden text-link md:inline-flex items-center gap-2">
+                View all <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          </div>
+          <div className="flex gap-3 overflow-x-auto px-4 pb-2 md:gap-4 md:px-8 [scrollbar-width:none]">
+            {categories.map((cat, i) => (
+              <Link
+                key={cat.title}
+                to="/shop"
+                hash={cat.hash || undefined}
+                className={`group relative block h-[230px] min-w-[160px] overflow-hidden sm:h-[300px] sm:min-w-[210px] md:h-[320px] md:min-w-[200px] lg:h-[360px] lg:min-w-[180px] xl:min-w-[190px] reveal reveal-delay-${i + 1}`}
+              >
+                <img
+                  src={cat.image}
+                  alt={cat.title}
+                  className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-foreground/75 via-foreground/10 to-transparent" />
+                <div className="absolute inset-0 bg-primary/0 transition-colors duration-500 group-hover:bg-primary/10" />
+                <div className="absolute bottom-0 left-0 p-4 text-background sm:p-5">
+                  <div className="eyebrow mb-2 text-background/60">{cat.note}</div>
+                  <h3 className="font-display text-3xl transition-transform duration-300 group-hover:-translate-y-1 sm:text-4xl">
+                    {cat.title}
+                  </h3>
+                  <span className="mt-3 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.18em] opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-x-1">
+                    Explore <ArrowRight className="h-3 w-3" />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
 
         {/* ── AI DISCOVER SECTION ── */}
         <section id="discover" className="scroll-mt-20 px-4 py-16 md:px-8 md:py-28">
@@ -247,48 +311,6 @@ function Landing() {
                 </div>
               )}
             </div>
-          </div>
-        </section>
-
-        {/* ── CATEGORY CARDS ── */}
-        <section className="border-y border-border py-16 md:py-24">
-          <div className="mx-auto max-w-[1540px] px-4 md:px-8">
-            <div className="mb-8 flex items-end justify-between reveal">
-              <div>
-                <div className="eyebrow mb-3">Find your perspective</div>
-                <h2 className="font-display text-5xl md:text-6xl">Explore the wardrobe.</h2>
-              </div>
-              <Link to="/shop" className="hidden text-link md:inline-flex items-center gap-2">
-                All pieces <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          </div>
-          <div className="flex gap-3 overflow-x-auto px-4 pb-2 md:gap-5 md:px-8 [scrollbar-width:none]">
-            {categories.map((cat, i) => (
-              <Link
-                key={cat.title}
-                to="/shop"
-                hash={cat.hash || undefined}
-                className={`group relative block h-[420px] min-w-[240px] overflow-hidden sm:min-w-[300px] md:h-[520px] md:min-w-[340px] reveal reveal-delay-${i + 1}`}
-              >
-                <img
-                  src={cat.image}
-                  alt={cat.title}
-                  className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-foreground/75 via-foreground/10 to-transparent" />
-                <div className="absolute inset-0 bg-primary/0 transition-colors duration-500 group-hover:bg-primary/10" />
-                <div className="absolute bottom-0 left-0 p-6 text-background">
-                  <div className="eyebrow mb-2 text-background/60">{cat.note}</div>
-                  <h3 className="font-display text-4xl transition-transform duration-300 group-hover:-translate-y-1">
-                    {cat.title}
-                  </h3>
-                  <span className="mt-3 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.18em] opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-x-1">
-                    Explore <ArrowRight className="h-3 w-3" />
-                  </span>
-                </div>
-              </Link>
-            ))}
           </div>
         </section>
 

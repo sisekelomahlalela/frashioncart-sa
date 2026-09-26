@@ -29,7 +29,7 @@ export type Product = {
   description: string;
 };
 
-export const CATEGORIES = ["Womenswear", "Menswear", "Footwear"] as const;
+export const CATEGORIES = ["Womenswear", "Menswear", "Footwear", "Sports Kits"] as const;
 
 export function categoriesForProduct(product: Pick<Product, "category" | "categories">): string[] {
   return product.categories?.length ? product.categories : [product.category];

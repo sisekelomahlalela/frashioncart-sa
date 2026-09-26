@@ -43,14 +43,19 @@ function Shop() {
 
   useEffect(() => {
     const normalizedHash = hash.toLowerCase();
-    setGender(
-      normalizedHash === "women"
-        ? "Women"
-        : normalizedHash === "men"
-          ? "Men"
-          : normalizedHash === "unisex"
-            ? "Unisex"
-            : null,
+    const genderByHash: Record<string, string> = {
+      women: "Women",
+      men: "Men",
+      unisex: "Unisex",
+      kids: "Kids",
+    };
+    setGender(genderByHash[normalizedHash] ?? null);
+    setCat(
+      normalizedHash === "sports-kits"
+        ? "Sports Kits"
+        : normalizedHash === "footwear"
+          ? "Footwear"
+          : null,
     );
   }, [hash]);
 
