@@ -10,7 +10,7 @@ import { Printer, FileText } from "lucide-react";
 export const Route = createFileRoute("/account/invoices")({
   head: () => ({ meta: [{ title: "Tax Invoices — FrashionCart S.A" }] }),
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <InvoicesPage />
     </RequireRole>
   ),

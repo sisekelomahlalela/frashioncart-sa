@@ -3,7 +3,7 @@ import { AccountLayout, AccountCard } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 export const Route = createFileRoute("/account/help")({
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <HelpPage />
     </RequireRole>
   ),

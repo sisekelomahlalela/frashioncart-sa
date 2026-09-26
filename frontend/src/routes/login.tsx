@@ -35,7 +35,7 @@ function LoginPage() {
       const res = await login(parsed.data.email, parsed.data.password);
       setPending(false);
       if (!res.ok) return setErrors({ _form: res.error });
-      navigate({ to: "/account" });
+      // Navigation is handled by the useEffect watching the `user` state
     })();
   };
 
@@ -151,7 +151,10 @@ function LoginPage() {
 
           <p className="mt-8 text-sm text-muted-foreground">
             New to FrashionCart?{" "}
-            <Link to="/signup" className="text-primary hover:text-primary/70 transition-colors font-medium">
+            <Link
+              to="/signup"
+              className="text-primary hover:text-primary/70 transition-colors font-medium"
+            >
               Create an account
             </Link>
           </p>

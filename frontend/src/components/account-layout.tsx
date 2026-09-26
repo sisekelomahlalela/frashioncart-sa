@@ -85,7 +85,7 @@ export function AccountLayout({
               <Bell className="h-5 w-5" />
             </button>
             <Link to="/wishlist" aria-label="Wishlist">
-              <UserRound className="h-5 w-5" />
+              <Heart className="h-5 w-5" />
             </Link>
             <Link to="/cart" aria-label="Cart">
               <ShoppingBag className="h-5 w-5" />
@@ -240,22 +240,53 @@ export function AccountCard({
 }
 
 export function ThemeOptions() {
-  const { mode, setMode } = useTheme();
+  const { mode, setMode, accent, setAccent } = useTheme();
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
-      {(["light", "dark", "system"] as ThemeMode[]).map((option) => (
-        <button
-          key={option}
-          onClick={() => setMode(option)}
-          className={`border p-4 text-left text-sm capitalize ${mode === option ? "border-foreground bg-secondary" : "border-border"}`}
-          aria-pressed={mode === option}
-        >
-          {option}
-          <span className="mt-1 block text-xs text-muted-foreground">
-            {option === "system" ? "Follow device" : `${option} interface`}
-          </span>
-        </button>
-      ))}
+    <div className="space-y-6">
+      <div>
+        <div className="eyebrow mb-3">Theme Mode</div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(["light", "dark", "system"] as ThemeMode[]).map((option) => (
+            <button
+              key={option}
+              onClick={() => setMode(option)}
+              className={`border p-4 text-left text-sm capitalize ${mode === option ? "border-foreground bg-secondary" : "border-border"}`}
+              aria-pressed={mode === option}
+            >
+              {option}
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {option === "system" ? "Follow device" : `${option} interface`}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="eyebrow mb-3">Accent Color</div>
+        <div className="flex gap-4">
+          {(["emerald", "rose", "gold"] as const).map((color) => (
+            <button
+              key={color}
+              onClick={() => setAccent(color)}
+              aria-pressed={accent === color}
+              aria-label={color}
+              className={`h-8 w-8 rounded-full border-2 transition-transform ${
+                accent === color
+                  ? "border-foreground scale-110"
+                  : "border-transparent hover:scale-105"
+              }`}
+              style={{
+                backgroundColor:
+                  color === "emerald"
+                    ? "var(--sa-green)"
+                    : color === "rose"
+                      ? "var(--sa-red)"
+                      : "var(--sa-gold)",
+              }}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

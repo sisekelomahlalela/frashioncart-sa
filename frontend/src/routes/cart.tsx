@@ -150,7 +150,9 @@ function CartPage() {
         <div className="eyebrow mb-3">Checkout</div>
         <h1 className="font-display text-5xl md:text-6xl mb-12">
           Your bag{" "}
-          {count > 0 && <span className="text-muted-foreground text-4xl md:text-5xl">({count})</span>}
+          {count > 0 && (
+            <span className="text-muted-foreground text-4xl md:text-5xl">({count})</span>
+          )}
         </h1>
 
         {placedOrder ? (
@@ -280,7 +282,8 @@ function CartPage() {
                             `Size ${size}`
                           ) : product.sizes.length > 1 ? (
                             <span className="text-destructive font-medium flex items-center gap-1">
-                              Select a size <span className="w-1.5 h-1.5 bg-destructive rounded-full" />
+                              Select a size{" "}
+                              <span className="w-1.5 h-1.5 bg-destructive rounded-full" />
                             </span>
                           ) : (
                             "One size"
@@ -345,7 +348,9 @@ function CartPage() {
                 <div className="space-y-3.5 text-sm">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4">
                     <span className="text-muted-foreground min-w-0">Subtotal</span>
-                    <span className="whitespace-nowrap font-medium text-right">{formatZAR(subtotal)}</span>
+                    <span className="whitespace-nowrap font-medium text-right">
+                      {formatZAR(subtotal)}
+                    </span>
                   </div>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4">
                     <span className="text-muted-foreground min-w-0">Shipping</span>
@@ -356,7 +361,9 @@ function CartPage() {
                   {couponApplied && (
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 text-primary">
                       <span className="min-w-0">Promo Discount (10%)</span>
-                      <span className="whitespace-nowrap font-medium text-right">−{formatZAR(discount)}</span>
+                      <span className="whitespace-nowrap font-medium text-right">
+                        −{formatZAR(discount)}
+                      </span>
                     </div>
                   )}
                   <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-t border-border pt-5 text-lg font-medium">
@@ -367,7 +374,9 @@ function CartPage() {
 
                 <form onSubmit={handleApplyCoupon} className="mt-8">
                   <div className="flex gap-2">
-                    <label className="sr-only" htmlFor="promo-code">Promo Code</label>
+                    <label className="sr-only" htmlFor="promo-code">
+                      Promo Code
+                    </label>
                     <input
                       id="promo-code"
                       type="text"
@@ -376,10 +385,7 @@ function CartPage() {
                       onChange={(e) => setCouponCode(e.target.value)}
                       className="field-input py-2 flex-1"
                     />
-                    <button
-                      type="submit"
-                      className="btn-outline px-4 py-2"
-                    >
+                    <button type="submit" className="btn-outline px-4 py-2">
                       Apply
                     </button>
                   </div>
@@ -483,15 +489,24 @@ function CartPage() {
               </button>
             </div>
 
-            <form onSubmit={handlePlaceOrder} className="flex-1 overflow-y-auto px-6 py-6 md:px-8 space-y-8">
+            <form
+              id="checkout-form"
+              onSubmit={handlePlaceOrder}
+              className="flex-1 overflow-y-auto px-6 py-6 md:px-8 space-y-8"
+            >
               {/* Order breakdown by seller */}
               <div className="border border-border p-5 bg-secondary/30">
                 <div className="eyebrow mb-4">
                   Order Breakdown ({Object.keys(itemsByBrand).length} Brands)
                 </div>
                 {Object.entries(itemsByBrand).map(([brandName, lines]) => (
-                  <div key={brandName} className="py-3 border-b border-border last:border-0 last:pb-0">
-                    <div className="text-[10px] font-medium uppercase tracking-widest text-primary mb-2">{brandName}</div>
+                  <div
+                    key={brandName}
+                    className="py-3 border-b border-border last:border-0 last:pb-0"
+                  >
+                    <div className="text-[10px] font-medium uppercase tracking-widest text-primary mb-2">
+                      {brandName}
+                    </div>
                     <div className="space-y-1.5">
                       {lines.map((l) => (
                         <div
@@ -565,7 +580,9 @@ function CartPage() {
                     <div className="relative">
                       <select
                         value={addressForm.province}
-                        onChange={(e) => setAddressForm({ ...addressForm, province: e.target.value })}
+                        onChange={(e) =>
+                          setAddressForm({ ...addressForm, province: e.target.value })
+                        }
                         className="w-full border-b border-border bg-transparent py-2.5 text-sm outline-none transition-colors focus:border-primary text-foreground cursor-pointer appearance-none pr-8"
                       >
                         {[
@@ -585,8 +602,20 @@ function CartPage() {
                         ))}
                       </select>
                       <div className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground pb-1">
-                        <svg width="10" height="6" viewBox="0 0 10 6" fill="none" xmlns="http://www.w3.org/2000/svg">
-                          <path d="M1 1L5 5L9 1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                        <svg
+                          width="10"
+                          height="6"
+                          viewBox="0 0 10 6"
+                          fill="none"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path
+                            d="M1 1L5 5L9 1"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
                         </svg>
                       </div>
                     </div>
@@ -635,7 +664,9 @@ function CartPage() {
                         }`}
                       >
                         <Icon className="h-5 w-5" />
-                        <span className="text-xs uppercase tracking-widest font-medium text-left">{m.label}</span>
+                        <span className="text-xs uppercase tracking-widest font-medium text-left">
+                          {m.label}
+                        </span>
                       </button>
                     );
                   })}
@@ -651,12 +682,15 @@ function CartPage() {
 
             <div className="border-t border-border px-6 py-5 md:px-8 bg-secondary/10 shrink-0">
               <div className="flex justify-between items-end mb-4">
-                <span className="text-sm text-muted-foreground uppercase tracking-widest">Total Due</span>
+                <span className="text-sm text-muted-foreground uppercase tracking-widest">
+                  Total Due
+                </span>
                 <span className="text-xl font-medium">{formatZAR(total)}</span>
               </div>
 
               <button
-                onClick={handlePlaceOrder}
+                type="submit"
+                form="checkout-form"
                 disabled={isSubmitting}
                 className="btn-primary w-full justify-center py-4"
               >

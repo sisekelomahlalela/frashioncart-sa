@@ -3,7 +3,7 @@ import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 export const Route = createFileRoute("/account/coupons")({
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <EmptyPage
         title="Coupons & offers"
         message="Personal offers will appear here when available."

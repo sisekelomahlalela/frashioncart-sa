@@ -3,7 +3,7 @@ import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 export const Route = createFileRoute("/account/returns")({
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <EmptyPage title="Returns" message="Your eligible returns will appear here." />
     </RequireRole>
   ),

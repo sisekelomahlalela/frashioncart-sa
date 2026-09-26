@@ -4,7 +4,7 @@ import { RequireRole } from "@/components/require-role";
 
 export const Route = createFileRoute("/account/terms")({
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <TermsPage />
     </RequireRole>
   ),

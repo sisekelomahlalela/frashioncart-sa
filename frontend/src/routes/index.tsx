@@ -12,7 +12,7 @@ import p4 from "@/assets/p4.jpg";
 import p6 from "@/assets/p6.jpg";
 import { ArrowRight, ArrowUpRight, WandSparkles, Sparkles } from "lucide-react";
 
-export const Route = createFileRoute("/")(({
+export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "FrashionCart S.A — Independent South African fashion brands" },
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/")(({
     ],
   }),
   component: Landing,
-}));
+});
 
 const prompts = [
   "find your next style",
@@ -69,10 +69,7 @@ function Landing() {
   useReveal();
 
   useEffect(() => {
-    const id = window.setInterval(
-      () => setPromptIndex((v) => (v + 1) % prompts.length),
-      3600,
-    );
+    const id = window.setInterval(() => setPromptIndex((v) => (v + 1) % prompts.length), 3600);
     return () => window.clearInterval(id);
   }, []);
 
@@ -109,7 +106,11 @@ function Landing() {
               </div>
               <div className="py-12 md:py-0 md:my-auto">
                 <h1 className="font-display text-5xl leading-[.92] tracking-[-0.04em] sm:text-6xl lg:text-[5.8rem]">
-                  The new<br />ateliers of<br />South Africa.
+                  The new
+                  <br />
+                  ateliers of
+                  <br />
+                  South Africa.
                 </h1>
                 <p className="mt-7 max-w-sm text-sm leading-7 text-background/65 md:text-[0.95rem]">
                   Discover the independent voices shaping how South Africa dresses now.
@@ -174,7 +175,10 @@ function Landing() {
 
             <div className="reveal reveal-delay-1 border border-border bg-secondary/40 p-3 shadow-lg shadow-foreground/[0.04] md:p-5">
               <form
-                onSubmit={(e) => { e.preventDefault(); askAssistant(); }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  askAssistant();
+                }}
                 className="flex items-center gap-3 border-b border-border bg-background px-4 py-3 md:px-5"
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
@@ -211,7 +215,10 @@ function Landing() {
                   ].map((item) => (
                     <button
                       key={item}
-                      onClick={() => { setQuestion(item); askAssistant(item); }}
+                      onClick={() => {
+                        setQuestion(item);
+                        askAssistant(item);
+                      }}
                       className="border border-border/70 px-3 py-1.5 text-[10px] uppercase tracking-[.15em] transition-all hover:border-primary hover:text-primary hover:bg-primary/5"
                     >
                       {item}
@@ -291,16 +298,15 @@ function Landing() {
             <div>
               <div className="eyebrow mb-4">Independent designers</div>
               <h2 className="font-display text-5xl leading-[.95] md:text-7xl">
-                The names<br />to know now.
+                The names
+                <br />
+                to know now.
               </h2>
             </div>
             <p className="mt-8 max-w-sm text-sm leading-7 text-muted-foreground">
               Meet the labels bringing a fresh, local point of view to the global conversation.
             </p>
-            <Link
-              to="/brands"
-              className="mt-8 inline-flex w-fit items-center gap-3 text-link"
-            >
+            <Link to="/brands" className="mt-8 inline-flex w-fit items-center gap-3 text-link">
               Meet the ateliers <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
@@ -426,9 +432,21 @@ function Landing() {
             <h2 className="font-display text-5xl md:text-6xl">A slower way to scroll.</h2>
           </div>
           <div className="grid gap-px bg-border md:grid-cols-3">
-            <Story title="The Edit" copy="A considered guide to silhouettes that work beyond one occasion." image={p4} />
-            <Story title="How to wear it" copy="An exercise in contrast: soft structure, sharp detail, and ease." image={p2} />
-            <Story title="From the atelier" copy="The makers, materials and moments behind a new local language of dress." image={brand1} />
+            <Story
+              title="The Edit"
+              copy="A considered guide to silhouettes that work beyond one occasion."
+              image={p4}
+            />
+            <Story
+              title="How to wear it"
+              copy="An exercise in contrast: soft structure, sharp detail, and ease."
+              image={p2}
+            />
+            <Story
+              title="From the atelier"
+              copy="The makers, materials and moments behind a new local language of dress."
+              image={brand1}
+            />
           </div>
         </section>
 

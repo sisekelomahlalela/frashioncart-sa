@@ -4,6 +4,8 @@ export type ThemeMode = "light" | "dark" | "system";
 type ThemeContext = {
   mode: ThemeMode;
   setMode: (mode: ThemeMode) => void;
+  accent: "emerald" | "rose" | "gold";
+  setAccent: (accent: "emerald" | "rose" | "gold") => void;
   reducedMotion: boolean;
   setReducedMotion: (value: boolean) => void;
   largeText: boolean;
@@ -16,6 +18,7 @@ const KEY = "frashioncart.preferences";
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>("system");
+  const [accent, setAccent] = useState<"emerald" | "rose" | "gold">("emerald");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [highContrast, setHighContrast] = useState(false);
@@ -23,6 +26,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
       if (["light", "dark", "system"].includes(saved.mode)) setMode(saved.mode);
+      if (["emerald", "rose", "gold"].includes(saved.accent)) setAccent(saved.accent);
       setReducedMotion(Boolean(saved.reducedMotion));
       setLargeText(Boolean(saved.largeText));
       setHighContrast(Boolean(saved.highContrast));
@@ -39,12 +43,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.classList.toggle("large-text", largeText);
     root.classList.toggle("high-contrast", highContrast);
     root.classList.toggle("reduced-motion", reducedMotion);
+    root.setAttribute("data-accent", accent);
     try {
-      localStorage.setItem(KEY, JSON.stringify({ mode, reducedMotion, largeText, highContrast }));
+      localStorage.setItem(
+        KEY,
+        JSON.stringify({ mode, accent, reducedMotion, largeText, highContrast }),
+      );
     } catch {
       // Preferences remain active for this session when storage is unavailable.
     }
-  }, [mode, reducedMotion, largeText, highContrast]);
+  }, [mode, accent, reducedMotion, largeText, highContrast]);
   useEffect(() => {
     if (mode !== "system") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -57,6 +65,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       value={{
         mode,
         setMode,
+        accent,
+        setAccent,
         reducedMotion,
         setReducedMotion,
         largeText,

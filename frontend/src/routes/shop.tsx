@@ -99,8 +99,16 @@ function Shop() {
     setQ("");
   };
 
-  const activeCount = [cat, gender, brand, size, color, minRating ? "r" : null, maxPrice < 15000 ? "p" : null, q]
-    .filter(Boolean).length;
+  const activeCount = [
+    cat,
+    gender,
+    brand,
+    size,
+    color,
+    minRating ? "r" : null,
+    maxPrice < 15000 ? "p" : null,
+    q,
+  ].filter(Boolean).length;
 
   const filtersPanel = (
     <div className="space-y-7 text-sm">
@@ -189,22 +197,17 @@ function Shop() {
         {/* Page heading */}
         <div className="eyebrow mb-3">Marketplace</div>
         <h1 className="font-display text-5xl md:text-6xl mb-8">
-          {gender ? `${gender}` : cat ?? "Everything"}
+          {gender ? `${gender}` : (cat ?? "Everything")}
           <span className="text-primary">.</span>
         </h1>
 
         {/* Search + sort bar */}
         <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-border pb-5">
           {/* Mobile filter button */}
-          <button
-            onClick={() => setFiltersOpen(true)}
-            className="md:hidden btn-outline w-fit"
-          >
+          <button onClick={() => setFiltersOpen(true)} className="md:hidden btn-outline w-fit">
             <SlidersHorizontal className="h-3.5 w-3.5" />
             Filters
-            {activeCount > 0 && (
-              <span className="badge badge-primary ml-1">{activeCount}</span>
-            )}
+            {activeCount > 0 && <span className="badge badge-primary ml-1">{activeCount}</span>}
           </button>
 
           <div className="flex flex-1 items-center gap-3">
@@ -250,7 +253,9 @@ function Shop() {
           <aside className="hidden md:block sticky top-24 self-start">
             {activeCount > 0 && (
               <div className="mb-5 flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">{activeCount} filter{activeCount !== 1 ? "s" : ""} active</span>
+                <span className="text-xs text-muted-foreground">
+                  {activeCount} filter{activeCount !== 1 ? "s" : ""} active
+                </span>
                 <button
                   onClick={reset}
                   className="text-[11px] text-primary hover:text-primary/70 transition-colors"
@@ -268,7 +273,8 @@ function Shop() {
               {!loading && (
                 <>
                   {items.length} piece{items.length !== 1 ? "s" : ""} from{" "}
-                  {new Set(items.map((i) => i.brand)).size} brand{new Set(items.map((i) => i.brand)).size !== 1 ? "s" : ""}
+                  {new Set(items.map((i) => i.brand)).size} brand
+                  {new Set(items.map((i) => i.brand)).size !== 1 ? "s" : ""}
                 </>
               )}
             </div>
@@ -316,9 +322,7 @@ function Shop() {
               <div>
                 <div className="eyebrow">Filters</div>
                 {activeCount > 0 && (
-                  <div className="text-xs text-muted-foreground mt-0.5">
-                    {activeCount} active
-                  </div>
+                  <div className="text-xs text-muted-foreground mt-0.5">{activeCount} active</div>
                 )}
               </div>
               <button

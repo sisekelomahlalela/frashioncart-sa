@@ -369,17 +369,36 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     if (isSupabaseConfigured) {
       try {
         const supabase = getSupabaseClient();
-        void supabase.from("orders").insert({
-          id: newOrder.id,
-          order_number: newOrder.orderNumber,
-          customer_id: input.customerId,
-          status: "confirmed",
-          subtotal,
-          shipping_fee: shippingFee,
-          discount_amount: discountAmount,
-          total_amount: totalAmount,
-          currency: "ZAR",
-        });
+        void supabase
+          .from("orders")
+          .insert({
+            id: newOrder.id,
+            order_number: newOrder.orderNumber,
+            customer_id: input.customerId,
+            status: "confirmed",
+            subtotal,
+            shipping_fee: shippingFee,
+            discount_amount: discountAmount,
+            total_amount: totalAmount,
+            currency: "ZAR",
+          })
+          .then(({ error }) => {
+            if (!error && orderItems.length > 0) {
+              void supabase.from("order_items").insert(
+                orderItems.map((item) => ({
+                  id: item.id,
+                  order_id: item.orderId,
+                  product_id: item.productId,
+                  quantity: item.quantity,
+                  unit_price: item.unitPrice,
+                  status: "confirmed",
+                  commission_rate: item.commissionRate,
+                  commission_amount: item.commissionAmount,
+                  seller_earning: item.sellerEarning,
+                })),
+              );
+            }
+          });
       } catch (err) {
         console.warn("Supabase order sync warning:", err);
       }

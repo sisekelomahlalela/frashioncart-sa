@@ -101,10 +101,7 @@ export function SiteFooter() {
                   disabled
                   className="flex-1 bg-transparent py-2 text-sm outline-none text-muted-foreground cursor-not-allowed placeholder:text-muted-foreground/60"
                 />
-                <button
-                  disabled
-                  className="shrink-0 p-1 text-muted-foreground cursor-not-allowed"
-                >
+                <button disabled className="shrink-0 p-1 text-muted-foreground cursor-not-allowed">
                   <ArrowUpRight className="h-4 w-4" />
                 </button>
               </form>

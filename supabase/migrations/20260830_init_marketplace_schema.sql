@@ -571,6 +571,17 @@ using (
   )
 );
 
+create policy "order_items_insert_own"
+on public.order_items
+for insert
+with check (
+  exists (
+    select 1 from public.orders o
+    where o.id = public.order_items.order_id
+      and o.customer_id = auth.uid()
+  )
+);
+
 create policy "payments_select_own_or_brand"
 on public.payments
 for select

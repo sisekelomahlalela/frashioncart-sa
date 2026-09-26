@@ -49,11 +49,9 @@ function Sell() {
             ))}
           </div>
 
-          <Link
-            to="/seller"
-            className="btn-primary mt-12 w-fit px-8 py-4 text-[12px]"
-          >
-            <Store className="h-4 w-4" /> Open a storefront <ArrowRight className="h-3.5 w-3.5 ml-1" />
+          <Link to="/seller" className="btn-primary mt-12 w-fit px-8 py-4 text-[12px]">
+            <Store className="h-4 w-4" /> Open a storefront{" "}
+            <ArrowRight className="h-3.5 w-3.5 ml-1" />
           </Link>
         </div>
         <div className="aspect-[3/4] overflow-hidden bg-muted relative group">
@@ -78,7 +76,9 @@ function Sell() {
             ["04", "Ship & earn", "Fulfil orders on your terms. Payouts every Friday."],
           ].map(([n, t, d]) => (
             <div key={n} className="group cursor-default">
-              <div className="font-display text-4xl text-primary/30 transition-colors group-hover:text-primary">{n}</div>
+              <div className="font-display text-4xl text-primary/30 transition-colors group-hover:text-primary">
+                {n}
+              </div>
               <div className="mt-4 font-medium text-lg">{t}</div>
               <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{d}</p>
             </div>

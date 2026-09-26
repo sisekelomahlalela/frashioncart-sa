@@ -97,7 +97,7 @@ function ProductDetail() {
   const avgRating =
     reviews.length > 0
       ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
-      : product.rating ?? 0;
+      : (product.rating ?? 0);
 
   return (
     <div className="min-h-screen bg-background">
@@ -112,7 +112,9 @@ function ProductDetail() {
             <ChevronLeft className="h-3 w-3" /> Home
           </Link>
           <span>/</span>
-          <Link to="/shop" className="hover:text-primary transition-colors">Shop</Link>
+          <Link to="/shop" className="hover:text-primary transition-colors">
+            Shop
+          </Link>
           <span>/</span>
           <span className="text-foreground">{product.name}</span>
         </nav>
@@ -132,7 +134,9 @@ function ProductDetail() {
             <div className="absolute left-4 top-4 flex flex-col gap-1.5">
               {product.isNew && <span className="badge badge-primary">New arrival</span>}
               {product.trending && <span className="badge badge-ink">Trending</span>}
-              {hasDiscount && <span className="badge badge-accent text-ink">−{product.discountPct}%</span>}
+              {hasDiscount && (
+                <span className="badge badge-accent text-ink">−{product.discountPct}%</span>
+              )}
             </div>
           </div>
 
@@ -168,7 +172,8 @@ function ProductDetail() {
                   ))}
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {avgRating.toFixed(1)} ({reviews.length > 0 ? reviews.length : "no"} review{reviews.length !== 1 ? "s" : ""})
+                  {avgRating.toFixed(1)} ({reviews.length > 0 ? reviews.length : "no"} review
+                  {reviews.length !== 1 ? "s" : ""})
                 </span>
               </div>
             )}
@@ -195,8 +200,11 @@ function ProductDetail() {
             {product.colors.length > 0 && (
               <div className="mt-8">
                 <div className="eyebrow mb-3">
-                  Colour{color && (
-                    <span className="ml-2 normal-case tracking-normal text-foreground font-sans text-xs">· {color}</span>
+                  Colour
+                  {color && (
+                    <span className="ml-2 normal-case tracking-normal text-foreground font-sans text-xs">
+                      · {color}
+                    </span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -227,8 +235,7 @@ function ProductDetail() {
             <div className="mt-8">
               <div className="flex items-center justify-between mb-3">
                 <div className="eyebrow">
-                  Size{" "}
-                  {requiresSize && <span className="text-destructive">*</span>}
+                  Size {requiresSize && <span className="text-destructive">*</span>}
                 </div>
                 <button
                   disabled
@@ -371,7 +378,10 @@ function ProductDetail() {
               ) : (
                 reviews.map((review) => (
                   <article key={review.id} className="border-b border-border pb-6">
-                    <div className="flex gap-0.5 mb-3" aria-label={`${review.rating} out of 5 stars`}>
+                    <div
+                      className="flex gap-0.5 mb-3"
+                      aria-label={`${review.rating} out of 5 stars`}
+                    >
                       {Array.from({ length: 5 }).map((_, i) => (
                         <Star
                           key={i}
@@ -459,14 +469,13 @@ function ProductDetail() {
                 className="w-full resize-none border border-border bg-transparent p-3 text-sm outline-none focus:border-primary transition-colors"
                 placeholder="Share your experience with this piece…"
               />
-              <button
-                type="submit"
-                className="btn-primary w-full mt-4 justify-center"
-              >
+              <button type="submit" className="btn-primary w-full mt-4 justify-center">
                 Publish review
               </button>
               {reviewMessage && (
-                <p className={`mt-3 text-xs ${reviewMessage.includes("published") ? "text-primary" : "text-muted-foreground"}`}>
+                <p
+                  className={`mt-3 text-xs ${reviewMessage.includes("published") ? "text-primary" : "text-muted-foreground"}`}
+                >
                   {reviewMessage}
                 </p>
               )}

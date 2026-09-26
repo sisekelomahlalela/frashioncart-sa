@@ -7,7 +7,7 @@ import { nameField, type FieldErrors } from "@shared/validation";
 
 export const Route = createFileRoute("/account/profile")({
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <ProfilePage />
     </RequireRole>
   ),

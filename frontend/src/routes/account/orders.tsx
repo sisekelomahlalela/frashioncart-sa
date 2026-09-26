@@ -18,7 +18,7 @@ import { useState } from "react";
 export const Route = createFileRoute("/account/orders")({
   head: () => ({ meta: [{ title: "My orders — FrashionCart S.A" }] }),
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <CustomerOrdersPage />
     </RequireRole>
   ),

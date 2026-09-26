@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 export const Route = createFileRoute("/account/settings/notifications")({
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <NotificationsPage />
     </RequireRole>
   ),
@@ -17,6 +17,20 @@ function NotificationsPage() {
     email: true,
     push: false,
   });
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("frashioncart.notifications") || "null");
+      if (saved) setSettings(saved);
+    } catch (error) {
+      console.warn("Unable to load saved notification settings", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("frashioncart.notifications", JSON.stringify(settings));
+  }, [settings]);
+
   return (
     <AccountLayout title="Notifications">
       <div className="max-w-2xl divide-y divide-border border-y border-border">

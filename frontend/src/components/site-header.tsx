@@ -35,7 +35,9 @@ export function SiteHeader() {
   // Lock body scroll when mobile nav is open
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, [mobileOpen]);
 
   const closeMobile = () => {
@@ -141,7 +143,8 @@ export function SiteHeader() {
                   aria-haspopup="true"
                 >
                   <div className="h-7 w-7 rounded-full bg-primary/10 border border-primary/25 grid place-items-center text-[11px] font-semibold text-primary uppercase">
-                    {user.firstName[0]}{user.lastName[0]}
+                    {user.firstName[0]}
+                    {user.lastName[0]}
                   </div>
                   <span className="hidden md:block text-[12px] font-medium max-w-[80px] truncate">
                     {user.firstName}
@@ -157,7 +160,9 @@ export function SiteHeader() {
                       <div className="text-sm font-medium">
                         {user.firstName} {user.lastName}
                       </div>
-                      <div className="text-xs text-muted-foreground truncate mt-0.5">{user.email}</div>
+                      <div className="text-xs text-muted-foreground truncate mt-0.5">
+                        {user.email}
+                      </div>
                       <div className="mt-2 inline-block bg-primary/10 text-primary px-2 py-0.5 text-[10px] uppercase tracking-widest font-medium rounded-sm">
                         {user.role === "brand" ? (user.brandName ?? "Brand") : "Shopper"}
                       </div>
@@ -293,9 +298,7 @@ export function SiteHeader() {
                   className="flex items-center gap-3 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <ShoppingBag className="h-4 w-4" /> Bag
-                  {count > 0 && (
-                    <span className="ml-auto badge badge-primary">{count}</span>
-                  )}
+                  {count > 0 && <span className="ml-auto badge badge-primary">{count}</span>}
                 </Link>
                 <Link
                   to={accountLink}

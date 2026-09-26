@@ -7,7 +7,7 @@ import { useState } from "react";
 import { addressSchema, toFieldErrors, type FieldErrors } from "@shared/validation";
 export const Route = createFileRoute("/account/addresses")({
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <AddressesPage />
     </RequireRole>
   ),

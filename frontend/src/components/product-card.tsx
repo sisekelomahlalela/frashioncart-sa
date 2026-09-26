@@ -44,18 +44,14 @@ export function ProductCard({
 
           {/* Badges — top left */}
           <div className="absolute left-2.5 top-2.5 flex flex-col gap-1.5">
-            {product.isNew && (
-              <span className="badge badge-primary">New</span>
-            )}
+            {product.isNew && <span className="badge badge-primary">New</span>}
             {product.trending && !product.isNew && (
               <span className="badge badge-ink">Trending</span>
             )}
             {hasDiscount && (
               <span className="badge badge-accent text-ink">−{product.discountPct}%</span>
             )}
-            {outOfStock && (
-              <span className="badge badge-muted">Sold out</span>
-            )}
+            {outOfStock && <span className="badge badge-muted">Sold out</span>}
           </div>
 
           {/* Wishlist button — top right */}
@@ -109,15 +105,15 @@ export function ProductCard({
             </Link>
 
             {/* Product name */}
-            <div className="mt-1 text-sm leading-snug truncate text-foreground">
-              {product.name}
-            </div>
+            <div className="mt-1 text-sm leading-snug truncate text-foreground">{product.name}</div>
 
             {/* Rating */}
             {product.rating && product.rating > 0 && (
               <div className="mt-1.5 flex items-center gap-1">
                 <Star className="h-2.5 w-2.5 fill-accent text-accent" />
-                <span className="text-[10px] text-muted-foreground">{product.rating.toFixed(1)}</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {product.rating.toFixed(1)}
+                </span>
               </div>
             )}
 
@@ -160,7 +156,9 @@ export function ProductCard({
 
           {/* Price */}
           <div className="shrink-0 text-right">
-            <div className={`text-sm font-medium ${outOfStock ? "text-muted-foreground" : "text-foreground"}`}>
+            <div
+              className={`text-sm font-medium ${outOfStock ? "text-muted-foreground" : "text-foreground"}`}
+            >
               {formatZAR(discounted)}
             </div>
             {hasDiscount && (

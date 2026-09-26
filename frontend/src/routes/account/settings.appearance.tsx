@@ -4,7 +4,7 @@ import { RequireRole } from "@/components/require-role";
 import { useTheme } from "@/lib/theme-store";
 export const Route = createFileRoute("/account/settings/appearance")({
   component: () => (
-    <RequireRole roles={["customer"]}>
+    <RequireRole roles={["customer", "brand", "admin"]}>
       <AppearancePage />
     </RequireRole>
   ),

@@ -95,12 +95,12 @@ async function readUser(authUser: SupabaseUser): Promise<User> {
   const supabase = getSupabaseClient();
   const [{ data: profile }, { data: seller }, { data: addresses }] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", authUser.id).maybeSingle(),
-    supabase.from("seller_profiles").select("*").eq("profile_id", authUser.id).maybeSingle(),
-    supabase.from("addresses").select("*").eq("profile_id", authUser.id).is("deleted_at", null),
+    supabase.from("brands").select("*").eq("owner_id", authUser.id).maybeSingle(),
+    supabase.from("addresses").select("*").eq("profile_id", authUser.id),
   ]);
   const name = splitName(profile?.full_name ?? null, authUser.user_metadata);
   const role: Role =
-    profile?.role === "seller"
+    profile?.role === "brand" || profile?.role === "seller"
       ? "brand"
       : profile?.role === "admin" || profile?.role === "super_admin"
         ? "admin"
@@ -112,16 +112,16 @@ async function readUser(authUser: SupabaseUser): Promise<User> {
     firstName: name.firstName,
     lastName: name.lastName,
     phone: profile?.phone ?? undefined,
-    brandName: seller?.store_name ?? undefined,
-    brandTagline: seller?.store_description ?? undefined,
-    brandLocation: "South Africa",
-    brandId: seller?.brand_public_id ?? undefined,
+    brandName: seller?.name ?? undefined,
+    brandTagline: seller?.description ?? undefined,
+    brandLocation: seller?.country ?? "South Africa",
+    brandId: seller?.brand_id ?? undefined,
     brandStatus: seller?.status as BrandStatus | undefined,
     addresses: (addresses ?? []).map((address) => ({
       id: address.id,
-      label: address.type === "billing" ? "Billing" : "Home",
+      label: address.label ?? "Home",
       fullName: address.full_name,
-      street: address.line1,
+      street: address.street,
       suburb: address.suburb ?? "",
       city: address.city,
       province: address.province,
@@ -288,14 +288,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .from("addresses")
       .insert({
         profile_id: user.id,
+        label: address.label || "Home",
         full_name: address.fullName,
-        line1: address.street,
-        line2: null,
+        street: address.street,
         suburb: address.suburb || null,
         city: address.city,
         province: address.province,
         postal_code: address.postalCode,
         phone: address.phone,
+        is_default: false,
       })
       .select()
       .single();

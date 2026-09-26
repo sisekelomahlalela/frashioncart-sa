@@ -103,10 +103,12 @@ function SignupPage() {
 
         {/* Role toggle */}
         <div className="mb-8 grid grid-cols-2 gap-3">
-          {([
-            { value: "customer", label: "I'm a shopper", icon: ShoppingBag },
-            { value: "brand", label: "I'm a brand", icon: Store },
-          ] as { value: Role; label: string; icon: React.ElementType }[]).map(({ value, label, icon: Icon }) => (
+          {(
+            [
+              { value: "customer", label: "I'm a shopper", icon: ShoppingBag },
+              { value: "brand", label: "I'm a brand", icon: Store },
+            ] as { value: Role; label: string; icon: React.ElementType }[]
+          ).map(({ value, label, icon: Icon }) => (
             <button
               key={value}
               type="button"
@@ -203,7 +205,10 @@ function SignupPage() {
           )}
 
           {errors._form && (
-            <div role="alert" className="text-xs text-destructive bg-destructive/8 border border-destructive/20 px-3 py-2">
+            <div
+              role="alert"
+              className="text-xs text-destructive bg-destructive/8 border border-destructive/20 px-3 py-2"
+            >
               {errors._form}
             </div>
           )}
@@ -213,9 +218,7 @@ function SignupPage() {
             disabled={pending}
             className="btn-primary w-full justify-center py-4"
           >
-            {pending
-              ? "Creating…"
-              : `Create ${role === "brand" ? "brand account" : "account"}`}
+            {pending ? "Creating…" : `Create ${role === "brand" ? "brand account" : "account"}`}
           </button>
 
           <div className="flex items-center gap-4 py-1 text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -237,7 +240,10 @@ function SignupPage() {
 
         <p className="mt-8 text-sm text-muted-foreground">
           Already have an account?{" "}
-          <Link to="/login" className="text-primary hover:text-primary/70 transition-colors font-medium">
+          <Link
+            to="/login"
+            className="text-primary hover:text-primary/70 transition-colors font-medium"
+          >
             Sign in
           </Link>
         </p>

@@ -32,7 +32,10 @@ function BrandsPage() {
           <h1 className="font-display text-5xl md:text-6xl">
             Brands<span className="text-primary">.</span>
           </h1>
-          <Link to="/sell" className="text-link hidden md:inline-flex items-center gap-2 text-primary">
+          <Link
+            to="/sell"
+            className="text-link hidden md:inline-flex items-center gap-2 text-primary"
+          >
             Become a seller <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
@@ -56,9 +59,7 @@ function BrandsPage() {
               <Store className="h-6 w-6" />
             </div>
             <h2 className="font-display text-2xl mb-3">No brands listed yet.</h2>
-            <p className="text-sm text-muted-foreground mb-8">
-              Be the first to open a storefront.
-            </p>
+            <p className="text-sm text-muted-foreground mb-8">Be the first to open a storefront.</p>
             <Link to="/sell" className="btn-primary inline-flex justify-center">
               Open a storefront
             </Link>
@@ -85,7 +86,9 @@ function BrandsPage() {
                       />
                     ) : (
                       <div className="h-full w-full bg-gradient-to-br from-secondary via-muted to-background flex items-center justify-center">
-                        <span className="font-display text-6xl text-muted-foreground/30">{b.name[0]}</span>
+                        <span className="font-display text-6xl text-muted-foreground/30">
+                          {b.name[0]}
+                        </span>
                       </div>
                     )}
                     {/* Initial monogram */}
@@ -99,11 +102,16 @@ function BrandsPage() {
                     <div className="flex items-center gap-2 mb-1">
                       <div className="font-display text-2xl">{b.name}</div>
                       {b.verified && (
-                        <BadgeCheck className="h-4 w-4 text-primary shrink-0" aria-label="Verified brand" />
+                        <BadgeCheck
+                          className="h-4 w-4 text-primary shrink-0"
+                          aria-label="Verified brand"
+                        />
                       )}
                     </div>
                     <div className="eyebrow text-[10px] text-primary/80 mb-3">{b.location}</div>
-                    <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">{b.tagline}</p>
+                    <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">
+                      {b.tagline}
+                    </p>
 
                     {/* Stats */}
                     <div className="mt-5 grid grid-cols-3 gap-2 text-xs border-t border-border pt-4">
@@ -125,7 +133,8 @@ function BrandsPage() {
                     </div>
 
                     <div className="mt-4 inline-flex items-center gap-2 text-[11px] tracking-widest uppercase text-primary border-b border-primary/40 pb-0.5 transition-all group-hover:border-primary">
-                      Visit store <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                      Visit store{" "}
+                      <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
                     </div>
                   </div>
                 </Link>

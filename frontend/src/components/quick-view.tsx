@@ -111,7 +111,12 @@ export function QuickView({
           {product.colors.length > 0 && (
             <div className="mt-6">
               <div className="eyebrow mb-3">
-                Colour{color && <span className="ml-2 normal-case text-foreground tracking-normal font-sans">· {color}</span>}
+                Colour
+                {color && (
+                  <span className="ml-2 normal-case text-foreground tracking-normal font-sans">
+                    · {color}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 {product.colors.map((c) => (
@@ -160,9 +165,7 @@ export function QuickView({
                 </button>
               ))}
             </div>
-            {sizeErr && (
-              <p className="mt-2 text-[11px] text-destructive">Please select a size.</p>
-            )}
+            {sizeErr && <p className="mt-2 text-[11px] text-destructive">Please select a size.</p>}
           </div>
 
           {/* Actions */}
