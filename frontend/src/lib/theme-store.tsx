@@ -17,8 +17,8 @@ const Context = createContext<ThemeContext | null>(null);
 const KEY = "frashioncart.preferences";
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<ThemeMode>("system");
-  const [accent, setAccent] = useState<"emerald" | "rose" | "gold">("emerald");
+  const [mode, setMode] = useState<ThemeMode>("light");
+  const [accent, setAccent] = useState<"emerald" | "rose" | "gold">("gold");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [highContrast, setHighContrast] = useState(false);
@@ -40,6 +40,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       mode === "dark" ||
       (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     root.classList.toggle("dark", dark);
+    root.classList.toggle("light", !dark);
     root.classList.toggle("large-text", largeText);
     root.classList.toggle("high-contrast", highContrast);
     root.classList.toggle("reduced-motion", reducedMotion);
@@ -56,7 +57,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (mode !== "system") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => document.documentElement.classList.toggle("dark", media.matches);
+    const update = () => {
+      document.documentElement.classList.toggle("dark", media.matches);
+      document.documentElement.classList.toggle("light", !media.matches);
+    };
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, [mode]);

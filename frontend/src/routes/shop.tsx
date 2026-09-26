@@ -311,7 +311,7 @@ function Shop() {
       {/* Mobile filter drawer */}
       {filtersOpen && (
         <div
-          className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-50 bg-surface-inverse/65 backdrop-blur-sm md:hidden"
           onClick={() => setFiltersOpen(false)}
         >
           <div

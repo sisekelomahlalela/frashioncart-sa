@@ -60,7 +60,7 @@ export function QuickView({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-surface-inverse/65 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={`Quick view: ${product.name}`}

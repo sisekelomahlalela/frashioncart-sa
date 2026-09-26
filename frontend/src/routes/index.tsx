@@ -135,7 +135,7 @@ function Landing() {
                 className="h-full w-full object-cover object-center transition-transform duration-[2s] hover:scale-[1.04]"
               />
               {/* Mobile overlay gradient */}
-              <div className="absolute inset-0 bg-gradient-to-r from-foreground/50 via-transparent to-transparent md:hidden" />
+              <div className="absolute inset-0 bg-gradient-to-r from-surface-inverse/50 via-transparent to-transparent md:hidden" />
               {/* Image caption */}
               <div className="absolute bottom-6 right-6 max-w-[160px] border-l-2 border-background/60 pl-3 text-[10px] uppercase leading-5 tracking-[.18em] text-background sm:bottom-10 sm:right-10">
                 A considered wardrobe begins with a story.
@@ -489,7 +489,7 @@ function Story({ title, copy, image }: { title: string; copy: string; image: str
         alt=""
         className="absolute inset-0 h-full w-full object-cover opacity-0 transition-all duration-700 ease-out group-hover:scale-[1.06] group-hover:opacity-100"
       />
-      <div className="absolute inset-0 bg-foreground/55 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+      <div className="absolute inset-0 bg-surface-inverse/55 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
       <div className="relative z-10 flex h-full flex-col justify-between">
         <div className="eyebrow transition-colors duration-300 group-hover:text-background/60">
           Journal

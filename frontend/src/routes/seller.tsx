@@ -538,7 +538,7 @@ function SellerDashboard() {
 
       {/* TRACKING MODAL */}
       {trackingModal.open && (
-        <div className="fixed inset-0 z-50 bg-foreground/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-surface-inverse/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-background border border-border w-full max-w-md p-6 relative shadow-xl space-y-4">
             <div className="flex justify-between items-center border-b border-border pb-3">
               <div className="eyebrow">Shipment Tracking</div>

@@ -228,7 +228,7 @@ function AdminDashboard() {
                         <div className="flex gap-2">
                           <button
                             onClick={() => handleSellerStatus(s.id, "approved")}
-                            className="p-2 border border-border hover:bg-emerald-600 hover:text-white transition-colors"
+                            className="p-2 border border-border hover:bg-primary hover:text-primary-foreground transition-colors"
                             title="Approve Brand"
                           >
                             <Check className="h-3.5 w-3.5" />

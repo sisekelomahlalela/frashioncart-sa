@@ -241,7 +241,7 @@ export function SiteHeader() {
         <div className="fixed inset-0 z-50 xl:hidden">
           {/* Backdrop */}
           <div
-            className="mobile-nav-backdrop absolute inset-0 bg-foreground/40 backdrop-blur-sm"
+            className="mobile-nav-backdrop absolute inset-0 bg-surface-inverse/65 backdrop-blur-sm"
             onClick={closeMobile}
           />
           {/* Drawer panel */}
