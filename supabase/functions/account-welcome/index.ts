@@ -61,14 +61,14 @@ Deno.serve(async (request) => {
       : "Welcome to FrashionCart";
   const html = isSellerApplication
     ? record.event_type === "seller_application_received"
-      ? `<h1>Application received, ${firstName}.</h1><p>We received the FashionCart seller application for <strong>${storeName}</strong>.</p><p>Application ID: <strong>${applicationNumber}</strong></p><p>We’ll let you know when review begins or if we need more information.</p>`
-      : `<h1>Application update, ${firstName}.</h1><p>Your application for <strong>${storeName}</strong> is now <strong>${status}</strong>.</p><p>Application ID: <strong>${applicationNumber}</strong></p>${reason ? `<p>${reason}</p>` : ""}<p>Sign in to FashionCart to review your application status.</p>`
+      ? `<h1>Application received, ${firstName}.</h1><p>We received the FrashionCart seller application for <strong>${storeName}</strong>.</p><p>Application ID: <strong>${applicationNumber}</strong></p><p>We’ll let you know when review begins or if we need more information.</p>`
+      : `<h1>Application update, ${firstName}.</h1><p>Your application for <strong>${storeName}</strong> is now <strong>${status}</strong>.</p><p>Application ID: <strong>${applicationNumber}</strong></p>${reason ? `<p>${reason}</p>` : ""}<p>Sign in to FrashionCart to review your application status.</p>`
     : isBrand
       ? `<h1>Welcome, ${firstName}!</h1><p><strong>${brandName}</strong> is now in our review queue.</p><p>Your unique Brand ID is <strong>${brandId}</strong>. Keep it private and use your email and password to sign in.</p><p>We will email you once your brand is approved.</p>`
       : `<h1>Welcome, ${firstName}!</h1><p>Your FrashionCart account is ready. Confirm your email, then discover South African fashion made for you.</p>`;
   const text = isSellerApplication
     ? record.event_type === "seller_application_received"
-      ? `We received the FashionCart seller application for ${record.payload.storeName}. Application ID: ${record.payload.applicationNumber}.`
+      ? `We received the FrashionCart seller application for ${record.payload.storeName}. Application ID: ${record.payload.applicationNumber}.`
       : `Your application for ${record.payload.storeName} is now ${record.payload.status?.replaceAll("_", " ")}.${record.payload.reason ? ` ${record.payload.reason}` : ""}`
     : isBrand
       ? `Welcome, ${record.payload.firstName}! ${record.payload.brandName} is under review. Your unique Brand ID is ${record.payload.brandId}.`

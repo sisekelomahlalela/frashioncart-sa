@@ -8,7 +8,7 @@ import { loadMySellerApplication, sellerApplicationStatusLabel } from "@/lib/sel
 import type { SellerApplication } from "@/lib/seller-applications";
 
 export const Route = createFileRoute("/seller/application")({
-  head: () => ({ meta: [{ title: "Seller application status — FashionCart" }] }),
+  head: () => ({ meta: [{ title: "Seller application status — FrashionCart" }] }),
   component: () => (
     <RequireRole roles={["customer", "brand"]}>
       <SellerApplicationStatus />
@@ -65,9 +65,9 @@ function SellerApplicationStatus() {
       : status === "action_required"
         ? "We need a little more information before we can continue reviewing your application."
         : status === "rejected"
-          ? "Your application was not approved. Review the reason below and contact FashionCart if you have questions."
+          ? "Your application was not approved. Review the reason below and contact FrashionCart if you have questions."
           : status === "suspended"
-            ? "Your seller access is currently suspended. Check your email for details or contact FashionCart support."
+            ? "Your seller access is currently suspended. Check your email for details or contact FrashionCart support."
             : "Your seller application is not available yet.";
 
   if (loading && !application) {
@@ -84,7 +84,7 @@ function SellerApplicationStatus() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <header className="flex h-16 items-center border-b border-border px-5 sm:px-8">
-        <Link to="/" aria-label="FashionCart home">
+        <Link to="/" aria-label="FrashionCart home">
           <Wordmark />
         </Link>
       </header>

@@ -97,16 +97,22 @@ function clearLegacyLocalAuth() {
 }
 
 function safeAuthError(error: unknown, fallback: string) {
-  const detail = error as { code?: string; message?: string };
+  const detail = error as { code?: string; message?: string; name?: string };
   const code = detail?.code?.toLowerCase() ?? "";
   const message = detail?.message?.toLowerCase() ?? "";
   if (code === "user_already_exists" || message.includes("already registered")) {
     return "An account with this email already exists. Try logging in instead.";
   }
-  if (message.includes("fetch") || message.includes("network") || message.includes("timeout")) {
-    return SAFE_AUTH_ERROR;
+  if (
+    message.includes("fetch") ||
+    message.includes("network") ||
+    message.includes("timeout") ||
+    detail?.name === "TypeError"
+  ) {
+    return `Network error: Could not connect to the authentication server. (${detail?.message || "Failed to fetch"})`;
   }
-  return fallback;
+  // Let the API's actual error message pass through if it's present, otherwise fallback
+  return detail?.message || fallback;
 }
 
 function splitName(fullName: string | null, metadata: Record<string, unknown>) {

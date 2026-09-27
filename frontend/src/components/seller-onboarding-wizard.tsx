@@ -513,7 +513,7 @@ export function SellerOnboardingWizard() {
           <div className="min-w-0 border-y border-border py-7 sm:py-9">
             <p className="eyebrow mb-2">Step {step + 1} of 9</p>
             <h2 className="font-display text-3xl sm:text-4xl">
-              {step === 0 ? "Your FashionCart account" : STEPS[step]}
+              {step === 0 ? "Your FrashionCart account" : STEPS[step]}
             </h2>
             <p className="mt-2 mb-7 max-w-xl text-sm leading-6 text-muted-foreground">
               {stepDescription(step)}
@@ -614,7 +614,7 @@ export function SellerOnboardingWizard() {
               ))}
             </ol>
             <p className="mt-5 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">
-              Your progress is saved to your FashionCart account. Sensitive payout details are
+              Your progress is saved to your FrashionCart account. Sensitive payout details are
               stored separately and never saved in this browser.
             </p>
           </aside>
@@ -1320,7 +1320,7 @@ function StepContent({
 function Header() {
   return (
     <header className="flex h-16 items-center border-b border-border px-5 sm:px-8">
-      <Link to="/" aria-label="FashionCart home">
+      <Link to="/" aria-label="FrashionCart home">
         <Wordmark />
       </Link>
     </header>
@@ -1408,10 +1408,10 @@ function ReviewSection({
 function stepDescription(step: number) {
   return (
     [
-      "Confirm the FashionCart account that will own this seller application.",
+      "Confirm the FrashionCart account that will own this seller application.",
       "Tell us who is applying. Required identity details depend on seller type and country.",
       "Business fields are shown only where relevant. Registration and VAT details are conditional.",
-      "Confirm how FashionCart can contact you. Phone verification is not currently configured.",
+      "Confirm how FrashionCart can contact you. Phone verification is not currently configured.",
       "Choose what customers will see on your store page.",
       "Payout details are saved separately and are never included in your public profile.",
       "Upload documents required for your seller type and country.",
