@@ -390,7 +390,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                   <RoleChoice
                     current={role}
                     value="customer"
-                    title="Shopper"
+                    title="Shop"
                     description="Discover products, save favorites and shop independent labels."
                     icon={UserRound}
                     onChange={setRole}
@@ -398,7 +398,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                   <RoleChoice
                     current={role}
                     value="brand"
-                    title="Seller"
+                    title="Sell on FashionCart"
                     description="Create your presence and sell on FashionCart."
                     icon={Store}
                     onChange={setRole}

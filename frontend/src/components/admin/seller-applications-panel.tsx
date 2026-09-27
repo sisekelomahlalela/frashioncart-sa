@@ -270,6 +270,35 @@ export function SellerApplicationsPanel() {
             <ReviewBlock title="Personal information">
               <JsonDetails value={application.personal_details} />
             </ReviewBlock>
+            <ReviewBlock title="Contact and verification">
+              <dl className="divide-y divide-border">
+                <Meta label="Account email" value={applicantEmail} />
+                <Meta
+                  label="Email verification"
+                  value={
+                    application.email_verified_at
+                      ? `Verified ${new Date(application.email_verified_at).toLocaleDateString("en-ZA")}`
+                      : "Not verified"
+                  }
+                />
+                <Meta
+                  label="Phone verification"
+                  value={application.phone_verification_status.replaceAll("_", " ")}
+                />
+                {application.phone_verified_at && (
+                  <Meta
+                    label="Phone verified"
+                    value={new Date(application.phone_verified_at).toLocaleDateString("en-ZA")}
+                  />
+                )}
+              </dl>
+              {application.phone_verification_status === "not_configured" && (
+                <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                  Phone verification is not enabled. This application does not imply a verified
+                  phone number.
+                </p>
+              )}
+            </ReviewBlock>
             <ReviewBlock title="Business information">
               <JsonDetails value={application.business_details} />
             </ReviewBlock>

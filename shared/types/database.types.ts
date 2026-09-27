@@ -64,6 +64,9 @@ type SellerApplicationRow = {
   business_details: Json;
   store_details: Json;
   submitted_at: string | null;
+  email_verified_at: string | null;
+  phone_verification_status: "not_configured" | "pending" | "verified" | "failed";
+  phone_verified_at: string | null;
   reviewed_at: string | null;
   reviewed_by: string | null;
   action_required_reason: string | null;

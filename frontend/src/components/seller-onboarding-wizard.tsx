@@ -898,6 +898,13 @@ function StepContent({
           value={textValue(draft.storeDetails, "support_email")}
           onChange={(value) => setStore("support_email", value)}
         />
+        <TextField
+          label="Seller support phone (optional)"
+          type="tel"
+          autoComplete="tel"
+          value={textValue(draft.storeDetails, "support_phone")}
+          onChange={(value) => setStore("support_phone", value)}
+        />
         <DynamicFields
           section="personal"
           requirements={requirements}
