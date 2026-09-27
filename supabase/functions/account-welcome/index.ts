@@ -4,7 +4,11 @@
 
 type OutboxRecord = {
   id: string;
-  event_type: "customer_welcome" | "brand_welcome";
+  event_type:
+    | "customer_welcome"
+    | "brand_welcome"
+    | "seller_application_received"
+    | "seller_application_status";
   recipient_email: string;
   payload: Record<string, string>;
 };
@@ -39,17 +43,36 @@ Deno.serve(async (request) => {
 
   const firstName = escapeHtml(record.payload.firstName || "there");
   const isBrand = record.event_type === "brand_welcome";
+  const isSellerApplication =
+    record.event_type === "seller_application_received" ||
+    record.event_type === "seller_application_status";
   const brandName = escapeHtml(record.payload.brandName);
   const brandId = escapeHtml(record.payload.brandId);
-  const subject = isBrand
-    ? `Welcome to FrashionCart, ${record.payload.brandName}`
-    : "Welcome to FrashionCart";
-  const html = isBrand
-    ? `<h1>Welcome, ${firstName}!</h1><p><strong>${brandName}</strong> is now in our review queue.</p><p>Your unique Brand ID is <strong>${brandId}</strong>. Keep it private and use your email and password to sign in.</p><p>We will email you once your brand is approved.</p>`
-    : `<h1>Welcome, ${firstName}!</h1><p>Your FrashionCart account is ready. Confirm your email, then discover South African fashion made for you.</p>`;
-  const text = isBrand
-    ? `Welcome, ${record.payload.firstName}! ${record.payload.brandName} is under review. Your unique Brand ID is ${record.payload.brandId}.`
-    : `Welcome, ${record.payload.firstName}! Confirm your email, then start exploring FrashionCart.`;
+  const storeName = escapeHtml(record.payload.storeName);
+  const applicationNumber = escapeHtml(record.payload.applicationNumber);
+  const status = escapeHtml(record.payload.status?.replaceAll("_", " "));
+  const reason = escapeHtml(record.payload.reason);
+  const subject = isSellerApplication
+    ? record.event_type === "seller_application_received"
+      ? `Seller application received · ${record.payload.applicationNumber}`
+      : `Seller application update · ${record.payload.applicationNumber}`
+    : isBrand
+      ? `Welcome to FrashionCart, ${record.payload.brandName}`
+      : "Welcome to FrashionCart";
+  const html = isSellerApplication
+    ? record.event_type === "seller_application_received"
+      ? `<h1>Application received, ${firstName}.</h1><p>We received the FashionCart seller application for <strong>${storeName}</strong>.</p><p>Application ID: <strong>${applicationNumber}</strong></p><p>We’ll let you know when review begins or if we need more information.</p>`
+      : `<h1>Application update, ${firstName}.</h1><p>Your application for <strong>${storeName}</strong> is now <strong>${status}</strong>.</p><p>Application ID: <strong>${applicationNumber}</strong></p>${reason ? `<p>${reason}</p>` : ""}<p>Sign in to FashionCart to review your application status.</p>`
+    : isBrand
+      ? `<h1>Welcome, ${firstName}!</h1><p><strong>${brandName}</strong> is now in our review queue.</p><p>Your unique Brand ID is <strong>${brandId}</strong>. Keep it private and use your email and password to sign in.</p><p>We will email you once your brand is approved.</p>`
+      : `<h1>Welcome, ${firstName}!</h1><p>Your FrashionCart account is ready. Confirm your email, then discover South African fashion made for you.</p>`;
+  const text = isSellerApplication
+    ? record.event_type === "seller_application_received"
+      ? `We received the FashionCart seller application for ${record.payload.storeName}. Application ID: ${record.payload.applicationNumber}.`
+      : `Your application for ${record.payload.storeName} is now ${record.payload.status?.replaceAll("_", " ")}.${record.payload.reason ? ` ${record.payload.reason}` : ""}`
+    : isBrand
+      ? `Welcome, ${record.payload.firstName}! ${record.payload.brandName} is under review. Your unique Brand ID is ${record.payload.brandId}.`
+      : `Welcome, ${record.payload.firstName}! Confirm your email, then start exploring FrashionCart.`;
 
   const resendResponse = await fetch(
     Deno.env.get("EMAIL_API_ENDPOINT") ?? "https://api.resend.com/emails",

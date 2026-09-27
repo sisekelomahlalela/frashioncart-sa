@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@shared/types/database.types";
 
 let client: SupabaseClient<Database> | null = null;
+const REMEMBER_ME_KEY = "frashioncart.auth.remember";
 
 type PublicEnvName = "SUPABASE_URL" | "SUPABASE_PUBLISHABLE_KEY";
 
@@ -22,6 +23,33 @@ function readPublicEnv(name: PublicEnvName): string {
 export const isSupabaseConfigured = Boolean(
   readPublicEnv("SUPABASE_URL") && readPublicEnv("SUPABASE_PUBLISHABLE_KEY"),
 );
+
+export function setAuthRememberMe(remember: boolean) {
+  localStorage.setItem(REMEMBER_ME_KEY, remember ? "persistent" : "session");
+}
+
+export function getAuthRememberMe() {
+  return localStorage.getItem(REMEMBER_ME_KEY) !== "session";
+}
+
+const authStorage = {
+  getItem(key: string) {
+    const storage =
+      localStorage.getItem(REMEMBER_ME_KEY) === "session" ? sessionStorage : localStorage;
+    return storage.getItem(key);
+  },
+  setItem(key: string, value: string) {
+    const useSessionStorage = localStorage.getItem(REMEMBER_ME_KEY) === "session";
+    const storage = useSessionStorage ? sessionStorage : localStorage;
+    const otherStorage = useSessionStorage ? localStorage : sessionStorage;
+    storage.setItem(key, value);
+    otherStorage.removeItem(key);
+  },
+  removeItem(key: string) {
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+  },
+};
 
 function requiredPublicEnv(name: PublicEnvName) {
   const value = readPublicEnv(name);
@@ -45,7 +73,12 @@ export function getSupabaseClient(): SupabaseClient<Database> {
       requiredPublicEnv("SUPABASE_URL"),
       requiredPublicEnv("SUPABASE_PUBLISHABLE_KEY"),
       {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          storage: authStorage,
+        },
       },
     );
   }

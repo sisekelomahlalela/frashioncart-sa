@@ -41,6 +41,117 @@ export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
 export type TicketPriority = "low" | "medium" | "high" | "urgent";
 export type DiscountType = "percentage" | "fixed_amount";
 export type AddressType = "shipping" | "billing" | "both";
+export type SellerApplicationStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "action_required"
+  | "approved"
+  | "rejected"
+  | "suspended";
+export type SellerType = "individual" | "sole_proprietor" | "company" | "other";
+export type SellerApplicationDocumentStatus =
+  "uploaded" | "under_review" | "verified" | "rejected" | "expired" | "replacement_required";
+
+type SellerApplicationRow = {
+  id: string;
+  application_number: string;
+  profile_id: string;
+  status: SellerApplicationStatus;
+  seller_type: SellerType;
+  country: string;
+  personal_details: Json;
+  business_details: Json;
+  store_details: Json;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  action_required_reason: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+};
+
+type SellerRequirementRow = {
+  id: string;
+  seller_type: SellerType | null;
+  country: string | null;
+  is_required: boolean;
+  help_text: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+type SellerDocumentRequirementRow = SellerRequirementRow & { document_type: string };
+type SellerFieldRequirementRow = SellerRequirementRow & {
+  section: "personal" | "business" | "store" | "payout";
+  field_key: string;
+};
+
+type SellerPayoutRow = {
+  application_id: string;
+  payout_details_ciphertext: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type SellerApplicationDocumentRow = {
+  id: string;
+  application_id: string;
+  document_type: string;
+  storage_path: string;
+  file_name: string;
+  content_type: string;
+  file_size_bytes: number;
+  version: number;
+  status: SellerApplicationDocumentStatus;
+  uploaded_by: string;
+  reviewed_by: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+type SellerAgreementVersionRow = {
+  id: string;
+  agreement_type: string;
+  version: string;
+  title: string;
+  content_url: string;
+  content_hash: string | null;
+  is_required: boolean;
+  is_active: boolean;
+  effective_at: string;
+  created_at: string;
+};
+
+type SellerAgreementAcceptanceRow = {
+  application_id: string;
+  agreement_version_id: string;
+  accepted_by: string;
+  accepted_at: string;
+};
+
+type SellerApplicationEventRow = {
+  id: string;
+  application_id: string;
+  actor_id: string | null;
+  actor_type: "seller" | "admin" | "system";
+  action: string;
+  is_seller_visible: boolean;
+  metadata: Json;
+  created_at: string;
+};
+
+type SellerApplicationNoteRow = {
+  id: string;
+  application_id: string;
+  author_id: string;
+  note: string;
+  created_at: string;
+};
 
 // ------------------------------------------------------------
 // Database interface (Supabase JS v2 shape: Row / Insert / Update)
@@ -48,6 +159,80 @@ export type AddressType = "shipping" | "billing" | "both";
 export interface Database {
   public: {
     Tables: {
+      seller_applications: {
+        Row: SellerApplicationRow;
+        Insert: Partial<SellerApplicationRow> &
+          Pick<SellerApplicationRow, "profile_id" | "seller_type">;
+        Update: Partial<SellerApplicationRow>;
+        Relationships: [];
+      };
+      seller_onboarding_field_requirements: {
+        Row: SellerFieldRequirementRow;
+        Insert: Partial<SellerFieldRequirementRow> &
+          Pick<SellerFieldRequirementRow, "section" | "field_key">;
+        Update: Partial<SellerFieldRequirementRow>;
+        Relationships: [];
+      };
+      seller_document_requirements: {
+        Row: SellerDocumentRequirementRow;
+        Insert: Partial<SellerDocumentRequirementRow> &
+          Pick<SellerDocumentRequirementRow, "document_type">;
+        Update: Partial<SellerDocumentRequirementRow>;
+        Relationships: [];
+      };
+      seller_application_payout_details: {
+        Row: SellerPayoutRow;
+        Insert: Partial<SellerPayoutRow> &
+          Pick<
+            SellerPayoutRow,
+            "application_id" | "account_holder_name" | "bank_name" | "account_number"
+          >;
+        Update: Partial<SellerPayoutRow>;
+        Relationships: [];
+      };
+      seller_application_documents: {
+        Row: SellerApplicationDocumentRow;
+        Insert: Partial<SellerApplicationDocumentRow> &
+          Pick<
+            SellerApplicationDocumentRow,
+            | "application_id"
+            | "document_type"
+            | "storage_path"
+            | "file_name"
+            | "content_type"
+            | "file_size_bytes"
+            | "uploaded_by"
+          >;
+        Update: Partial<SellerApplicationDocumentRow>;
+        Relationships: [];
+      };
+      seller_agreement_versions: {
+        Row: SellerAgreementVersionRow;
+        Insert: Partial<SellerAgreementVersionRow> &
+          Pick<SellerAgreementVersionRow, "agreement_type" | "version" | "title" | "content_url">;
+        Update: Partial<SellerAgreementVersionRow>;
+        Relationships: [];
+      };
+      seller_agreement_acceptances: {
+        Row: SellerAgreementAcceptanceRow;
+        Insert: SellerAgreementAcceptanceRow;
+        Update: Partial<SellerAgreementAcceptanceRow>;
+        Relationships: [];
+      };
+      seller_application_events: {
+        Row: SellerApplicationEventRow;
+        Insert: Partial<SellerApplicationEventRow> &
+          Pick<SellerApplicationEventRow, "application_id" | "actor_type" | "action">;
+        Update: Partial<SellerApplicationEventRow>;
+        Relationships: [];
+      };
+      seller_application_internal_notes: {
+        Row: SellerApplicationNoteRow;
+        Insert: Partial<SellerApplicationNoteRow> &
+          Pick<SellerApplicationNoteRow, "application_id" | "author_id" | "note">;
+        Update: Partial<SellerApplicationNoteRow>;
+        Relationships: [];
+      };
       profiles: {
         Row: {
           id: string;
@@ -1143,6 +1328,58 @@ export interface Database {
       resolve_brand_login: {
         Args: { p_brand_public_id: string };
         Returns: { email: string } | null;
+      };
+      save_seller_application_draft: {
+        Args: {
+          p_application_id: string | null;
+          p_seller_type: SellerType;
+          p_country: string | null;
+          p_personal_details: Json;
+          p_business_details: Json;
+          p_store_details: Json;
+        };
+        Returns: string;
+      };
+      save_seller_application_payout: {
+        Args: {
+          p_application_id: string;
+          p_account_holder_name: string;
+          p_bank_name: string;
+          p_account_number: string;
+          p_account_type: string | null;
+          p_branch_code: string | null;
+          p_country: string | null;
+          p_currency: string | null;
+        };
+        Returns: undefined;
+      };
+      accept_seller_agreement: {
+        Args: { p_application_id: string; p_agreement_version_id: string };
+        Returns: undefined;
+      };
+      submit_seller_application: {
+        Args: { p_application_id: string };
+        Returns: string;
+      };
+      review_seller_application: {
+        Args: { p_application_id: string; p_action: string; p_reason?: string | null };
+        Returns: undefined;
+      };
+      add_seller_application_note: {
+        Args: { p_application_id: string; p_note: string };
+        Returns: string;
+      };
+      has_seller_application_payout: {
+        Args: { p_application_id: string };
+        Returns: boolean;
+      };
+      get_seller_application_payout_admin: {
+        Args: { p_application_id: string };
+        Returns: Json;
+      };
+      review_seller_application_document: {
+        Args: { p_document_id: string; p_status: string; p_reason?: string | null };
+        Returns: undefined;
       };
     };
     Enums: {

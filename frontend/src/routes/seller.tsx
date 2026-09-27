@@ -35,10 +35,33 @@ export const Route = createFileRoute("/seller")({
   head: () => ({ meta: [{ title: "Seller dashboard — FrashionCart S.A" }] }),
   component: () => (
     <RequireRole roles={["brand"]}>
-      <SellerDashboard />
+      <SellerDashboardAccess />
     </RequireRole>
   ),
 });
+
+function SellerDashboardAccess() {
+  const { user } = useAuth();
+  if (!user || user.brandStatus === "approved") return <SellerDashboard />;
+  return (
+    <main className="grid min-h-screen place-items-center bg-background px-5 text-center text-foreground">
+      <div className="max-w-md">
+        <Wordmark />
+        <p className="eyebrow mb-3 mt-10 text-primary">Seller access</p>
+        <h1 className="font-display text-4xl">Your store is not active.</h1>
+        <p className="mt-4 text-sm leading-6 text-muted-foreground">
+          Seller dashboard access is available after your application is approved.
+        </p>
+        <Link
+          to="/seller/application"
+          className="mt-7 inline-flex min-h-12 items-center gap-2 bg-foreground px-5 text-sm text-background"
+        >
+          View application status
+        </Link>
+      </div>
+    </main>
+  );
+}
 
 type Tab = "overview" | "products" | "orders" | "earnings" | "settings";
 

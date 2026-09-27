@@ -4,19 +4,10 @@ import { categoriesForProduct, formatZAR } from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
 import { useOrders } from "@/lib/orders-store";
 import { useAuth } from "@/lib/auth-store";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { getSupabaseClient } from "@/lib/supabase/client";
 import { RequireRole } from "@/components/require-role";
-import {
-  LayoutGrid,
-  Users,
-  Package,
-  TrendingUp,
-  LogOut,
-  Check,
-  X,
-  ShieldAlert,
-  CheckCircle2,
-} from "lucide-react";
+import { SellerApplicationsPanel } from "@/components/admin/seller-applications-panel";
+import { LayoutGrid, Users, Package, TrendingUp, LogOut } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
 
 export const Route = createFileRoute("/admin")({
@@ -30,101 +21,33 @@ export const Route = createFileRoute("/admin")({
 
 type Tab = "overview" | "sellers" | "products" | "customers" | "revenue";
 
-type SellerApplication = {
-  id: string;
-  name: string;
-  email: string;
-  location: string;
-  category: string;
-  appliedAt: string;
-  status: "pending" | "approved" | "rejected";
-  brandPublicId: string;
-};
-
-const INITIAL_SELLERS: SellerApplication[] = [
-  {
-    id: "app_1",
-    name: "Nyeleti Studio",
-    email: "contact@nyeletistudio.co.za",
-    location: "Johannesburg",
-    category: "Womenswear",
-    appliedAt: "Today",
-    status: "approved",
-    brandPublicId: "FC-BR-891A2B",
-  },
-  {
-    id: "app_2",
-    name: "Karoo Boot Co.",
-    email: "info@karooboot.co.za",
-    location: "Graaff-Reinet",
-    category: "Footwear & Leather",
-    appliedAt: "Yesterday",
-    status: "approved",
-    brandPublicId: "FC-BR-772C4D",
-  },
-  {
-    id: "app_3",
-    name: "Fynn & Sons",
-    email: "orders@fynnsons.co.za",
-    location: "Cape Town",
-    category: "Menswear",
-    appliedAt: "2 days ago",
-    status: "approved",
-    brandPublicId: "FC-BR-663E5F",
-  },
-  {
-    id: "app_4",
-    name: "Mzansi Knitwear",
-    email: "hello@mzansiknit.co.za",
-    location: "Durban",
-    category: "Knitwear & Textiles",
-    appliedAt: "Just now",
-    status: "pending",
-    brandPublicId: "FC-BR-554F6A",
-  },
-  {
-    id: "app_5",
-    name: "Baobab Atelier",
-    email: "studio@baobab.co.za",
-    location: "Pretoria",
-    category: "Accessories",
-    appliedAt: "3 hours ago",
-    status: "pending",
-    brandPublicId: "FC-BR-443B89",
-  },
-];
-
 function AdminDashboard() {
   const { logout } = useAuth();
   const { all: products, removeProduct, updateProduct } = useProducts();
   const { orders, getAdminMetrics } = useOrders();
   const [tab, setTab] = useState<Tab>("overview");
-  const [sellers, setSellers] = useState<SellerApplication[]>(INITIAL_SELLERS);
-  const [actionMsg, setActionMsg] = useState("");
+  const [sellerCounts, setSellerCounts] = useState({ pending: 0, active: 0 });
 
   const metrics = getAdminMetrics();
-  const pendingSellers = sellers.filter((s) => s.status === "pending");
-  const approvedSellers = sellers.filter((s) => s.status === "approved");
-
-  const handleSellerStatus = async (id: string, nextStatus: "approved" | "rejected") => {
-    setSellers((prev) => prev.map((s) => (s.id === id ? { ...s, status: nextStatus } : s)));
-    const target = sellers.find((s) => s.id === id);
-
-    if (isSupabaseConfigured && target) {
-      try {
-        const supabase = getSupabaseClient();
-        void supabase
-          .from("seller_profiles")
-          .update({ status: nextStatus })
-          .eq("store_name", target.name);
-      } catch (e) {
-        console.warn("Supabase admin seller update warning:", e);
-      }
-    }
-
-    setActionMsg(`Brand ${target?.name || ""} marked as ${nextStatus}.`);
-    setTimeout(() => setActionMsg(""), 3000);
-  };
+  useEffect(() => {
+    let active = true;
+    void getSupabaseClient()
+      .from("seller_applications")
+      .select("status")
+      .then(({ data, error }) => {
+        if (!active || error) return;
+        const rows = data ?? [];
+        setSellerCounts({
+          pending: rows.filter((row) =>
+            ["submitted", "under_review", "action_required"].includes(row.status),
+          ).length,
+          active: rows.filter((row) => row.status === "approved").length,
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -139,7 +62,7 @@ function AdminDashboard() {
             {(
               [
                 ["overview", LayoutGrid, "Overview"],
-                ["sellers", Users, `Sellers (${pendingSellers.length})`],
+                ["sellers", Users, `Sellers (${sellerCounts.pending})`],
                 ["products", Package, `Catalogue (${products.length})`],
                 ["customers", Users, "Customers"],
                 ["revenue", TrendingUp, "Revenue"],
@@ -163,12 +86,6 @@ function AdminDashboard() {
         </aside>
 
         <main className="p-8 md:p-12">
-          {actionMsg && (
-            <div className="mb-6 border border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 p-4 text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4" /> {actionMsg}
-            </div>
-          )}
-
           {tab === "overview" && (
             <>
               <div className="eyebrow mb-3">Platform Performance</div>
@@ -188,8 +105,8 @@ function AdminDashboard() {
                 />
                 <MetricCard
                   l="Active Brands"
-                  v={String(approvedSellers.length)}
-                  sub={`${pendingSellers.length} pending review`}
+                  v={String(sellerCounts.active)}
+                  sub={`${sellerCounts.pending} applications awaiting action`}
                 />
                 <MetricCard
                   l="Listed Catalogue"
@@ -198,153 +115,25 @@ function AdminDashboard() {
                 />
               </div>
 
-              <div className="grid gap-8 md:grid-cols-2">
-                <div className="border border-border bg-card">
-                  <div className="flex items-center justify-between border-b border-border px-6 py-4">
-                    <div className="eyebrow">Pending Applications ({pendingSellers.length})</div>
-                    <button
-                      onClick={() => setTab("sellers")}
-                      className="text-[11px] uppercase tracking-widest underline"
-                    >
-                      Review All
-                    </button>
-                  </div>
-                  {pendingSellers.length === 0 ? (
-                    <div className="p-6 text-sm text-muted-foreground">
-                      All seller applications have been reviewed.
-                    </div>
-                  ) : (
-                    pendingSellers.map((s) => (
-                      <div
-                        key={s.id}
-                        className="flex items-center justify-between border-b border-border px-6 py-4 last:border-0"
-                      >
-                        <div>
-                          <div className="text-sm font-medium">{s.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {s.location} · {s.category} · {s.appliedAt}
-                          </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => handleSellerStatus(s.id, "approved")}
-                            className="p-2 border border-border hover:bg-primary hover:text-primary-foreground transition-colors"
-                            title="Approve Brand"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleSellerStatus(s.id, "rejected")}
-                            className="p-2 border border-border hover:bg-destructive hover:text-white transition-colors"
-                            title="Reject Application"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-border py-5">
+                <div>
+                  <p className="eyebrow mb-1">Seller review queue</p>
+                  <p className="text-sm text-muted-foreground">
+                    {sellerCounts.pending} applications need review or seller action.
+                  </p>
                 </div>
-
-                <div className="border border-border bg-card">
-                  <div className="border-b border-border px-6 py-4 eyebrow">
-                    Live Approved Brands ({approvedSellers.length})
-                  </div>
-                  <div className="divide-y divide-border">
-                    {approvedSellers.map((b) => (
-                      <div key={b.id} className="p-4 flex justify-between items-center text-sm">
-                        <div>
-                          <div className="font-medium">{b.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {b.location} · ID: {b.brandPublicId}
-                          </div>
-                        </div>
-                        <span className="text-[10px] uppercase tracking-widest px-2 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                          Active Seller
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab("sellers")}
+                  className="min-h-11 border border-border px-4 text-xs uppercase tracking-widest hover:bg-secondary"
+                >
+                  Open applications
+                </button>
               </div>
             </>
           )}
 
-          {tab === "sellers" && (
-            <>
-              <div className="eyebrow mb-3">Seller Verification & Governance</div>
-              <h1 className="font-display text-4xl mb-10">Brand Applications</h1>
-
-              <div className="mb-10">
-                <div className="eyebrow mb-4">Pending Review ({pendingSellers.length})</div>
-                <div className="border border-border bg-card">
-                  {pendingSellers.length === 0 ? (
-                    <div className="p-6 text-sm text-muted-foreground">
-                      No pending seller applications.
-                    </div>
-                  ) : (
-                    pendingSellers.map((s) => (
-                      <div
-                        key={s.id}
-                        className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] items-center gap-4 border-b border-border px-6 py-4 last:border-0 text-sm"
-                      >
-                        <div>
-                          <div className="font-medium">{s.name}</div>
-                          <div className="text-xs text-muted-foreground font-mono">
-                            {s.brandPublicId}
-                          </div>
-                        </div>
-                        <div className="text-muted-foreground">{s.location}</div>
-                        <div className="text-muted-foreground">{s.category}</div>
-                        <div className="text-muted-foreground">{s.email}</div>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => handleSellerStatus(s.id, "approved")}
-                            className="bg-foreground px-4 py-2 text-[11px] uppercase tracking-widest text-background hover:opacity-80"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => handleSellerStatus(s.id, "rejected")}
-                            className="border border-border px-4 py-2 text-[11px] uppercase tracking-widest hover:bg-destructive hover:text-white"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <div className="eyebrow mb-4">Approved Brands ({approvedSellers.length})</div>
-                <div className="border border-border bg-card divide-y divide-border">
-                  {approvedSellers.map((s) => (
-                    <div key={s.id} className="p-4 flex items-center justify-between text-sm">
-                      <div>
-                        <div className="font-medium">{s.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {s.location} · Contact: {s.email}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs font-mono bg-muted px-2 py-0.5 border border-border">
-                          {s.brandPublicId}
-                        </span>
-                        <button
-                          onClick={() => handleSellerStatus(s.id, "rejected")}
-                          className="text-xs text-destructive hover:underline"
-                        >
-                          Revoke Approval
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
+          {tab === "sellers" && <SellerApplicationsPanel />}
 
           {tab === "products" && (
             <>

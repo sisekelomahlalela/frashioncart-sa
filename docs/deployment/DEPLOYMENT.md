@@ -40,7 +40,8 @@ to this repository or to a `VITE_` variable.
    provider, and paste the Google client ID and client secret there.
 4. Add the local and production app URLs to Supabase Authentication > URL
    Configuration > Redirect URLs, for example:
-   `http://localhost:3000/login` and `https://your-domain.example/login`.
+   `http://localhost:3000/login`, `http://localhost:3000/reset-password`,
+   `https://your-domain.example/login`, and `https://your-domain.example/reset-password`.
 
 The app sends users to `/login` after Google completes authentication. The
 `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` variables still need to

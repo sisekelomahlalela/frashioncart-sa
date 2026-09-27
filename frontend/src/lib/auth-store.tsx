@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { getSupabaseClient, isSupabaseConfigured, setAuthRememberMe } from "@/lib/supabase/client";
 
 export type Role = "customer" | "brand" | "admin";
 export type BrandStatus = "pending" | "under_review" | "approved" | "rejected" | "suspended";
@@ -20,6 +20,7 @@ export type Address = {
 export type User = {
   id: string;
   email: string;
+  emailVerified: boolean;
   role: Role;
   firstName: string;
   lastName: string;
@@ -29,11 +30,34 @@ export type User = {
   brandLocation?: string;
   brandId?: string;
   brandStatus?: BrandStatus;
+  sellerApplicationId?: string;
+  sellerApplicationNumber?: string;
+  sellerApplicationStatus?:
+    | "draft"
+    | "submitted"
+    | "under_review"
+    | "action_required"
+    | "approved"
+    | "rejected"
+    | "suspended";
+  sellerApplicationActionReason?: string;
+  sellerApplicationRejectionReason?: string;
+  pendingSellerOnboarding?: boolean;
   addresses: Address[];
   createdAt: string;
 };
 
-type SignupData = Omit<User, "id" | "addresses" | "createdAt" | "brandId" | "brandStatus"> & {
+type SignupData = Pick<
+  User,
+  | "firstName"
+  | "lastName"
+  | "email"
+  | "role"
+  | "phone"
+  | "brandName"
+  | "brandTagline"
+  | "brandLocation"
+> & {
   password: string;
 };
 type AuthResult = { ok: true; needsEmailConfirmation?: boolean } | { ok: false; error: string };
@@ -42,8 +66,16 @@ type AuthContextType = {
   ready: boolean;
   users: User[];
   signup: (data: SignupData) => Promise<AuthResult>;
-  login: (identifier: string, password: string) => Promise<AuthResult>;
-  loginWithGoogle: () => Promise<AuthResult>;
+  login: (identifier: string, password: string, rememberMe?: boolean) => Promise<AuthResult>;
+  loginWithGoogle: (options?: {
+    rememberMe?: boolean;
+    sellerIntent?: boolean;
+  }) => Promise<AuthResult>;
+  requestPasswordReset: (email: string) => Promise<AuthResult>;
+  updatePassword: (password: string) => Promise<AuthResult>;
+  refreshUser: () => Promise<void>;
+  recoveryPending: boolean;
+  clearPasswordRecovery: () => void;
   logout: () => Promise<void>;
   addAddress: (address: Omit<Address, "id">) => Promise<void>;
   removeAddress: (id: string) => Promise<void>;
@@ -51,40 +83,35 @@ type AuthContextType = {
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
-const SAFE_AUTH_ERROR = "We couldn't complete that request. Check your details and try again.";
+const SAFE_AUTH_ERROR = "Something went wrong. Please try again.";
 const LOCAL_USERS_KEY = "frashioncart.auth.users";
 const LOCAL_SESSION_KEY = "frashioncart.auth.session";
-type LocalUser = User & { password: string };
 
-function readLocalUsers(): LocalUser[] {
+function clearLegacyLocalAuth() {
   try {
-    const raw = localStorage.getItem(LOCAL_USERS_KEY);
-    return raw ? (JSON.parse(raw) as LocalUser[]) : [];
+    localStorage.removeItem(LOCAL_USERS_KEY);
+    localStorage.removeItem(LOCAL_SESSION_KEY);
   } catch {
-    return [];
+    // Supabase remains the only auth source if browser storage is unavailable.
   }
 }
 
-function writeLocalUsers(users: LocalUser[]) {
-  localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
-}
-
-function readLocalSession(): User | null {
-  try {
-    const raw = localStorage.getItem(LOCAL_SESSION_KEY);
-    return raw ? (JSON.parse(raw) as User) : null;
-  } catch {
-    return null;
+function safeAuthError(error: unknown, fallback: string) {
+  const detail = error as { code?: string; message?: string };
+  const code = detail?.code?.toLowerCase() ?? "";
+  const message = detail?.message?.toLowerCase() ?? "";
+  if (code === "user_already_exists" || message.includes("already registered")) {
+    return "An account with this email already exists. Try logging in instead.";
   }
-}
-
-function writeLocalSession(nextUser: User | null) {
-  if (nextUser) localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(nextUser));
-  else localStorage.removeItem(LOCAL_SESSION_KEY);
+  if (message.includes("fetch") || message.includes("network") || message.includes("timeout")) {
+    return SAFE_AUTH_ERROR;
+  }
+  return fallback;
 }
 
 function splitName(fullName: string | null, metadata: Record<string, unknown>) {
-  const parts = fullName?.trim().split(/\s+/) ?? [];
+  const metadataName = String(metadata.full_name ?? metadata.name ?? "");
+  const parts = (fullName ?? metadataName).trim().split(/\s+/).filter(Boolean);
   return {
     firstName: String(metadata.first_name ?? parts[0] ?? ""),
     lastName: String(metadata.last_name ?? parts.slice(1).join(" ")),
@@ -93,35 +120,55 @@ function splitName(fullName: string | null, metadata: Record<string, unknown>) {
 
 async function readUser(authUser: SupabaseUser): Promise<User> {
   const supabase = getSupabaseClient();
-  const [{ data: profile }, { data: seller }, { data: addresses }] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", authUser.id).maybeSingle(),
-    supabase.from("brands").select("*").eq("owner_id", authUser.id).maybeSingle(),
-    supabase.from("addresses").select("*").eq("profile_id", authUser.id),
-  ]);
+  const [{ data: profile }, { data: seller }, { data: addresses }, { data: application }] =
+    await Promise.all([
+      supabase.from("profiles").select("*").eq("id", authUser.id).maybeSingle(),
+      supabase
+        .from("seller_profiles")
+        .select("profile_id,brand_public_id,store_name,store_description,status")
+        .eq("profile_id", authUser.id)
+        .maybeSingle(),
+      supabase.from("addresses").select("*").eq("profile_id", authUser.id),
+      supabase
+        .from("seller_applications")
+        .select("id,application_number,status,action_required_reason,rejection_reason,created_at")
+        .eq("profile_id", authUser.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
   const name = splitName(profile?.full_name ?? null, authUser.user_metadata);
+  const profileRole = String(profile?.role ?? "");
   const role: Role =
-    profile?.role === "brand" || profile?.role === "seller"
+    profileRole === "brand" || profileRole === "seller"
       ? "brand"
-      : profile?.role === "admin" || profile?.role === "super_admin"
+      : profileRole === "admin" || profileRole === "super_admin"
         ? "admin"
         : "customer";
   return {
     id: authUser.id,
     email: authUser.email ?? profile?.email ?? "",
+    emailVerified: Boolean(authUser.email_confirmed_at ?? profile?.email_verified),
     role,
     firstName: name.firstName,
     lastName: name.lastName,
     phone: profile?.phone ?? undefined,
-    brandName: seller?.name ?? undefined,
-    brandTagline: seller?.description ?? undefined,
-    brandLocation: seller?.country ?? "South Africa",
-    brandId: seller?.brand_id ?? undefined,
+    brandName: seller?.store_name ?? undefined,
+    brandTagline: seller?.store_description ?? undefined,
+    brandLocation: "South Africa",
+    brandId: seller?.brand_public_id ?? undefined,
     brandStatus: seller?.status as BrandStatus | undefined,
+    sellerApplicationId: application?.id,
+    sellerApplicationNumber: application?.application_number,
+    sellerApplicationStatus: application?.status,
+    sellerApplicationActionReason: application?.action_required_reason ?? undefined,
+    sellerApplicationRejectionReason: application?.rejection_reason ?? undefined,
+    pendingSellerOnboarding: role !== "brand" && authUser.user_metadata?.signup_intent === "seller",
     addresses: (addresses ?? []).map((address) => ({
       id: address.id,
-      label: address.label ?? "Home",
+      label: address.type === "billing" ? "Billing" : "Home",
       fullName: address.full_name,
-      street: address.street,
+      street: address.line1,
       suburb: address.suburb ?? "",
       city: address.city,
       province: address.province,
@@ -135,10 +182,12 @@ async function readUser(authUser: SupabaseUser): Promise<User> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
+  const [recoveryPending, setRecoveryPending] = useState(false);
 
   useEffect(() => {
+    clearLegacyLocalAuth();
     if (!isSupabaseConfigured) {
-      setUser(readLocalSession());
+      setUser(null);
       setReady(true);
       return;
     }
@@ -151,7 +200,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) setReady(true);
       })
       .catch(() => active && setReady(true));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") setRecoveryPending(true);
       if (!session?.user) {
         setUser(null);
         return;
@@ -166,35 +216,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signup = async (data: SignupData): Promise<AuthResult> => {
     if (!isSupabaseConfigured) {
-      const email = data.email.trim().toLowerCase();
-      const users = readLocalUsers();
-      if (users.some((existing) => existing.email === email)) {
-        return { ok: false, error: "An account with this email already exists." };
-      }
-      const nextUser: User = {
-        id: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-        email,
-        role: data.role,
-        firstName: data.firstName.trim(),
-        lastName: data.lastName.trim(),
-        phone: data.phone,
-        brandName: data.brandName,
-        brandTagline: data.brandTagline,
-        brandLocation: data.brandLocation,
-        brandId:
-          data.role === "brand"
-            ? `FC-BR-${Math.random().toString(36).slice(2, 14).toUpperCase()}`
-            : undefined,
-        brandStatus: data.role === "brand" ? "pending" : undefined,
-        addresses: [],
-        createdAt: new Date().toISOString(),
-      };
-      writeLocalUsers([...users, { ...nextUser, password: data.password }]);
-      writeLocalSession(nextUser);
-      setUser(nextUser);
-      return { ok: true };
+      clearLegacyLocalAuth();
+      return { ok: false, error: "Account sign-up is unavailable until Supabase is configured." };
     }
     try {
+      setAuthRememberMe(true);
       const supabase = getSupabaseClient();
       const { data: result, error } = await supabase.auth.signUp({
         email: data.email,
@@ -204,36 +230,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           data: {
             first_name: data.firstName,
             last_name: data.lastName,
-            full_name: `${data.firstName} ${data.lastName}`,
+            full_name: `${data.firstName} ${data.lastName}`.trim(),
             phone: data.phone,
-            requested_role: data.role,
-            brand_name: data.role === "brand" ? data.brandName : undefined,
-            brand_tagline: data.role === "brand" ? data.brandTagline : undefined,
-            brand_location: data.role === "brand" ? data.brandLocation : undefined,
+            requested_role: "customer",
+            signup_intent: data.role === "brand" ? "seller" : "shopper",
           },
         },
       });
       if (error) throw error;
+      if (result.session && result.user) setUser(await readUser(result.user));
       return { ok: true, needsEmailConfirmation: !result.session };
     } catch (error) {
       console.error("Sign-up failed", error);
-      return { ok: false, error: SAFE_AUTH_ERROR };
+      return { ok: false, error: safeAuthError(error, SAFE_AUTH_ERROR) };
     }
   };
 
-  const login = async (identifier: string, password: string): Promise<AuthResult> => {
+  const login = async (
+    identifier: string,
+    password: string,
+    rememberMe = true,
+  ): Promise<AuthResult> => {
     if (!isSupabaseConfigured) {
-      const email = identifier.trim().toLowerCase();
-      const localUser = readLocalUsers().find(
-        (candidate) => candidate.email === email && candidate.password === password,
-      );
-      if (!localUser) return { ok: false, error: "Invalid sign-in details." };
-      const { password: _password, ...nextUser } = localUser;
-      writeLocalSession(nextUser);
-      setUser(nextUser);
-      return { ok: true };
+      clearLegacyLocalAuth();
+      return { ok: false, error: "Sign-in is unavailable until Supabase is configured." };
     }
     try {
+      setAuthRememberMe(rememberMe);
       const supabase = getSupabaseClient();
       const email = identifier.trim().toLowerCase();
       if (identifier.trim().toUpperCase().startsWith("FC-BR-")) {
@@ -245,15 +268,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     } catch (error) {
       console.error("Sign-in failed", error);
-      return { ok: false, error: "Invalid sign-in details." };
+      return { ok: false, error: safeAuthError(error, "Email or password is incorrect.") };
     }
   };
 
-  const loginWithGoogle = async (): Promise<AuthResult> => {
+  const loginWithGoogle = async (
+    options: {
+      rememberMe?: boolean;
+      sellerIntent?: boolean;
+    } = {},
+  ): Promise<AuthResult> => {
     if (!isSupabaseConfigured) {
       return { ok: false, error: "Google sign-in needs Supabase to be configured." };
     }
     try {
+      setAuthRememberMe(options.rememberMe ?? true);
+      if (options.sellerIntent) {
+        sessionStorage.setItem("frashioncart.auth.seller-intent", "true");
+      } else {
+        sessionStorage.removeItem("frashioncart.auth.seller-intent");
+      }
       const { error } = await getSupabaseClient().auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -264,17 +298,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
       return { ok: true };
     } catch (error) {
+      sessionStorage.removeItem("frashioncart.auth.seller-intent");
       console.error("Google sign-in failed", error);
       return {
         ok: false,
-        error: "Google sign-in could not start. Please try again, or use email and password.",
+        error: "Google sign-in couldn't be completed. Please try again.",
       };
     }
   };
 
+  const requestPasswordReset = async (email: string): Promise<AuthResult> => {
+    if (!isSupabaseConfigured) {
+      return { ok: false, error: "Password recovery is unavailable until Supabase is configured." };
+    }
+    try {
+      const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      return { ok: true };
+    } catch (error) {
+      console.error("Password reset request failed", error);
+      return { ok: false, error: SAFE_AUTH_ERROR };
+    }
+  };
+
+  const updatePassword = async (password: string): Promise<AuthResult> => {
+    if (!isSupabaseConfigured) {
+      return { ok: false, error: "Password recovery is unavailable until Supabase is configured." };
+    }
+    try {
+      const { error } = await getSupabaseClient().auth.updateUser({ password });
+      if (error) throw error;
+      setRecoveryPending(false);
+      return { ok: true };
+    } catch (error) {
+      console.error("Password update failed", error);
+      return { ok: false, error: SAFE_AUTH_ERROR };
+    }
+  };
+
+  const refreshUser = async () => {
+    if (!isSupabaseConfigured) return;
+    const { data, error } = await getSupabaseClient().auth.getUser();
+    if (error) throw error;
+    setUser(data.user ? await readUser(data.user) : null);
+  };
+
+  const clearPasswordRecovery = () => setRecoveryPending(false);
+
   const logout = async () => {
     if (!isSupabaseConfigured) {
-      writeLocalSession(null);
+      clearLegacyLocalAuth();
       setUser(null);
       return;
     }
@@ -288,9 +363,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .from("addresses")
       .insert({
         profile_id: user.id,
-        label: address.label || "Home",
+        type: address.label.toLowerCase().includes("billing") ? "billing" : "shipping",
         full_name: address.fullName,
-        street: address.street,
+        line1: address.street,
         suburb: address.suburb || null,
         city: address.city,
         province: address.province,
@@ -321,28 +396,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   };
   const updateProfile = async (patch: Partial<User>) => {
-    if (!user) return;
-    if (isSupabaseConfigured) {
-      const { error } = await getSupabaseClient()
-        .from("profiles")
-        .update({
-          full_name:
-            `${patch.firstName ?? user.firstName} ${patch.lastName ?? user.lastName}`.trim(),
-          phone: patch.phone ?? user.phone ?? null,
-        })
-        .eq("id", user.id);
-      if (error) throw error;
-    }
+    if (!user || !isSupabaseConfigured) return;
+    const { error } = await getSupabaseClient()
+      .from("profiles")
+      .update({
+        full_name: `${patch.firstName ?? user.firstName} ${patch.lastName ?? user.lastName}`.trim(),
+        phone: patch.phone ?? user.phone ?? null,
+      })
+      .eq("id", user.id);
+    if (error) throw error;
     const nextUser = { ...user, ...patch };
-    if (!isSupabaseConfigured) {
-      const users = readLocalUsers();
-      writeLocalUsers(
-        users.map((candidate) =>
-          candidate.id === user.id ? { ...candidate, ...patch } : candidate,
-        ),
-      );
-      writeLocalSession(nextUser);
-    }
     setUser(nextUser);
   };
 
@@ -355,6 +418,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signup,
         login,
         loginWithGoogle,
+        requestPasswordReset,
+        updatePassword,
+        refreshUser,
+        recoveryPending,
+        clearPasswordRecovery,
         logout,
         addAddress,
         removeAddress,
