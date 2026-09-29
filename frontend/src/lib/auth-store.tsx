@@ -14,8 +14,8 @@ import {
   signOutUser,
   signUpWithEmail,
   subscribeToAuthState,
-} from "../../../src/lib/firebase-auth";
-import { auth } from "../../../src/lib/firebase";
+} from "./firebase-auth";
+import { auth } from "./firebase";
 import {
   getAuthRememberMe,
   getSupabaseClient,
