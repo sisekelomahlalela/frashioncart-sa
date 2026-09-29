@@ -106,6 +106,40 @@ function applySecurityHeaders(response: Response): Response {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const url = new URL(request.url);
+
+      // Minimal test endpoint for Firebase token verification
+      // Isolated from any production /api/me implementations
+      if (url.pathname === "/api/test-firebase-auth" && request.method === "GET") {
+        try {
+          // Dynamic import to avoid loading admin SDK on non-API routes if possible
+          // But since this is a server entry, it's fine.
+          const { verifyFirebaseRequest } = await import("../../backend/index");
+          const identity = await verifyFirebaseRequest(request);
+
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              uid: identity.uid,
+              email: identity.email,
+              emailVerified: identity.email_verified,
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }
+          );
+        } catch (err: any) {
+          return new Response(
+            JSON.stringify({ error: err.message }),
+            {
+              status: 401,
+              headers: { "content-type": "application/json" },
+            }
+          );
+        }
+      }
+
       const limited = rateLimitResponse(request);
       if (limited) return limited;
       const handler = await getServerEntry();

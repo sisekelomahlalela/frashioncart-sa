@@ -11,7 +11,15 @@ export default defineConfig({
     tanstackStart({ srcDirectory: "frontend/src", server: { entry: "server" } }),
     react(),
     tailwindcss(),
-    nitro(),
+    nitro({ externals: { external: ["firebase-admin", "firebase-admin/app", "firebase-admin/auth"] } }),
   ],
   resolve: { tsconfigPaths: true },
+  ssr: {
+    external: ["firebase-admin", "firebase-admin/app", "firebase-admin/auth"],
+  },
+  build: {
+    rollupOptions: {
+      external: ["firebase-admin", "firebase-admin/app", "firebase-admin/auth"]
+    }
+  }
 });

@@ -5,3 +5,4 @@
 
 export * from "./payments/index";
 export * from "./email/index";
+export * from "./auth/firebase-admin";
