@@ -15,7 +15,7 @@ import {
   signUpWithEmail,
   subscribeToAuthState,
 } from "./firebase-auth";
-import { auth } from "./firebase";
+import { getFirebaseAuth } from "./firebase";
 import {
   getAuthRememberMe,
   getSupabaseClient,
@@ -165,7 +165,10 @@ function readFirebaseUser(authUser: FirebaseUser): User {
 }
 
 async function configureFirebasePersistence(remember: boolean) {
-  await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+  await setPersistence(
+    getFirebaseAuth(),
+    remember ? browserLocalPersistence : browserSessionPersistence,
+  );
   setAuthRememberMe(remember);
 }
 
@@ -284,7 +287,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!currentUser) {
         return {
           ok: false,
-          error: "Complete the password reset from the Firebase email link, then sign in with your new password.",
+          error:
+            "Complete the password reset from the Firebase email link, then sign in with your new password.",
         };
       }
       await updateFirebasePassword(currentUser, password);

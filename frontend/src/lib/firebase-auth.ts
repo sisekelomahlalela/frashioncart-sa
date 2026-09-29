@@ -1,4 +1,4 @@
-import {
+﻿import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -11,7 +11,7 @@ import {
   type User,
   type UserCredential,
 } from "firebase/auth";
-import { auth } from "./firebase";
+import { getFirebaseAuth } from "./firebase";
 
 export type FirebaseAuthStateCallback = (user: User | null) => void;
 
@@ -20,7 +20,7 @@ export async function signUpWithEmail(
   password: string,
   displayName?: string,
 ): Promise<UserCredential> {
-  const credential = await createUserWithEmailAndPassword(auth, email, password);
+  const credential = await createUserWithEmailAndPassword(getFirebaseAuth(), email, password);
 
   if (displayName?.trim()) {
     await updateProfile(credential.user, { displayName: displayName.trim() });
@@ -30,25 +30,29 @@ export async function signUpWithEmail(
 }
 
 export function signInWithEmail(email: string, password: string): Promise<UserCredential> {
-  return signInWithEmailAndPassword(auth, email, password);
+  return signInWithEmailAndPassword(getFirebaseAuth(), email, password);
 }
 
 export function signInWithGoogle(): Promise<UserCredential> {
-  return signInWithPopup(auth, new GoogleAuthProvider());
+  return signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider());
 }
 
 export function signOutUser(): Promise<void> {
-  return signOut(auth);
+  return signOut(getFirebaseAuth());
 }
 
 export function sendPasswordReset(email: string): Promise<void> {
-  return sendPasswordResetEmail(auth, email);
+  return sendPasswordResetEmail(getFirebaseAuth(), email);
 }
 
 export function getCurrentFirebaseUser(): User | null {
-  return auth.currentUser;
+  try {
+    return getFirebaseAuth().currentUser;
+  } catch (e) {
+    return null;
+  }
 }
 
 export function subscribeToAuthState(callback: FirebaseAuthStateCallback): Unsubscribe {
-  return onAuthStateChanged(auth, callback);
+  return onAuthStateChanged(getFirebaseAuth(), callback);
 }
