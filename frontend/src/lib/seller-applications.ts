@@ -1,3 +1,13 @@
+/**
+ * Seller Application API client.
+ *
+ * All write/read operations go through server-side API routes that
+ * verify the Firebase ID token and use the service-role Supabase
+ * client. This avoids the auth.uid() = null problem that occurs when
+ * the browser queries Supabase directly without a Supabase Auth session.
+ */
+
+import { getAuth } from "firebase/auth";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import type {
   Database,
@@ -44,29 +54,58 @@ export type SellerApplicationDraft = {
 const DOCUMENT_LIMIT = 10 * 1024 * 1024;
 const ALLOWED_DOCUMENT_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
 
-export async function loadMySellerApplication(profileId: string) {
-  const { data, error } = await getSupabaseClient()
-    .from("seller_applications")
-    .select("*")
-    .eq("profile_id", profileId)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  return data;
+/** Get the current Firebase ID token for authenticating server API calls. */
+async function getFirebaseToken(): Promise<string> {
+  const auth = getAuth();
+  const user = auth.currentUser;
+  if (!user) throw new Error("Not authenticated");
+  return user.getIdToken();
+}
+
+/** Make an authenticated request to a server API endpoint. */
+async function apiRequest(path: string, options: RequestInit = {}): Promise<Response> {
+  const token = await getFirebaseToken();
+  return fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(options.headers ?? {}),
+    },
+  });
+}
+
+async function apiGet(path: string): Promise<any> {
+  const res = await apiRequest(path);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || `Request failed: ${res.status}`);
+  return body;
+}
+
+async function apiPost(path: string, data: unknown): Promise<any> {
+  const res = await apiRequest(path, { method: "POST", body: JSON.stringify(data) });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || `Request failed: ${res.status}`);
+  return body;
+}
+
+// ─── Seller application functions ──────────────────────────────────────────
+
+export async function loadMySellerApplication(_profileId: string) {
+  // profileId arg kept for API compatibility; server resolves from token
+  return apiGet("/api/seller/application") as Promise<SellerApplication | null>;
 }
 
 export async function saveSellerDraft(draft: SellerApplicationDraft) {
-  const { data, error } = await getSupabaseClient().rpc("save_seller_application_draft", {
-    p_application_id: draft.applicationId,
-    p_seller_type: draft.sellerType,
-    p_country: draft.country,
-    p_personal_details: draft.personalDetails,
-    p_business_details: draft.businessDetails,
-    p_store_details: draft.storeDetails,
+  const result = await apiPost("/api/seller/application/draft", {
+    applicationId: draft.applicationId,
+    sellerType: draft.sellerType,
+    country: draft.country,
+    personalDetails: draft.personalDetails,
+    businessDetails: draft.businessDetails,
+    storeDetails: draft.storeDetails,
   });
-  if (error) throw error;
-  return data;
+  return result.applicationId as string;
 }
 
 export async function saveSellerPayout(
@@ -81,60 +120,28 @@ export async function saveSellerPayout(
     currency: string;
   },
 ) {
-  const { error } = await getSupabaseClient().rpc("save_seller_application_payout", {
-    p_application_id: applicationId,
-    p_account_holder_name: payout.accountHolderName,
-    p_bank_name: payout.bankName,
-    p_account_number: payout.accountNumber,
-    p_account_type: payout.accountType || null,
-    p_branch_code: payout.branchCode || null,
-    p_country: payout.country,
-    p_currency: payout.currency,
-  });
-  if (error) throw error;
+  await apiPost("/api/seller/application/payout", { applicationId, ...payout });
 }
 
 export async function hasSavedPayout(applicationId: string) {
-  const { data, error } = await getSupabaseClient().rpc("has_seller_application_payout", {
-    p_application_id: applicationId,
-  });
-  if (error) throw error;
-  return data;
+  const result = await apiGet(
+    `/api/seller/application/payout/check?applicationId=${encodeURIComponent(applicationId)}`,
+  );
+  return result.hasPayout as boolean;
 }
 
 export async function loadSellerRequirements(sellerType: SellerType, country: string) {
-  const supabase = getSupabaseClient();
-  const [fields, documents, agreements] = await Promise.all([
-    supabase.from("seller_onboarding_field_requirements").select("*").eq("is_active", true),
-    supabase.from("seller_document_requirements").select("*").eq("is_active", true),
-    supabase.from("seller_agreement_versions").select("*").eq("is_active", true),
-  ]);
-  if (fields.error) throw fields.error;
-  if (documents.error) throw documents.error;
-  if (agreements.error) throw agreements.error;
-  const matches = <T extends { seller_type: SellerType | null; country: string | null }>(
-    rows: T[],
-  ) =>
-    rows.filter(
-      (row) =>
-        (!row.seller_type || row.seller_type === sellerType) &&
-        (!row.country || row.country.toLowerCase() === country.toLowerCase()),
-    );
-  return {
-    fields: matches(fields.data ?? []),
-    documents: matches(documents.data ?? []),
-    agreements: agreements.data ?? [],
-  };
+  const params = new URLSearchParams({ sellerType, country });
+  return apiGet(`/api/seller/requirements?${params}`) as Promise<{
+    fields: SellerFieldRequirement[];
+    documents: SellerDocumentRequirement[];
+    agreements: SellerAgreement[];
+  }>;
 }
 
 export async function loadSellerDocuments(applicationId: string) {
-  const { data, error } = await getSupabaseClient()
-    .from("seller_application_documents")
-    .select("*")
-    .eq("application_id", applicationId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data;
+  const params = new URLSearchParams({ applicationId });
+  return apiGet(`/api/seller/application/documents?${params}`) as Promise<SellerDocument[]>;
 }
 
 export async function uploadSellerDocument(
@@ -147,70 +154,35 @@ export async function uploadSellerDocument(
   if (!ALLOWED_DOCUMENT_TYPES.has(file.type)) {
     throw new Error("Upload a PDF, JPEG, or PNG document.");
   }
-  const supabase = getSupabaseClient();
-  const previous = await supabase
-    .from("seller_application_documents")
-    .select("version")
-    .eq("application_id", applicationId)
-    .eq("document_type", documentType)
-    .order("version", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (previous.error) throw previous.error;
-  const version = (previous.data?.version ?? 0) + 1;
-  const extension =
-    file.name
-      .split(".")
-      .pop()
-      ?.toLowerCase()
-      .replace(/[^a-z0-9]/g, "") || "bin";
-  const safeDocumentType =
-    documentType
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]/g, "_")
-      .slice(0, 80) || "other";
-  const path = `${applicationId}/${safeDocumentType}/${version}-${crypto.randomUUID()}.${extension}`;
-  const upload = await supabase.storage.from("seller-documents").upload(path, file, {
-    contentType: file.type,
-    upsert: false,
+
+  // For uploads we use the service-role path via a multipart form request
+  const token = await getFirebaseToken();
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("applicationId", applicationId);
+  formData.append("documentType", documentType);
+
+  const res = await fetch("/api/seller/application/documents/upload", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
   });
-  if (upload.error) throw upload.error;
-  const { data, error } = await supabase
-    .from("seller_application_documents")
-    .insert({
-      application_id: applicationId,
-      document_type: safeDocumentType,
-      storage_path: path,
-      file_name: file.name,
-      content_type: file.type,
-      file_size_bytes: file.size,
-      version,
-      uploaded_by: profileId,
-    })
-    .select()
-    .single();
-  if (error) {
-    await supabase.storage.from("seller-documents").remove([path]);
-    throw error;
-  }
-  return data;
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body as any).error || "Upload failed");
+  return body as SellerDocument;
 }
 
 export async function acceptSellerAgreement(applicationId: string, agreementVersionId: string) {
-  const { error } = await getSupabaseClient().rpc("accept_seller_agreement", {
-    p_application_id: applicationId,
-    p_agreement_version_id: agreementVersionId,
-  });
-  if (error) throw error;
+  await apiPost("/api/seller/application/agreement", { applicationId, agreementVersionId });
 }
 
 export async function submitSellerApplication(applicationId: string) {
-  const { data, error } = await getSupabaseClient().rpc("submit_seller_application", {
-    p_application_id: applicationId,
-  });
-  if (error) throw error;
-  return data;
+  await apiPost("/api/seller/application/submit", { applicationId });
 }
+
+// ─── Admin-only functions — these still need Supabase admin access ──────────
+// Admin users have their profileId resolved server-side; for now these use
+// the service-role anon key (admin pages will fail until admin JWT is wired).
 
 export async function reviewSellerApplication(
   applicationId: string,

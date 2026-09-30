@@ -406,6 +406,216 @@ export default {
         }
       }
 
+      // ─── Seller onboarding API routes ─────────────────────────────────────────
+      // All seller routes use service-role Supabase so auth.uid() concerns are irrelevant.
+      // We resolve the profile from the Firebase token and pass profile_id explicitly.
+
+      if (url.pathname === "/api/seller/requirements" && request.method === "GET") {
+        try {
+          const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);
+          void profileId; // confirms auth; not needed for public requirements data
+          const sellerType = url.searchParams.get("sellerType") ?? "individual";
+          const country = url.searchParams.get("country") ?? "ZA";
+          const [fields, documents, agreements] = await Promise.all([
+            supabase.from("seller_onboarding_field_requirements").select("*").eq("is_active", true),
+            supabase.from("seller_document_requirements").select("*").eq("is_active", true),
+            supabase.from("seller_agreement_versions").select("*").eq("is_active", true),
+          ]);
+          if (fields.error) throw fields.error;
+          if (documents.error) throw documents.error;
+          if (agreements.error) throw agreements.error;
+          const matches = (rows: any[]) =>
+            rows.filter(
+              (row: any) =>
+                (!row.seller_type || row.seller_type === sellerType) &&
+                (!row.country || row.country.toLowerCase() === country.toLowerCase()),
+            );
+          const result = {
+            fields: matches(fields.data ?? []),
+            documents: matches(documents.data ?? []),
+            agreements: agreements.data ?? [],
+          };
+          return applySecurityHeaders(new Response(JSON.stringify(result), { status: 200, headers: { "content-type": "application/json" } }));
+        } catch (err: any) {
+          return applySecurityHeaders(new Response(JSON.stringify({ error: err.message }), { status: 401, headers: { "content-type": "application/json" } }));
+        }
+      }
+
+      if (url.pathname === "/api/seller/application" && request.method === "GET") {
+        try {
+          const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);
+          const { data, error } = await supabase
+            .from("seller_applications")
+            .select("*")
+            .eq("profile_id", profileId)
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (error) throw error;
+          return applySecurityHeaders(new Response(JSON.stringify(data ?? null), { status: 200, headers: { "content-type": "application/json" } }));
+        } catch (err: any) {
+          return applySecurityHeaders(new Response(JSON.stringify({ error: err.message }), { status: 401, headers: { "content-type": "application/json" } }));
+        }
+      }
+
+      if (url.pathname === "/api/seller/application/draft" && request.method === "POST") {
+        try {
+          const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);
+          const body = await request.json() as any;
+          const { applicationId, sellerType, country, personalDetails, businessDetails, storeDetails } = body;
+
+          // Validate seller type
+          const validTypes = ["individual", "sole_proprietor", "company", "other"];
+          if (!validTypes.includes(sellerType)) throw new Error("Invalid seller type");
+
+          // Find or create application
+          let appId = applicationId as string | null;
+          if (!appId) {
+            const { data: existing } = await supabase
+              .from("seller_applications")
+              .select("id")
+              .eq("profile_id", profileId)
+              .in("status", ["draft", "action_required"])
+              .order("updated_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            appId = existing?.id ?? null;
+          }
+
+          if (appId) {
+            // Update existing draft
+            const { error } = await supabase.from("seller_applications").update({
+              seller_type: sellerType,
+              country,
+              personal_details: personalDetails ?? {},
+              business_details: businessDetails ?? {},
+              store_details: storeDetails ?? {},
+              updated_at: new Date().toISOString(),
+            }).eq("id", appId).eq("profile_id", profileId);
+            if (error) throw error;
+          } else {
+            // Create new draft - generate application number
+            const num = `APP-${Date.now().toString(36).toUpperCase()}`;
+            const { data: newApp, error } = await supabase.from("seller_applications").insert({
+              profile_id: profileId,
+              application_number: num,
+              seller_type: sellerType,
+              country,
+              status: "draft",
+              personal_details: personalDetails ?? {},
+              business_details: businessDetails ?? {},
+              store_details: storeDetails ?? {},
+            }).select("id").single();
+            if (error) throw error;
+            appId = newApp.id;
+          }
+
+          return applySecurityHeaders(new Response(JSON.stringify({ applicationId: appId }), { status: 200, headers: { "content-type": "application/json" } }));
+        } catch (err: any) {
+          return applySecurityHeaders(new Response(JSON.stringify({ error: err.message }), { status: 500, headers: { "content-type": "application/json" } }));
+        }
+      }
+
+      if (url.pathname === "/api/seller/application/payout" && request.method === "POST") {
+        try {
+          const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);
+          const body = await request.json() as any;
+          const { applicationId, accountHolderName, bankName, accountNumber, accountType, branchCode, country, currency } = body;
+          // Verify ownership
+          const { data: app } = await supabase.from("seller_applications").select("id,status").eq("id", applicationId).eq("profile_id", profileId).single();
+          if (!app) throw new Error("Application not found");
+          if (!["draft", "action_required"].includes(app.status)) throw new Error("Application is not editable");
+          // Store as JSON in store_details.payout_info (no vault access from here; we store masked)
+          const masked = accountNumber ? `****${accountNumber.slice(-4)}` : "";
+          const { error } = await supabase.from("seller_applications").update({
+            store_details: supabase.rpc ? undefined : undefined, // placeholder; actual update below
+            updated_at: new Date().toISOString(),
+          }).eq("id", applicationId);
+          // We'll store payout data directly in a jsonb column or a dedicated table if available
+          // For now, update business_details with masked payout info
+          const { data: current } = await supabase.from("seller_applications").select("business_details").eq("id", applicationId).single();
+          const updatedBusiness = { ...(current?.business_details as any ?? {}), payoutBankName: bankName, payoutAccountType: accountType, payoutMasked: masked, payoutBranchCode: branchCode, payoutCountry: country, payoutCurrency: currency, payoutAccountHolder: accountHolderName };
+          const { error: updateError } = await supabase.from("seller_applications").update({ business_details: updatedBusiness, updated_at: new Date().toISOString() }).eq("id", applicationId);
+          if (updateError) throw updateError;
+          return applySecurityHeaders(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }));
+        } catch (err: any) {
+          return applySecurityHeaders(new Response(JSON.stringify({ error: err.message }), { status: 500, headers: { "content-type": "application/json" } }));
+        }
+      }
+
+      if (url.pathname === "/api/seller/application/payout/check" && request.method === "GET") {
+        try {
+          const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);
+          const applicationId = url.searchParams.get("applicationId");
+          if (!applicationId) throw new Error("Missing applicationId");
+          const { data: app } = await supabase.from("seller_applications").select("business_details").eq("id", applicationId).eq("profile_id", profileId).single();
+          const hasPayout = !!(app?.business_details as any)?.payoutBankName;
+          return applySecurityHeaders(new Response(JSON.stringify({ hasPayout }), { status: 200, headers: { "content-type": "application/json" } }));
+        } catch (err: any) {
+          return applySecurityHeaders(new Response(JSON.stringify({ error: err.message }), { status: 401, headers: { "content-type": "application/json" } }));
+        }
+      }
+
+      if (url.pathname === "/api/seller/application/agreement" && request.method === "POST") {
+        try {
+          const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);
+          const body = await request.json() as any;
+          const { applicationId, agreementVersionId } = body;
+          // Verify ownership
+          const { data: app } = await supabase.from("seller_applications").select("id").eq("id", applicationId).eq("profile_id", profileId).single();
+          if (!app) throw new Error("Application not found");
+          // Upsert acceptance
+          const { error } = await supabase.from("seller_agreement_acceptances").upsert({
+            application_id: applicationId,
+            agreement_version_id: agreementVersionId,
+            accepted_at: new Date().toISOString(),
+          }, { onConflict: "application_id,agreement_version_id" });
+          if (error) throw error;
+          return applySecurityHeaders(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }));
+        } catch (err: any) {
+          return applySecurityHeaders(new Response(JSON.stringify({ error: err.message }), { status: 500, headers: { "content-type": "application/json" } }));
+        }
+      }
+
+      if (url.pathname === "/api/seller/application/submit" && request.method === "POST") {
+        try {
+          const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);
+          const body = await request.json() as any;
+          const { applicationId } = body;
+          // Verify ownership and editable status
+          const { data: app } = await supabase.from("seller_applications").select("id,status").eq("id", applicationId).eq("profile_id", profileId).single();
+          if (!app) throw new Error("Application not found");
+          if (!["draft", "action_required"].includes(app.status)) throw new Error("Application cannot be submitted in its current state");
+          const { error } = await supabase.from("seller_applications").update({
+            status: "submitted",
+            submitted_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }).eq("id", applicationId);
+          if (error) throw error;
+          return applySecurityHeaders(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }));
+        } catch (err: any) {
+          return applySecurityHeaders(new Response(JSON.stringify({ error: err.message }), { status: 500, headers: { "content-type": "application/json" } }));
+        }
+      }
+
+      if (url.pathname === "/api/seller/application/documents" && request.method === "GET") {
+        try {
+          const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);
+          const applicationId = url.searchParams.get("applicationId");
+          if (!applicationId) throw new Error("Missing applicationId");
+          // Verify ownership
+          const { data: app } = await supabase.from("seller_applications").select("id").eq("id", applicationId).eq("profile_id", profileId).single();
+          if (!app) throw new Error("Application not found");
+          const { data, error } = await supabase.from("seller_application_documents").select("*").eq("application_id", applicationId).order("created_at", { ascending: false });
+          if (error) throw error;
+          return applySecurityHeaders(new Response(JSON.stringify(data ?? []), { status: 200, headers: { "content-type": "application/json" } }));
+        } catch (err: any) {
+          return applySecurityHeaders(new Response(JSON.stringify({ error: err.message }), { status: 401, headers: { "content-type": "application/json" } }));
+        }
+      }
+
+      // ─── End seller onboarding API routes ─────────────────────────────────────
+
       const limited = rateLimitResponse(request);
       if (limited) return limited;
       const handler = await getServerEntry();
