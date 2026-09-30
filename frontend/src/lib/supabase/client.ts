@@ -3,6 +3,7 @@ import type { Database } from "@shared/types/database.types";
 
 let client: SupabaseClient<Database> | null = null;
 const REMEMBER_ME_KEY = "frashioncart.auth.remember";
+const SUPABASE_TOKEN_KEY = "frashioncart.auth.supabase_token";
 
 type PublicEnvName = "SUPABASE_URL" | "SUPABASE_PUBLISHABLE_KEY";
 
@@ -61,6 +62,18 @@ function requiredPublicEnv(name: PublicEnvName) {
   return value;
 }
 
+export function getSupabaseToken() {
+  return authStorage.getItem(SUPABASE_TOKEN_KEY);
+}
+
+export function setSupabaseToken(token: string | null) {
+  if (token) {
+    authStorage.setItem(SUPABASE_TOKEN_KEY, token);
+  } else {
+    authStorage.removeItem(SUPABASE_TOKEN_KEY);
+  }
+}
+
 export function getSupabaseClient(): SupabaseClient<Database> {
   if (!client) {
     if (!isSupabaseConfigured) {
@@ -69,10 +82,19 @@ export function getSupabaseClient(): SupabaseClient<Database> {
       );
     }
 
+    const token = getSupabaseToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
     client = createClient<Database>(
       requiredPublicEnv("SUPABASE_URL"),
       requiredPublicEnv("SUPABASE_PUBLISHABLE_KEY"),
       {
+        global: {
+          headers,
+        },
         auth: {
           persistSession: true,
           autoRefreshToken: true,
@@ -84,4 +106,8 @@ export function getSupabaseClient(): SupabaseClient<Database> {
   }
 
   return client;
+}
+
+export function recreateSupabaseClient() {
+  client = null;
 }

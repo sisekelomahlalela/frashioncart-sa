@@ -49,7 +49,7 @@ export function SiteHeader() {
   };
 
   const accountLink = user
-    ? user.role === "brand"
+    ? user.role === "seller"
       ? ("/seller" as const)
       : ("/account" as const)
     : ("/account" as const);
@@ -166,7 +166,7 @@ export function SiteHeader() {
                         {user.email}
                       </div>
                       <div className="mt-2 inline-block bg-primary/10 text-primary px-2 py-0.5 text-[10px] uppercase tracking-widest font-medium rounded-sm">
-                        {user.role === "brand" ? (user.brandName ?? "Brand") : "Shopper"}
+                        {user.role === "seller" ? (user.brandName ?? "Seller") : "Shopper"}
                       </div>
                     </div>
                     <Link
