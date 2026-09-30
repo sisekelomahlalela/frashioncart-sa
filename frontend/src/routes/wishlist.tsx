@@ -18,7 +18,7 @@ function WishlistPage() {
   const items = all.filter((p) => ids.includes(p.id));
 
   return (
-    <RequireRole roles={["customer", "brand", "admin"]}>
+    <RequireRole roles={["customer", "seller", "admin"]}>
       <div className="min-h-screen bg-background">
         <SiteHeader />
         <div className="mx-auto max-w-[1440px] px-6 py-12 md:px-10">

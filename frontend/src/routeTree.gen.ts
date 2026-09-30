@@ -20,7 +20,6 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SellRouteImport } from './routes/sell'
-import { Route as SellerRouteImport } from './routes/seller'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TermsRouteImport } from './routes/terms'
@@ -40,6 +39,7 @@ import { Route as AccountSettingsRouteImport } from './routes/account/settings'
 import { Route as AccountTermsRouteImport } from './routes/account/terms'
 import { Route as BrandSlugRouteImport } from './routes/brand.$slug'
 import { Route as ProductIdRouteImport } from './routes/product.$id'
+import { Route as SellerIndexRouteImport } from './routes/seller.index'
 import { Route as SellerApplicationRouteImport } from './routes/seller.application'
 import { Route as SellerOnboardingRouteImport } from './routes/seller.onboarding'
 import { Route as AccountSettingsAppearanceRouteImport } from './routes/account/settings.appearance'
@@ -99,11 +99,6 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SellRoute = SellRouteImport.update({
   id: '/sell',
   path: '/sell',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SellerRoute = SellerRouteImport.update({
-  id: '/seller',
-  path: '/seller',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShopRoute = ShopRouteImport.update({
@@ -201,15 +196,20 @@ const ProductIdRoute = ProductIdRouteImport.update({
   path: '/product/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SellerIndexRoute = SellerIndexRouteImport.update({
+  id: '/seller/',
+  path: '/seller/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SellerApplicationRoute = SellerApplicationRouteImport.update({
-  id: '/application',
-  path: '/application',
-  getParentRoute: () => SellerRoute,
+  id: '/seller/application',
+  path: '/seller/application',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const SellerOnboardingRoute = SellerOnboardingRouteImport.update({
-  id: '/onboarding',
-  path: '/onboarding',
-  getParentRoute: () => SellerRoute,
+  id: '/seller/onboarding',
+  path: '/seller/onboarding',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountSettingsAppearanceRoute =
   AccountSettingsAppearanceRouteImport.update({
@@ -241,7 +241,6 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sell': typeof SellRoute
-  '/seller': typeof SellerRouteWithChildren
   '/shop': typeof ShopRoute
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
@@ -263,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
+  '/seller/': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
   '/account/settings/security': typeof AccountSettingsSecurityRoute
@@ -279,7 +279,6 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sell': typeof SellRoute
-  '/seller': typeof SellerRouteWithChildren
   '/shop': typeof ShopRoute
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
@@ -301,6 +300,7 @@ export interface FileRoutesByTo {
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
+  '/seller': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
   '/account/settings/security': typeof AccountSettingsSecurityRoute
@@ -318,7 +318,6 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sell': typeof SellRoute
-  '/seller': typeof SellerRouteWithChildren
   '/shop': typeof ShopRoute
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
@@ -340,6 +339,7 @@ export interface FileRoutesById {
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
+  '/seller/': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
   '/account/settings/security': typeof AccountSettingsSecurityRoute
@@ -358,7 +358,6 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/sell'
-    | '/seller'
     | '/shop'
     | '/signup'
     | '/terms'
@@ -380,6 +379,7 @@ export interface FileRouteTypes {
     | '/product/$id'
     | '/seller/application'
     | '/seller/onboarding'
+    | '/seller/'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
     | '/account/settings/security'
@@ -396,7 +396,6 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/sell'
-    | '/seller'
     | '/shop'
     | '/signup'
     | '/terms'
@@ -418,6 +417,7 @@ export interface FileRouteTypes {
     | '/product/$id'
     | '/seller/application'
     | '/seller/onboarding'
+    | '/seller'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
     | '/account/settings/security'
@@ -434,7 +434,6 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/sell'
-    | '/seller'
     | '/shop'
     | '/signup'
     | '/terms'
@@ -456,6 +455,7 @@ export interface FileRouteTypes {
     | '/product/$id'
     | '/seller/application'
     | '/seller/onboarding'
+    | '/seller/'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
     | '/account/settings/security'
@@ -473,13 +473,15 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SellRoute: typeof SellRoute
-  SellerRoute: typeof SellerRouteWithChildren
   ShopRoute: typeof ShopRoute
   SignupRoute: typeof SignupRoute
   TermsRoute: typeof TermsRoute
   WishlistRoute: typeof WishlistRoute
   BrandSlugRoute: typeof BrandSlugRoute
   ProductIdRoute: typeof ProductIdRoute
+  SellerApplicationRoute: typeof SellerApplicationRoute
+  SellerOnboardingRoute: typeof SellerOnboardingRoute
+  SellerIndexRoute: typeof SellerIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -559,13 +561,6 @@ declare module '@tanstack/react-router' {
       path: '/sell'
       fullPath: '/sell'
       preLoaderRoute: typeof SellRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/seller': {
-      id: '/seller'
-      path: '/seller'
-      fullPath: '/seller'
-      preLoaderRoute: typeof SellerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/shop': {
@@ -701,19 +696,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/seller/': {
+      id: '/seller/'
+      path: '/seller'
+      fullPath: '/seller/'
+      preLoaderRoute: typeof SellerIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/seller/application': {
       id: '/seller/application'
-      path: '/application'
+      path: '/seller/application'
       fullPath: '/seller/application'
       preLoaderRoute: typeof SellerApplicationRouteImport
-      parentRoute: typeof SellerRoute
+      parentRoute: typeof rootRouteImport
     }
     '/seller/onboarding': {
       id: '/seller/onboarding'
-      path: '/onboarding'
+      path: '/seller/onboarding'
       fullPath: '/seller/onboarding'
       preLoaderRoute: typeof SellerOnboardingRouteImport
-      parentRoute: typeof SellerRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/settings/appearance': {
       id: '/account/settings/appearance'
@@ -790,19 +792,6 @@ const AccountRouteChildren: AccountRouteChildren = {
 const AccountRouteWithChildren =
   AccountRoute._addFileChildren(AccountRouteChildren)
 
-interface SellerRouteChildren {
-  SellerApplicationRoute: typeof SellerApplicationRoute
-  SellerOnboardingRoute: typeof SellerOnboardingRoute
-}
-
-const SellerRouteChildren: SellerRouteChildren = {
-  SellerApplicationRoute: SellerApplicationRoute,
-  SellerOnboardingRoute: SellerOnboardingRoute,
-}
-
-const SellerRouteWithChildren =
-  SellerRoute._addFileChildren(SellerRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R403Route: R403Route,
@@ -815,13 +804,15 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SellRoute: SellRoute,
-  SellerRoute: SellerRouteWithChildren,
   ShopRoute: ShopRoute,
   SignupRoute: SignupRoute,
   TermsRoute: TermsRoute,
   WishlistRoute: WishlistRoute,
   BrandSlugRoute: BrandSlugRoute,
   ProductIdRoute: ProductIdRoute,
+  SellerApplicationRoute: SellerApplicationRoute,
+  SellerOnboardingRoute: SellerOnboardingRoute,
+  SellerIndexRoute: SellerIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

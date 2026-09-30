@@ -31,10 +31,10 @@ import {
 } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
 
-export const Route = createFileRoute("/seller")({
+export const Route = createFileRoute("/seller/")({
   head: () => ({ meta: [{ title: "Seller dashboard — FrashionCart S.A" }] }),
   component: () => (
-    <RequireRole roles={["brand"]}>
+    <RequireRole roles={["seller"]}>
       <SellerDashboardAccess />
     </RequireRole>
   ),
@@ -42,7 +42,7 @@ export const Route = createFileRoute("/seller")({
 
 function SellerDashboardAccess() {
   const { user } = useAuth();
-  if (!user || user.brandStatus === "approved") return <SellerDashboard />;
+  if (!user || user.sellerStatus === "approved") return <SellerDashboard />;
   return (
     <main className="grid min-h-screen place-items-center bg-background px-5 text-center text-foreground">
       <div className="max-w-md">
@@ -115,8 +115,8 @@ function SellerDashboard() {
   const products = byBrandOwner(user.id);
   const sellerOrders = getOrdersBySeller(user.id, user.brandName);
   const metrics = getSellerMetrics(user.id, user.brandName);
-  const verified = user.brandStatus === "approved";
-  const statusLabel = user.brandStatus?.replace("_", " ") ?? "pending";
+  const verified = user.sellerStatus === "approved";
+  const statusLabel = user.sellerStatus?.replace("_", " ") ?? "pending";
 
   const handleUpdateStatus = (orderId: string, itemId: string, newStatus: OrderStatus) => {
     if (newStatus === "shipped") {
@@ -194,7 +194,7 @@ function SellerDashboard() {
               <div className="mb-10 border border-border p-6 bg-card">
                 <div className="eyebrow mb-2">Brand verification</div>
                 <div className="font-display text-2xl capitalize">Status: {statusLabel}</div>
-                {user.brandStatus !== "approved" && (
+                {user.sellerStatus !== "approved" && (
                   <p className="mt-2 max-w-xl text-sm text-muted-foreground">
                     Your application has been received. FrashionCart will review your information
                     before your store becomes fully active. Product listings unlock after approval.

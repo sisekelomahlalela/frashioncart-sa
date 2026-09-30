@@ -85,12 +85,12 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
       void navigate({ to: "/seller/onboarding" });
       return;
     }
-    if (user.role === "brand" && user.brandStatus === "suspended") {
+    if (user.role === "seller" && user.sellerStatus === "suspended") {
       sessionStorage.removeItem("frashioncart.auth.seller-intent");
       void navigate({ to: "/seller/application" });
       return;
     }
-    void navigate({ to: user.role === "brand" ? "/seller" : "/account" });
+    void navigate({ to: user.role === "seller" ? "/seller" : "/account" });
   }, [initialMode, mode, navigate, ready, recoveryPending, user]);
 
   const resetErrors = () => {
@@ -162,7 +162,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
       setConfirmationSent(true);
       return;
     }
-    void navigate({ to: role === "brand" ? "/seller/onboarding" : "/account" });
+    void navigate({ to: role === "seller" ? "/seller/onboarding" : "/account" });
   };
 
   const onGoogle = async () => {
@@ -171,7 +171,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
     setGooglePending(true);
     const result = await loginWithGoogle({
       rememberMe: mode === "login" ? rememberMe : true,
-      sellerIntent: mode === "signup" && role === "brand",
+      sellerIntent: mode === "signup" && role === "seller",
     });
     setGooglePending(false);
     if (!result.ok) setError(result.error);
@@ -216,7 +216,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
       return;
     }
     setPasswordUpdated(true);
-    setTimeout(() => void navigate({ to: user?.role === "brand" ? "/seller" : "/account" }), 900);
+    setTimeout(() => void navigate({ to: user?.role === "seller" ? "/seller" : "/account" }), 900);
   };
 
   const showRecoveryForm = recoveryPending || recoveryLink;
@@ -397,7 +397,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                   />
                   <RoleChoice
                     current={role}
-                    value="brand"
+                    value="seller"
                     title="Sell on FrashionCart"
                     description="Create your presence and sell on FrashionCart."
                     icon={Store}

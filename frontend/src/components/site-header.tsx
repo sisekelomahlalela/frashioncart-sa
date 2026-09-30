@@ -176,7 +176,7 @@ export function SiteHeader() {
                       role="menuitem"
                     >
                       <User className="h-3.5 w-3.5 text-muted-foreground" />
-                      {user.role === "brand" ? "Seller dashboard" : "My account"}
+                      {user.role === "seller" ? "Seller dashboard" : "My account"}
                     </Link>
                     <Link
                       to="/wishlist"
@@ -308,7 +308,7 @@ export function SiteHeader() {
                   className="flex items-center gap-3 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <User className="h-4 w-4" />
-                  {user ? (user.role === "brand" ? "Seller dashboard" : "My account") : "Sign in"}
+                  {user ? (user.role === "seller" ? "Seller dashboard" : "My account") : "Sign in"}
                 </Link>
               </div>
             </nav>

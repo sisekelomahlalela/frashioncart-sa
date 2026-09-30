@@ -10,7 +10,7 @@ import type { SellerApplication } from "@/lib/seller-applications";
 export const Route = createFileRoute("/seller/application")({
   head: () => ({ meta: [{ title: "Seller application status — FrashionCart" }] }),
   component: () => (
-    <RequireRole roles={["customer", "brand"]}>
+    <RequireRole roles={["customer", "seller"]}>
       <SellerApplicationStatus />
     </RequireRole>
   ),
@@ -40,7 +40,7 @@ function SellerApplicationStatus() {
   }, [user]);
 
   useEffect(() => {
-    if (user?.role === "brand" && user.brandStatus === "approved") {
+    if (user?.role === "seller" && user.sellerStatus === "approved") {
       void navigate({ to: "/seller" });
     }
   }, [navigate, user]);
