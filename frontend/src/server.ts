@@ -184,6 +184,43 @@ export default {
         }
       }
 
+      if (url.pathname === "/api/admin/verify" && request.method === "GET") {
+        try {
+          const { verifyFirebaseRequest, verifyAdminRoleForFirebaseUid } = await import("../../backend/index");
+          const decoded = await verifyFirebaseRequest(request);
+          const verification = await verifyAdminRoleForFirebaseUid(decoded.uid);
+
+          if (!verification.authorized) {
+            return new Response(
+              JSON.stringify({ authorized: false, reason: verification.reason ?? "Access denied." }),
+              {
+                status: 403,
+                headers: { "content-type": "application/json" },
+              },
+            );
+          }
+
+          return new Response(
+            JSON.stringify({
+              authorized: true,
+              uid: decoded.uid,
+              email: decoded.email,
+              role: verification.role,
+              profileId: verification.profileId,
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            },
+          );
+        } catch (err: any) {
+          return new Response(JSON.stringify({ authorized: false, error: err.message }), {
+            status: 401,
+            headers: { "content-type": "application/json" },
+          });
+        }
+      }
+
       if (url.pathname === "/api/profile" && request.method === "PUT") {
         try {
           const { profileId, supabase } = await resolveProfileFromFirebaseToken(request);

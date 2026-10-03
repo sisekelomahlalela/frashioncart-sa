@@ -37,6 +37,7 @@ import { Route as AccountReturnsRouteImport } from './routes/account/returns'
 import { Route as AccountReviewsRouteImport } from './routes/account/reviews'
 import { Route as AccountSettingsRouteImport } from './routes/account/settings'
 import { Route as AccountTermsRouteImport } from './routes/account/terms'
+import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as BrandSlugRouteImport } from './routes/brand.$slug'
 import { Route as ProductIdRouteImport } from './routes/product.$id'
 import { Route as SellerIndexRouteImport } from './routes/seller.index'
@@ -186,6 +187,11 @@ const AccountTermsRoute = AccountTermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => AccountRoute,
 } as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => AdminRoute,
+} as any)
 const BrandSlugRoute = BrandSlugRouteImport.update({
   id: '/brand/$slug',
   path: '/brand/$slug',
@@ -234,7 +240,7 @@ export interface FileRoutesByFullPath {
   '/403': typeof R403Route
   '/about': typeof AboutRoute
   '/account': typeof AccountRouteWithChildren
-  '/admin': typeof AdminRoute
+  '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
@@ -258,6 +264,7 @@ export interface FileRoutesByFullPath {
   '/account/reviews': typeof AccountReviewsRoute
   '/account/settings': typeof AccountSettingsRouteWithChildren
   '/account/terms': typeof AccountTermsRoute
+  '/admin/login': typeof AdminLoginRoute
   '/brand/$slug': typeof BrandSlugRoute
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
@@ -272,7 +279,7 @@ export interface FileRoutesByTo {
   '/403': typeof R403Route
   '/about': typeof AboutRoute
   '/account': typeof AccountRouteWithChildren
-  '/admin': typeof AdminRoute
+  '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
@@ -296,6 +303,7 @@ export interface FileRoutesByTo {
   '/account/reviews': typeof AccountReviewsRoute
   '/account/settings': typeof AccountSettingsRouteWithChildren
   '/account/terms': typeof AccountTermsRoute
+  '/admin/login': typeof AdminLoginRoute
   '/brand/$slug': typeof BrandSlugRoute
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
@@ -311,7 +319,7 @@ export interface FileRoutesById {
   '/403': typeof R403Route
   '/about': typeof AboutRoute
   '/account': typeof AccountRouteWithChildren
-  '/admin': typeof AdminRoute
+  '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
@@ -335,6 +343,7 @@ export interface FileRoutesById {
   '/account/reviews': typeof AccountReviewsRoute
   '/account/settings': typeof AccountSettingsRouteWithChildren
   '/account/terms': typeof AccountTermsRoute
+  '/admin/login': typeof AdminLoginRoute
   '/brand/$slug': typeof BrandSlugRoute
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
@@ -375,6 +384,7 @@ export interface FileRouteTypes {
     | '/account/reviews'
     | '/account/settings'
     | '/account/terms'
+    | '/admin/login'
     | '/brand/$slug'
     | '/product/$id'
     | '/seller/application'
@@ -413,6 +423,7 @@ export interface FileRouteTypes {
     | '/account/reviews'
     | '/account/settings'
     | '/account/terms'
+    | '/admin/login'
     | '/brand/$slug'
     | '/product/$id'
     | '/seller/application'
@@ -451,6 +462,7 @@ export interface FileRouteTypes {
     | '/account/reviews'
     | '/account/settings'
     | '/account/terms'
+    | '/admin/login'
     | '/brand/$slug'
     | '/product/$id'
     | '/seller/application'
@@ -466,7 +478,7 @@ export interface RootRouteChildren {
   R403Route: typeof R403Route
   AboutRoute: typeof AboutRoute
   AccountRoute: typeof AccountRouteWithChildren
-  AdminRoute: typeof AdminRoute
+  AdminRoute: typeof AdminRouteWithChildren
   BrandsRoute: typeof BrandsRoute
   CartRoute: typeof CartRoute
   LoginRoute: typeof LoginRoute
@@ -682,6 +694,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountTermsRouteImport
       parentRoute: typeof AccountRoute
     }
+    '/admin/login': {
+      id: '/admin/login'
+      path: '/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/brand/$slug': {
       id: '/brand/$slug'
       path: '/brand/$slug'
@@ -792,12 +811,22 @@ const AccountRouteChildren: AccountRouteChildren = {
 const AccountRouteWithChildren =
   AccountRoute._addFileChildren(AccountRouteChildren)
 
+interface AdminRouteChildren {
+  AdminLoginRoute: typeof AdminLoginRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminLoginRoute: AdminLoginRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R403Route: R403Route,
   AboutRoute: AboutRoute,
   AccountRoute: AccountRouteWithChildren,
-  AdminRoute: AdminRoute,
+  AdminRoute: AdminRouteWithChildren,
   BrandsRoute: BrandsRoute,
   CartRoute: CartRoute,
   LoginRoute: LoginRoute,

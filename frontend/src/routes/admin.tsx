@@ -5,7 +5,7 @@ import { useProducts } from "@/lib/products-store";
 import { useOrders } from "@/lib/orders-store";
 import { useAuth } from "@/lib/auth-store";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { RequireRole } from "@/components/require-role";
+import { RequireAdmin } from "@/components/require-admin";
 import { SellerApplicationsPanel } from "@/components/admin/seller-applications-panel";
 import { LayoutGrid, Users, Package, TrendingUp, LogOut } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
@@ -13,9 +13,9 @@ import { Wordmark } from "@/components/wordmark";
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "Admin — FrashionCart S.A" }] }),
   component: () => (
-    <RequireRole roles={["admin"]}>
+    <RequireAdmin>
       <AdminDashboard />
-    </RequireRole>
+    </RequireAdmin>
   ),
 });
 

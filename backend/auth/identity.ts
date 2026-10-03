@@ -46,6 +46,46 @@ export async function resolveProfileFromRequest(request: Request) {
   return { profileId: identity.profile_id as string, supabase, decoded };
 }
 
+export async function verifyAdminRoleForFirebaseUid(firebaseUid: string) {
+  const supabase = getServiceSupabaseClient();
+
+  const { data: identity, error: identityError } = await supabase
+    .from("user_identities")
+    .select("profile_id")
+    .eq("firebase_uid", firebaseUid)
+    .maybeSingle();
+
+  if (identityError) {
+    throw identityError;
+  }
+
+  if (!identity?.profile_id) {
+    return { authorized: false, reason: "User is not associated with a FrashionCart profile." };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("id, role, is_active")
+    .eq("id", identity.profile_id)
+    .maybeSingle();
+
+  if (profileError) {
+    throw profileError;
+  }
+
+  if (!profile || !profile.is_active) {
+    return { authorized: false, profileId: identity.profile_id, reason: "Account is inactive." };
+  }
+
+  const isAdmin = profile.role === "admin" || profile.role === "super_admin";
+  return {
+    authorized: isAdmin,
+    profileId: profile.id,
+    role: profile.role,
+    reason: isAdmin ? undefined : "User does not have admin privileges.",
+  };
+}
+
 export type AppIdentity = {
   profileId: string;
   email: string;

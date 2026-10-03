@@ -10,5 +10,6 @@ export {
   verifyFirebaseRequest,
   exchangeFirebaseToken,
   resolveProfileFromRequest,
+  verifyAdminRoleForFirebaseUid,
   type AppIdentity,
 } from "./auth/identity";
