@@ -1307,6 +1307,37 @@ export interface Database {
         };
         Returns: Database["public"]["Tables"]["products"]["Row"][];
       };
+      search_public_catalog: {
+        Args: {
+          p_query?: string | null;
+          p_product_id?: string | null;
+          p_limit?: number;
+        };
+        Returns: Array<{
+          id: string;
+          name: string;
+          slug: string;
+          description: string | null;
+          tags: string[];
+          base_price: number;
+          sale_price: number | null;
+          currency: string;
+          average_rating: number;
+          total_reviews: number;
+          category_name: string;
+          category_slug: string;
+          brand_name: string | null;
+          brand_slug: string | null;
+          seller_store_name: string;
+          seller_store_slug: string;
+          primary_image_url: string | null;
+          in_stock: boolean;
+          available_stock: number;
+          sizes: string[];
+          colors: Json;
+          gender: string;
+        }>;
+      };
       send_notification: {
         Args: {
           p_profile_id: string;

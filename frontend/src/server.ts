@@ -31,6 +31,56 @@ const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 12;
 
+function rateLimitApiResponse(request: Request, path: string, limit: number, windowMs: number): Response | null {
+  const address =
+    request.headers.get("CF-Connecting-IP") ??
+    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ??
+    "unknown";
+  const key = `${address}:${path}`;
+  const now = Date.now();
+  for (const [bucketKey, bucket] of rateBuckets) {
+    if (bucket.resetAt <= now) rateBuckets.delete(bucketKey);
+  }
+  const current = rateBuckets.get(key);
+  if (!current || current.resetAt <= now) {
+    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return null;
+  }
+  current.count += 1;
+  if (current.count <= limit) return null;
+  return applySecurityHeaders(
+    new Response(JSON.stringify({ error: "Too many requests. Please try again later." }), {
+      status: 429,
+      headers: {
+        "content-type": "application/json",
+        "retry-after": String(Math.ceil((current.resetAt - now) / 1000)),
+      },
+    }),
+  );
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return applySecurityHeaders(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json; charset=utf-8" },
+    }),
+  );
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
+}
+
 function isSensitivePath(pathname: string) {
   return /\/(login|signup|register|verify-email|auth|google-auth)(\/|$)/i.test(
     pathname,
@@ -126,6 +176,154 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+
+      if (url.pathname === "/api/feedback" && request.method === "POST") {
+        const limited = rateLimitApiResponse(request, url.pathname, 5, 10 * 60_000);
+        if (limited) return limited;
+        const origin = request.headers.get("Origin");
+        if (origin) {
+          try {
+            if (new URL(origin).origin !== url.origin) {
+              return jsonResponse({ error: "Feedback requests must come from this site." }, 403);
+            }
+          } catch {
+            return jsonResponse({ error: "Feedback requests must come from this site." }, 403);
+          }
+        }
+        if (Number(request.headers.get("Content-Length") ?? 0) > 24_000) {
+          return jsonResponse({ error: "Feedback message is too long." }, 413);
+        }
+
+        let body: unknown;
+        try {
+          const rawBody = await request.text();
+          if (new TextEncoder().encode(rawBody).byteLength > 24_000) {
+            return jsonResponse({ error: "Feedback message is too long." }, 413);
+          }
+          body = JSON.parse(rawBody);
+        } catch {
+          return jsonResponse({ error: "Invalid feedback submission." }, 400);
+        }
+        if (!body || typeof body !== "object") {
+          return jsonResponse({ error: "Invalid feedback submission." }, 400);
+        }
+        const input = body as Record<string, unknown>;
+        const allowedTypes = ["Complaint", "Suggestion", "Compliment"] as const;
+        const type = input.type;
+        const name = typeof input.name === "string" ? input.name.trim() : "";
+        const email = typeof input.email === "string" ? input.email.trim() : "";
+        const message = typeof input.message === "string" ? input.message.trim() : "";
+        if (!allowedTypes.includes(type as (typeof allowedTypes)[number])) {
+          return jsonResponse({ error: "Choose a valid feedback type." }, 400);
+        }
+        if (!message || message.length > 5000) {
+          return jsonResponse({ error: "Please enter a message of up to 5,000 characters." }, 400);
+        }
+        if (name.length > 120 || email.length > 254) {
+          return jsonResponse({ error: "Name or email is too long." }, 400);
+        }
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return jsonResponse({ error: "Enter a valid email address or leave it blank." }, 400);
+        }
+
+        try {
+          const { sendTransactionalEmail } = await import("../../backend/email/index");
+          const safeType = escapeHtml(type as string);
+          const safeName = escapeHtml(name || "Not provided");
+          const safeEmail = escapeHtml(email || "Not provided");
+          const safeMessage = escapeHtml(message).replace(/\r?\n/g, "<br>");
+          await sendTransactionalEmail({
+            to: "frashioncart@gmail.com",
+            subject: `FrashionCart ${type} feedback`,
+            text: `Type: ${type}\nName: ${name || "Not provided"}\nEmail: ${email || "Not provided"}\n\n${message}`,
+            html: `<h2>${safeType}</h2><p><strong>Name:</strong> ${safeName}</p><p><strong>Email:</strong> ${safeEmail}</p><p><strong>Message:</strong></p><p>${safeMessage}</p>`,
+          });
+          return jsonResponse({ ok: true });
+        } catch (error) {
+          console.error("Feedback email delivery failed:", error);
+          return jsonResponse({ error: "We could not send your feedback right now. Please try again later." }, 502);
+        }
+      }
+
+      if (url.pathname === "/api/catalog/search" && request.method === "GET") {
+        const limited = rateLimitApiResponse(request, url.pathname, 60, RATE_WINDOW_MS);
+        if (limited) return limited;
+        const query = (url.searchParams.get("q") ?? "")
+          .trim()
+          .replace(/[%_,()]/g, " ")
+          .slice(0, 120);
+        if (query.length < 2) return jsonResponse({ products: [], brands: [] });
+        try {
+          const databaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+          const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+          if (!databaseUrl || !serviceKey) throw new Error("Catalog database is not configured.");
+          const { createClient } = await import("@supabase/supabase-js");
+          const supabase = createClient(databaseUrl, serviceKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const [productResult, brandResult] = await Promise.all([
+            supabase.rpc("search_public_catalog", { p_query: query, p_limit: 12 }),
+            supabase
+              .from("brands")
+              .select(
+                "id,name,description,logo_url,seller_profiles!inner(store_name,store_slug,status,deleted_at)",
+              )
+              .eq("is_active", true)
+              .is("deleted_at", null)
+              .eq("seller_profiles.status", "approved")
+              .is("seller_profiles.deleted_at", null)
+              .ilike("name", `%${query}%`)
+              .limit(6),
+          ]);
+          if (productResult.error) throw productResult.error;
+          if (brandResult.error) throw brandResult.error;
+          const brands = (brandResult.data ?? []).flatMap((brand) => {
+            const seller = Array.isArray(brand.seller_profiles)
+              ? brand.seller_profiles[0]
+              : brand.seller_profiles;
+            return seller?.store_slug
+              ? [
+                  {
+                    id: brand.id,
+                    name: brand.name,
+                    slug: seller.store_slug,
+                    description: brand.description,
+                    logo_url: brand.logo_url,
+                  },
+                ]
+              : [];
+          });
+          return jsonResponse({ products: productResult.data ?? [], brands });
+        } catch (error) {
+          console.error("Catalog search failed:", error);
+          return jsonResponse({ error: "Search is temporarily unavailable. Please try again." }, 503);
+        }
+      }
+
+      const catalogProductMatch = url.pathname.match(/^\/api\/catalog\/products\/([0-9a-f-]{36})$/i);
+      if (catalogProductMatch && request.method === "GET") {
+        const limited = rateLimitApiResponse(request, "/api/catalog/products", 60, RATE_WINDOW_MS);
+        if (limited) return limited;
+        try {
+          const databaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+          const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+          if (!databaseUrl || !serviceKey) throw new Error("Catalog database is not configured.");
+          const { createClient } = await import("@supabase/supabase-js");
+          const supabase = createClient(databaseUrl, serviceKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const { data, error } = await supabase.rpc("search_public_catalog", {
+            p_product_id: catalogProductMatch[1],
+            p_limit: 1,
+          });
+          if (error) throw error;
+          if (!data?.length) return jsonResponse({ error: "Product not found." }, 404);
+          return jsonResponse({ product: data[0] });
+        } catch (error) {
+          console.error("Catalog product lookup failed:", error);
+          return jsonResponse({ error: "Product details are temporarily unavailable." }, 503);
+        }
+      }
 
       // Minimal test endpoint for Firebase token verification
       // Isolated from any production /api/me implementations

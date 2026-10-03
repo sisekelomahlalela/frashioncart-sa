@@ -11,6 +11,7 @@ import { Heart, RotateCcw, Shield, Check, Star, ChevronLeft, Truck } from "lucid
 import { getProductReviews, submitProductReview, type ProductReview } from "@/lib/reviews";
 import { useAuth } from "@/lib/auth-store";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { catalogProductToProduct, getCatalogProduct } from "@/lib/catalog-search";
 
 export const Route = createFileRoute("/product/$id")({
   component: ProductDetail,
@@ -19,7 +20,11 @@ export const Route = createFileRoute("/product/$id")({
 function ProductDetail() {
   const { id } = Route.useParams();
   const { all } = useProducts();
-  const product = all.find((p) => p.id === id);
+  const localProduct = all.find((p) => p.id === id);
+  const [catalogProduct, setCatalogProduct] = useState<(typeof all)[number] | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState("");
+  const product = localProduct ?? catalogProduct;
   const { add } = useCart();
   const { has, toggle } = useWishlist();
   const { user } = useAuth();
@@ -32,6 +37,32 @@ function ProductDetail() {
   const [pending, setPending] = useState(false);
   const [added, setAdded] = useState(false);
   const [sizeErr, setSizeErr] = useState(false);
+
+  useEffect(() => {
+    if (localProduct || !/^[0-9a-f-]{36}$/i.test(id)) {
+      setCatalogProduct(null);
+      setCatalogError("");
+      setCatalogLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setCatalogProduct(null);
+    setCatalogLoading(true);
+    setCatalogError("");
+    void getCatalogProduct(id, controller.signal)
+      .then((result) => setCatalogProduct(catalogProductToProduct(result)))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setCatalogProduct(null);
+        setCatalogError(
+          error instanceof Error ? error.message : "Product details are unavailable.",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCatalogLoading(false);
+      });
+    return () => controller.abort();
+  }, [id, localProduct]);
 
   useEffect(() => {
     if (!product || !isSupabaseConfigured || !/^[0-9a-f-]{36}$/i.test(product.id)) {
@@ -55,14 +86,23 @@ function ProductDetail() {
       <div className="min-h-screen bg-background">
         <SiteHeader />
         <div className="mx-auto max-w-[1440px] px-6 py-24 text-center">
-          <div className="mx-auto mb-5 h-14 w-14 rounded-full bg-secondary grid place-items-center text-muted-foreground">
-            <Heart className="h-6 w-6" />
-          </div>
-          <div className="eyebrow mb-3">404</div>
-          <h1 className="font-display text-4xl mb-4">Piece not found.</h1>
-          <p className="text-sm text-muted-foreground mb-8">
-            This piece may no longer be available.
-          </p>
+          {catalogLoading ? (
+            <>
+              <div className="eyebrow mb-3">FrashionCart catalogue</div>
+              <h1 className="font-display text-3xl">Loading piece…</h1>
+            </>
+          ) : (
+            <>
+              <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-full bg-secondary text-muted-foreground">
+                <Heart className="h-6 w-6" />
+              </div>
+              <div className="eyebrow mb-3">{catalogError ? "Unavailable" : "404"}</div>
+              <h1 className="font-display mb-4 text-4xl">Piece not found.</h1>
+              <p className="mb-8 text-sm text-muted-foreground">
+                {catalogError || "This piece may no longer be available."}
+              </p>
+            </>
+          )}
           <Link to="/shop" className="btn-primary inline-flex">
             Back to shop
           </Link>
@@ -72,7 +112,7 @@ function ProductDetail() {
     );
   }
 
-  const related = all.filter((p) => p.id !== product.id).slice(0, 4);
+  const related = catalogProduct ? [] : all.filter((p) => p.id !== product.id).slice(0, 4);
   const requiresSize = product.sizes.length > 1;
   const wished = has(product.id);
   const discounted = priceAfterDiscount(product);
@@ -123,13 +163,19 @@ function ProductDetail() {
         <div className="grid gap-10 md:grid-cols-2 lg:gap-16">
           {/* Product image */}
           <div className="aspect-[3/4] overflow-hidden bg-muted relative group">
-            <img
-              src={product.image}
-              alt={product.name}
-              className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-              width={900}
-              height={1100}
-            />
+            {product.image ? (
+              <img
+                src={product.image}
+                alt={product.name}
+                className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                width={900}
+                height={1100}
+              />
+            ) : (
+              <div className="grid h-full place-items-center bg-secondary font-display text-7xl text-muted-foreground">
+                {product.name.slice(0, 1)}
+              </div>
+            )}
             {/* Badges overlay */}
             <div className="absolute left-4 top-4 flex flex-col gap-1.5">
               {product.isNew && <span className="badge badge-primary">New arrival</span>}
@@ -144,13 +190,17 @@ function ProductDetail() {
           <div className="md:pl-4 lg:pl-8">
             {/* Brand + categories */}
             <div className="eyebrow mb-3">
-              <Link
-                to="/brand/$slug"
-                params={{ slug: product.brandSlug }}
-                className="text-primary hover:text-primary/70 transition-colors"
-              >
-                {product.brand}
-              </Link>
+              {product.brandSlug ? (
+                <Link
+                  to="/brand/$slug"
+                  params={{ slug: product.brandSlug }}
+                  className="text-primary hover:text-primary/70 transition-colors"
+                >
+                  {product.brand}
+                </Link>
+              ) : (
+                <span className="text-primary">{product.brand}</span>
+              )}
               {" · "}
               {categoriesForProduct(product).join(", ")} · {product.gender}
             </div>
@@ -484,19 +534,21 @@ function ProductDetail() {
         </section>
 
         {/* You may also like */}
-        <section className="mt-24">
-          <div className="mb-10 flex items-end justify-between">
-            <h2 className="font-display text-3xl md:text-4xl">You may also like.</h2>
-            <Link to="/shop" className="text-link hidden md:inline-flex items-center gap-2">
-              View all
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 md:gap-x-6">
-            {related.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
-        </section>
+        {related.length > 0 && (
+          <section className="mt-24">
+            <div className="mb-10 flex items-end justify-between">
+              <h2 className="font-display text-3xl md:text-4xl">You may also like.</h2>
+              <Link to="/shop" className="text-link hidden md:inline-flex items-center gap-2">
+                View all
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 md:gap-x-6">
+              {related.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
       <SiteFooter />
     </div>

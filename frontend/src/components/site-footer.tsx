@@ -1,12 +1,74 @@
 import { Link } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
 import { Wordmark } from "./wordmark";
-import { Instagram, ArrowUpRight } from "lucide-react";
+import {
+  Instagram,
+  ArrowUpRight,
+  Check,
+  LoaderCircle,
+  MessageCircle,
+  MessageSquareText,
+  Send,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+type FeedbackType = "Complaint" | "Suggestion" | "Compliment";
 
 export function SiteFooter() {
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackType, setFeedbackType] = useState<FeedbackType>("Suggestion");
+  const [feedbackName, setFeedbackName] = useState("");
+  const [feedbackEmail, setFeedbackEmail] = useState("");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [feedbackStatus, setFeedbackStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [feedbackError, setFeedbackError] = useState("");
+
+  const whatsappHref = `https://wa.me/918143358369?text=${encodeURIComponent(
+    `Hi FrashionCart, I have a ${feedbackType.toLowerCase()}.\n\n${feedbackMessage.trim() || "I'd like to share feedback."}`,
+  )}`;
+
+  const submitFeedback = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (feedbackStatus === "sending") return;
+    setFeedbackError("");
+    setFeedbackStatus("sending");
+    try {
+      const response = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: feedbackType,
+          name: feedbackName,
+          email: feedbackEmail,
+          message: feedbackMessage,
+        }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "We could not send your feedback.");
+      setFeedbackStatus("sent");
+      setFeedbackMessage("");
+      setFeedbackName("");
+      setFeedbackEmail("");
+    } catch (error) {
+      setFeedbackError(
+        error instanceof Error
+          ? error.message
+          : "We could not send your feedback. Please try again.",
+      );
+      setFeedbackStatus("idle");
+    }
+  };
+
   return (
     <footer className="mt-32 border-t border-border bg-background">
       <div className="mx-auto max-w-[1440px] px-6 py-16 md:px-10">
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-5">
           {/* Brand */}
           <div className="sm:col-span-2 lg:col-span-1">
             <Wordmark size="lg" />
@@ -83,6 +145,26 @@ export function SiteFooter() {
             </ul>
           </div>
 
+          {/* Feedback */}
+          <div>
+            <div className="eyebrow mb-5">Feedback</div>
+            <p className="mb-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
+              Tell us how we can make your FrashionCart experience better.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setFeedbackStatus("idle");
+                setFeedbackError("");
+                setFeedbackOpen(true);
+              }}
+              className="inline-flex min-h-10 items-center gap-2 border border-border px-3 py-2 text-xs transition-colors hover:border-primary hover:text-primary"
+            >
+              <MessageSquareText className="h-3.5 w-3.5" />
+              Complaints &amp; Feedback
+            </button>
+          </div>
+
           {/* Newsletter */}
           <div>
             <div className="eyebrow mb-5">Newsletter</div>
@@ -124,6 +206,154 @@ export function SiteFooter() {
           </div>
         </div>
       </div>
+
+      <Dialog
+        open={feedbackOpen}
+        onOpenChange={(open) => {
+          if (feedbackStatus !== "sending") setFeedbackOpen(open);
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto border-border bg-background p-5 sm:p-8">
+          {feedbackStatus === "sent" ? (
+            <div className="py-5 text-center">
+              <div className="mx-auto mb-5 grid h-12 w-12 place-items-center rounded-full bg-primary/10 text-primary">
+                <Check className="h-5 w-5" />
+              </div>
+              <DialogHeader className="items-center">
+                <DialogTitle className="font-display text-3xl font-normal">Thank you.</DialogTitle>
+                <DialogDescription className="mt-2 max-w-sm leading-relaxed">
+                  Your feedback has been sent privately to our team.
+                </DialogDescription>
+              </DialogHeader>
+              <button
+                type="button"
+                onClick={() => setFeedbackOpen(false)}
+                className="btn-primary mt-7 min-h-11 justify-center px-8"
+              >
+                Done
+              </button>
+            </div>
+          ) : (
+            <>
+              <DialogHeader className="pr-8 text-left">
+                <div className="eyebrow text-primary">We’re listening</div>
+                <DialogTitle className="font-display text-3xl font-normal">
+                  Share a thought.
+                </DialogTitle>
+                <DialogDescription className="leading-relaxed">
+                  Your note goes directly to the FrashionCart team.
+                </DialogDescription>
+              </DialogHeader>
+
+              <form onSubmit={submitFeedback} className="mt-2 space-y-4">
+                <div>
+                  <label
+                    htmlFor="feedback-type"
+                    className="mb-1.5 block text-xs text-muted-foreground"
+                  >
+                    Feedback type
+                  </label>
+                  <select
+                    id="feedback-type"
+                    value={feedbackType}
+                    onChange={(event) => setFeedbackType(event.target.value as FeedbackType)}
+                    className="h-11 w-full border border-border bg-background px-3 text-sm outline-none focus:border-primary"
+                  >
+                    <option>Complaint</option>
+                    <option>Suggestion</option>
+                    <option>Compliment</option>
+                  </select>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="feedback-name"
+                      className="mb-1.5 block text-xs text-muted-foreground"
+                    >
+                      Name <span className="opacity-60">(optional)</span>
+                    </label>
+                    <input
+                      id="feedback-name"
+                      value={feedbackName}
+                      onChange={(event) => setFeedbackName(event.target.value)}
+                      maxLength={120}
+                      autoComplete="name"
+                      className="h-11 w-full border border-border bg-background px-3 text-sm outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="feedback-email"
+                      className="mb-1.5 block text-xs text-muted-foreground"
+                    >
+                      Email <span className="opacity-60">(optional)</span>
+                    </label>
+                    <input
+                      id="feedback-email"
+                      type="email"
+                      value={feedbackEmail}
+                      onChange={(event) => setFeedbackEmail(event.target.value)}
+                      maxLength={254}
+                      autoComplete="email"
+                      className="h-11 w-full border border-border bg-background px-3 text-sm outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label
+                    htmlFor="feedback-message"
+                    className="mb-1.5 block text-xs text-muted-foreground"
+                  >
+                    Message
+                  </label>
+                  <textarea
+                    id="feedback-message"
+                    value={feedbackMessage}
+                    onChange={(event) => setFeedbackMessage(event.target.value)}
+                    required
+                    minLength={3}
+                    maxLength={5000}
+                    rows={5}
+                    placeholder="Tell us what’s on your mind…"
+                    className="w-full resize-y border border-border bg-background p-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/60 focus:border-primary"
+                  />
+                  <div className="mt-1 text-right text-[11px] text-muted-foreground">
+                    {feedbackMessage.length}/5000
+                  </div>
+                </div>
+                {feedbackError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {feedbackError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={feedbackStatus === "sending" || feedbackMessage.trim().length < 3}
+                  className="btn-primary min-h-11 w-full justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {feedbackStatus === "sending" ? (
+                    <>
+                      <LoaderCircle className="h-4 w-4 animate-spin" /> Sending…
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-3.5 w-3.5" /> Send feedback
+                    </>
+                  )}
+                </button>
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-10 items-center justify-center gap-2 border border-border text-xs transition-colors hover:border-primary hover:text-primary"
+                >
+                  <MessageCircle className="h-4 w-4" /> WhatsApp us instead
+                </a>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </footer>
   );
 }

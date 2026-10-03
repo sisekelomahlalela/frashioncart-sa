@@ -13,6 +13,7 @@ export type Product = {
   brand: string;
   brandSlug: string;
   price: number; // ZAR
+  salePriceOverride?: number;
   category: string;
   categories?: string[];
   gender: Gender;
@@ -159,6 +160,7 @@ export const newArrivals = () =>
     .slice(0, 8);
 
 export function priceAfterDiscount(p: Product): number {
+  if (p.salePriceOverride !== undefined) return p.salePriceOverride;
   if (!p.discountPct) return p.price;
   return Math.round(p.price * (1 - p.discountPct / 100));
 }

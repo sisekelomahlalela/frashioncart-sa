@@ -4,13 +4,23 @@ import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
 import { useProducts } from "@/lib/products-store";
 import { useEffect, useRef, useMemo, useState } from "react";
+import { searchCatalog, type CatalogBrand, type CatalogProduct } from "@/lib/catalog-search";
+import { formatZAR } from "@/lib/mock-data";
 import heroImg from "@/assets/hero.jpg";
 import brand1 from "@/assets/brand1.jpg";
 import p1 from "@/assets/p1.jpg";
 import p2 from "@/assets/p2.jpg";
 import p4 from "@/assets/p4.jpg";
 import p6 from "@/assets/p6.jpg";
-import { ArrowRight, ArrowUpRight, WandSparkles, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  LoaderCircle,
+  Search,
+  Sparkles,
+  Star,
+  WandSparkles,
+} from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -75,7 +85,13 @@ function Landing() {
   const { all } = useProducts();
   const [promptIndex, setPromptIndex] = useState(0);
   const [question, setQuestion] = useState("");
-  const [assistantReply, setAssistantReply] = useState("");
+  const [searchProducts, setSearchProducts] = useState<CatalogProduct[]>([]);
+  const [searchBrands, setSearchBrands] = useState<CatalogBrand[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const searchRequest = useRef(0);
+  const [submitVersion, setSubmitVersion] = useState(0);
+  const lastSubmittedVersion = useRef(0);
   useReveal();
 
   useEffect(() => {
@@ -83,24 +99,50 @@ function Landing() {
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    const query = question.trim();
+    const requestId = ++searchRequest.current;
+    if (query.length < 2) {
+      setSearchProducts([]);
+      setSearchBrands([]);
+      setSearchLoading(false);
+      setSearchError("");
+      return;
+    }
+    setSearchLoading(true);
+    setSearchProducts([]);
+    setSearchBrands([]);
+    setSearchError("");
+    const controller = new AbortController();
+    const delay = submitVersion === lastSubmittedVersion.current ? 350 : 0;
+    lastSubmittedVersion.current = submitVersion;
+    const timeoutId = window.setTimeout(() => {
+      void searchCatalog(query, controller.signal)
+        .then((result) => {
+          if (requestId !== searchRequest.current) return;
+          setSearchProducts(result.products);
+          setSearchBrands(result.brands);
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted || requestId !== searchRequest.current) return;
+          setSearchProducts([]);
+          setSearchBrands([]);
+          setSearchError(
+            error instanceof Error ? error.message : "Search is temporarily unavailable.",
+          );
+        })
+        .finally(() => {
+          if (requestId === searchRequest.current) setSearchLoading(false);
+        });
+    }, delay);
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [question, submitVersion]);
+
   const featuredPieces = useMemo(() => all.slice(0, 4), [all]);
   const labels = useMemo(() => Array.from(new Set(all.map((p) => p.brand))), [all]);
-
-  const askAssistant = (value = question) => {
-    const clean = value.trim();
-    if (!clean) return;
-    const lower = clean.toLowerCase();
-    const direction = lower.includes("wedding")
-      ? "For a wedding, begin with refined tailoring or a fluid silhouette, then let one considered accessory do the talking."
-      : lower.includes("minimal")
-        ? "Minimal style starts with a precise shape, an elevated natural fabric, and a restrained palette."
-        : lower.includes("summer")
-          ? "For a summer evening, look for breathable texture, an easy layer, and a silhouette that moves with you."
-          : lower.includes("trend")
-            ? "The strongest direction is thoughtful dressing: tactile materials, softened tailoring, and pieces made to keep."
-            : "Start with a point of view. I can help you explore pieces, labels, and silhouettes that feel like you.";
-    setAssistantReply(direction);
-  };
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
@@ -241,7 +283,7 @@ function Landing() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  askAssistant();
+                  setSubmitVersion((version) => version + 1);
                 }}
                 className="flex items-center gap-3 border-b border-border bg-background px-4 py-3 md:px-5"
               >
@@ -263,9 +305,14 @@ function Landing() {
                 <button
                   type="submit"
                   aria-label="Ask FrashionCart AI"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95"
+                  disabled={searchLoading || question.trim().length < 2}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <ArrowUpRight className="h-4 w-4" />
+                  {searchLoading ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Search className="h-4 w-4" />
+                  )}
                 </button>
               </form>
 
@@ -281,7 +328,7 @@ function Landing() {
                       key={item}
                       onClick={() => {
                         setQuestion(item);
-                        askAssistant(item);
+                        setSubmitVersion((version) => version + 1);
                       }}
                       className="border border-border/70 px-3 py-1.5 text-[10px] uppercase tracking-[.15em] transition-all hover:border-primary hover:text-primary hover:bg-primary/5"
                     >
@@ -294,20 +341,118 @@ function Landing() {
                 </div>
               </div>
 
-              {assistantReply && (
-                <div
-                  aria-live="polite"
-                  className="mx-2 mt-1 flex flex-col gap-4 border-t border-border px-2 py-5 md:flex-row md:items-center md:justify-between"
-                >
-                  <p className="max-w-2xl font-display text-2xl leading-tight md:text-3xl">
-                    {assistantReply}
-                  </p>
-                  <Link
-                    to="/shop"
-                    className="shrink-0 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.18em] text-primary border-b border-primary pb-0.5 hover:opacity-70 transition-opacity"
-                  >
-                    Explore the edit <ArrowRight className="h-3 w-3" />
-                  </Link>
+              {question.trim().length >= 2 && (
+                <div aria-live="polite" className="mx-2 mt-1 border-t border-border px-2 py-5">
+                  {searchLoading ? (
+                    <div className="flex items-center gap-2 py-5 text-sm text-muted-foreground">
+                      <LoaderCircle className="h-4 w-4 animate-spin text-primary" />
+                      Searching the FrashionCart catalog…
+                    </div>
+                  ) : searchError ? (
+                    <p role="alert" className="py-5 text-sm text-destructive">
+                      {searchError}
+                    </p>
+                  ) : (
+                    <>
+                      {searchBrands.length > 0 && (
+                        <div className="mb-6">
+                          <div className="eyebrow mb-3">Matching labels</div>
+                          <div className="flex flex-wrap gap-2">
+                            {searchBrands.map((brand) => (
+                              <Link
+                                key={brand.id}
+                                to="/brand/$slug"
+                                params={{ slug: brand.slug }}
+                                className="inline-flex min-h-10 items-center gap-2 border border-border px-3 text-sm transition-colors hover:border-primary hover:text-primary"
+                              >
+                                {brand.logo_url ? (
+                                  <img
+                                    src={brand.logo_url}
+                                    alt=""
+                                    className="h-6 w-6 rounded-full object-cover"
+                                  />
+                                ) : (
+                                  <span className="grid h-6 w-6 place-items-center rounded-full bg-primary/10 text-[10px] text-primary">
+                                    {brand.name.slice(0, 1)}
+                                  </span>
+                                )}
+                                {brand.name}
+                                <ArrowUpRight className="h-3 w-3" />
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {searchProducts.length > 0 ? (
+                        <>
+                          <div className="eyebrow mb-3">
+                            {searchProducts.length} catalog result
+                            {searchProducts.length === 1 ? "" : "s"}
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-5">
+                            {searchProducts.map((product) => (
+                              <Link
+                                key={product.id}
+                                to="/product/$id"
+                                params={{ id: product.id }}
+                                className="group min-w-0"
+                              >
+                                <div className="relative aspect-[3/4] overflow-hidden bg-muted">
+                                  {product.primary_image_url ? (
+                                    <img
+                                      src={product.primary_image_url}
+                                      alt={product.name}
+                                      loading="lazy"
+                                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                                    />
+                                  ) : (
+                                    <div className="grid h-full place-items-center bg-secondary text-3xl font-display text-muted-foreground">
+                                      {product.name.slice(0, 1)}
+                                    </div>
+                                  )}
+                                  {!product.in_stock && (
+                                    <span className="absolute bottom-2 left-2 bg-background/90 px-2 py-1 text-[9px] uppercase tracking-wider">
+                                      Sold out
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-2.5 text-[10px] uppercase tracking-widest text-primary">
+                                  {product.brand_name || product.seller_store_name}
+                                </div>
+                                <div className="mt-1 line-clamp-2 text-sm leading-snug">
+                                  {product.name}
+                                </div>
+                                {product.average_rating > 0 && (
+                                  <div className="mt-1.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+                                    <Star className="h-3 w-3 fill-accent text-accent" />
+                                    {product.average_rating.toFixed(1)}
+                                    <span>({product.total_reviews})</span>
+                                  </div>
+                                )}
+                                <div className="mt-1.5 text-sm font-medium">
+                                  {formatZAR(product.sale_price ?? product.base_price)}
+                                </div>
+                              </Link>
+                            ))}
+                          </div>
+                        </>
+                      ) : searchBrands.length === 0 ? (
+                        <div className="py-5">
+                          <p className="font-display text-2xl">No exact matches yet.</p>
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            Try another style, product name, category, or brand.
+                          </p>
+                          <Link
+                            to="/shop"
+                            className="mt-4 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.18em] text-primary"
+                          >
+                            Browse all pieces <ArrowRight className="h-3 w-3" />
+                          </Link>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               )}
             </div>
