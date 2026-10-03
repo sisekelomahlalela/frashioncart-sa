@@ -2,7 +2,6 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@shared/types/database.types";
 
 let client: SupabaseClient<Database> | null = null;
-const REMEMBER_ME_KEY = "frashioncart.auth.remember";
 const SUPABASE_TOKEN_KEY = "frashioncart.auth.supabase_token";
 
 type PublicEnvName = "SUPABASE_URL" | "SUPABASE_PUBLISHABLE_KEY";
@@ -25,26 +24,12 @@ export const isSupabaseConfigured = Boolean(
   readPublicEnv("SUPABASE_URL") && readPublicEnv("SUPABASE_PUBLISHABLE_KEY"),
 );
 
-export function setAuthRememberMe(remember: boolean) {
-  localStorage.setItem(REMEMBER_ME_KEY, remember ? "persistent" : "session");
-}
-
-export function getAuthRememberMe() {
-  return localStorage.getItem(REMEMBER_ME_KEY) !== "session";
-}
-
 const authStorage = {
   getItem(key: string) {
-    const storage =
-      localStorage.getItem(REMEMBER_ME_KEY) === "session" ? sessionStorage : localStorage;
-    return storage.getItem(key);
+    return localStorage.getItem(key);
   },
   setItem(key: string, value: string) {
-    const useSessionStorage = localStorage.getItem(REMEMBER_ME_KEY) === "session";
-    const storage = useSessionStorage ? sessionStorage : localStorage;
-    const otherStorage = useSessionStorage ? localStorage : sessionStorage;
-    storage.setItem(key, value);
-    otherStorage.removeItem(key);
+    localStorage.setItem(key, value);
   },
   removeItem(key: string) {
     localStorage.removeItem(key);

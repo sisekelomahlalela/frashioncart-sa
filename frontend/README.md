@@ -40,7 +40,7 @@ Shared business logic (pricing, validation schemas, database types) lives in
 
 ```ts
 import { calculateOrderTotals } from "@shared/constants/pricing";
-import { signupSchema } from "@shared/validation";
+import { addressSchema } from "@shared/validation";
 import type { Database } from "@shared/types/database.types";
 ```
 

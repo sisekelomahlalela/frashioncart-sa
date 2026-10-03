@@ -4,12 +4,12 @@ import { useTheme, type ThemeMode } from "@/lib/theme-store";
 import {
   Bell,
   ChevronRight,
-  Grid2X2,
   Heart,
   Home,
   LogOut,
   Search,
   ShoppingBag,
+  Settings2,
   Tag,
   UserRound,
 } from "lucide-react";
@@ -93,7 +93,7 @@ export function AccountLayout({
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-[1280px] px-5 py-8 md:px-10 md:py-14">
+      <main className="mx-auto max-w-[1280px] px-4 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-8 lg:px-10 lg:py-14">
         <div className="mb-10 flex items-end justify-between gap-5 border-b border-border pb-8">
           <div>
             <div className="eyebrow mb-3">Account</div>
@@ -112,7 +112,10 @@ export function AccountLayout({
           )}
         </div>
         <div className="grid gap-10 lg:grid-cols-[260px_1fr]">
-          <aside className="lg:sticky lg:top-6 lg:self-start" aria-label="Account navigation">
+          <aside
+            className="hidden lg:sticky lg:top-6 lg:block lg:self-start"
+            aria-label="Account navigation"
+          >
             <div className="mb-6 border border-border p-5">
               {user ? (
                 <>
@@ -178,10 +181,7 @@ export function AccountLayout({
                   Sign in
                 </Link>
                 <p className="text-center text-xs text-muted-foreground">
-                  New here?{" "}
-                  <Link to="/signup" className="text-foreground underline underline-offset-4">
-                    Create an account
-                  </Link>
+                  New here? Continue with Google to create your account.
                 </p>
               </div>
             )}
@@ -190,23 +190,23 @@ export function AccountLayout({
         </div>
       </main>
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_oklch(0_0_0_/_0.06)] backdrop-blur lg:hidden"
         aria-label="Primary mobile navigation"
       >
         {[
           ["Home", "/", Home],
-          ["Categories", "/shop", Grid2X2],
-          ["Deals", "/shop", Tag],
-          ["Wishlist", "/wishlist", Heart],
-          ["Account", "/account", UserRound],
+          ["Products", "/shop", Tag],
+          ["Orders", "/account/orders", ShoppingBag],
+          ["Profile", "/account/profile", UserRound],
+          ["Settings", "/account/settings", Settings2],
         ].map(([label, to, Icon]) => (
           <Link
             key={label as string}
             to={to as never}
             activeProps={{ className: "text-foreground" }}
-            className="flex min-h-14 flex-col items-center justify-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground"
+            className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-[18px] w-[18px]" />
             <span>{label as string}</span>
           </Link>
         ))}
@@ -245,20 +245,39 @@ export function ThemeOptions() {
     <div className="space-y-6">
       <div>
         <div className="eyebrow mb-3">Theme Mode</div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {(["light", "dark", "system"] as ThemeMode[]).map((option) => (
-            <button
-              key={option}
-              onClick={() => setMode(option)}
-              className={`border p-4 text-left text-sm capitalize ${mode === option ? "border-foreground bg-secondary" : "border-border"}`}
-              aria-pressed={mode === option}
-            >
-              {option}
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {option === "system" ? "Follow device" : `${option} interface`}
-              </span>
-            </button>
-          ))}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {(["light", "dark", "gold", "system"] as const).map((option) => {
+            const selected =
+              option === "gold"
+                ? mode === "dark" && accent === "gold"
+                : option === "dark"
+                  ? mode === "dark" && accent !== "gold"
+                  : mode === option;
+            return (
+              <button
+                key={option}
+                onClick={() => {
+                  if (option === "gold") {
+                    setMode("dark");
+                    setAccent("gold");
+                  } else {
+                    setMode(option);
+                  }
+                }}
+                className={`border p-4 text-left text-sm capitalize ${selected ? "border-foreground bg-secondary" : "border-border"}`}
+                aria-pressed={selected}
+              >
+                {option === "gold" ? "Gold mode" : option}
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {option === "system"
+                    ? "Follow device"
+                    : option === "gold"
+                      ? "Dark with gold accents"
+                      : `${option} interface`}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
       <div>

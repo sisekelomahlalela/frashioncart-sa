@@ -27,20 +27,12 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
         <div className="mx-auto max-w-md px-6 py-24 text-center">
           <h1 className="font-display text-3xl mb-4">Sign in required</h1>
           <p className="text-sm text-muted-foreground mb-6">Sign in to access this feature.</p>
-          <div className="flex justify-center gap-3">
-            <Link
-              to="/login"
-              className="bg-foreground px-6 py-3 text-[11px] uppercase tracking-widest text-background"
-            >
-              Sign in
-            </Link>
-            <Link
-              to="/signup"
-              className="border border-border px-6 py-3 text-[11px] uppercase tracking-widest"
-            >
-              Create account
-            </Link>
-          </div>
+          <Link
+            to="/login"
+            className="inline-block bg-foreground px-6 py-3 text-[11px] uppercase tracking-widest text-background"
+          >
+            Continue with Google
+          </Link>
         </div>
         <SiteFooter />
       </div>
@@ -65,10 +57,10 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
               Home
             </Link>
             <Link
-              to="/signup"
+              to="/login"
               className="border border-border px-6 py-3 text-[11px] uppercase tracking-widest"
             >
-              Create the right account
+              Use another Google account
             </Link>
           </div>
         </main>

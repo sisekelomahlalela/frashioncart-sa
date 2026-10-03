@@ -26,6 +26,9 @@ export async function verifyFirebaseRequest(request: Request) {
   if (!match) throw new Error("Missing Authorization Bearer token");
   const idToken = match[1];
   const decoded = await firebaseAdminAuth.verifyIdToken(idToken);
+  if (decoded.firebase?.sign_in_provider !== "google.com") {
+    throw new Error("Google sign-in is required.");
+  }
   return decoded;
 }
 
@@ -139,17 +142,16 @@ function splitName(fullName: string | null): { firstName: string; lastName: stri
  */
 export async function exchangeFirebaseToken(firebaseToken: string): Promise<AppIdentity> {
   const decoded = await firebaseAdminAuth.verifyIdToken(firebaseToken);
-  const {
-    uid: firebaseUid,
-    email,
-    email_verified,
-    name: displayName,
-    picture,
-  } = decoded;
+  if (decoded.firebase?.sign_in_provider !== "google.com") {
+    throw new Error("Google sign-in is required.");
+  }
+  const { uid: firebaseUid, email, email_verified, name: displayName, picture } = decoded;
 
   if (!email) throw new Error("Firebase user has no email address");
 
   const supabase = getServiceSupabaseClient();
+  const normalizedEmail = email.toLowerCase();
+  const lastLoginAt = new Date().toISOString();
 
   // Step 1: Check if identity mapping already exists
   const { data: existingMapping } = await supabase
@@ -162,10 +164,17 @@ export async function exchangeFirebaseToken(firebaseToken: string): Promise<AppI
 
   if (existingMapping?.profile_id) {
     profileId = existingMapping.profile_id;
-    await supabase
+    const { error: profileUpdateError } = await supabase
       .from("profiles")
-      .update({ last_login_at: new Date().toISOString() })
+      .update({
+        email: normalizedEmail,
+        email_verified: email_verified ?? false,
+        last_login_at: lastLoginAt,
+      })
       .eq("id", profileId);
+    if (profileUpdateError) {
+      throw new Error(`Failed to update user profile: ${profileUpdateError.message}`);
+    }
   } else {
     // Step 2: Try to find existing profile by email (migration case)
     const { data: existingProfile } = await supabase
@@ -176,29 +185,36 @@ export async function exchangeFirebaseToken(firebaseToken: string): Promise<AppI
 
     if (existingProfile) {
       profileId = existingProfile.id;
-      await supabase.from("user_identities").insert({
+      const { error: mapError } = await supabase.from("user_identities").insert({
         firebase_uid: firebaseUid,
         profile_id: profileId,
       });
-      await supabase
+      if (mapError && mapError.code !== "23505") {
+        throw new Error(`Failed to link authentication identity: ${mapError.message}`);
+      }
+      const { error: profileUpdateError } = await supabase
         .from("profiles")
         .update({
-          last_login_at: new Date().toISOString(),
+          email: normalizedEmail,
           email_verified: email_verified ?? false,
+          last_login_at: lastLoginAt,
         })
         .eq("id", profileId);
+      if (profileUpdateError) {
+        throw new Error(`Failed to update user profile: ${profileUpdateError.message}`);
+      }
     } else {
       // Step 3: Create new customer profile
       profileId = crypto.randomUUID();
       const { error: profileError } = await supabase.from("profiles").insert({
         id: profileId,
-        email: email.toLowerCase(),
+        email: normalizedEmail,
         full_name: displayName ?? null,
         avatar_url: picture ?? null,
         role: "customer",
         email_verified: email_verified ?? false,
         is_active: true,
-        last_login_at: new Date().toISOString(),
+        last_login_at: lastLoginAt,
       });
       if (profileError) {
         console.error("Failed to create profile:", profileError);
@@ -224,6 +240,24 @@ export async function exchangeFirebaseToken(firebaseToken: string): Promise<AppI
 
   if (profileFetchError || !profile) {
     throw new Error("Failed to load user profile.");
+  }
+
+  if (profile.role === "customer") {
+    const { error: customerProfileError } = await supabase.from("customer_profiles").upsert(
+      {
+        user_id: profileId,
+        email: profile.email,
+        full_name: profile.full_name,
+        auth_provider: "google",
+        role: "customer",
+        email_verified: email_verified ?? false,
+        last_login_at: lastLoginAt,
+      },
+      { onConflict: "user_id" },
+    );
+    if (customerProfileError) {
+      throw new Error(`Failed to update customer profile: ${customerProfileError.message}`);
+    }
   }
 
   // Step 5: Fetch seller profile if exists
@@ -262,12 +296,12 @@ export async function exchangeFirebaseToken(firebaseToken: string): Promise<AppI
   if (sellerApp) {
     sellerApplicationId = sellerApp.id;
     sellerApplicationStatus = sellerApp.status;
-    sellerApplicationNumber =
-      (sellerApp as Record<string, unknown>).application_number as string | null;
-    sellerApplicationActionReason =
-      (sellerApp as Record<string, unknown>).action_required_reason as string | null;
-    sellerApplicationRejectionReason =
-      (sellerApp as Record<string, unknown>).rejection_reason as string | null;
+    sellerApplicationNumber = (sellerApp as Record<string, unknown>).application_number as
+      string | null;
+    sellerApplicationActionReason = (sellerApp as Record<string, unknown>)
+      .action_required_reason as string | null;
+    sellerApplicationRejectionReason = (sellerApp as Record<string, unknown>).rejection_reason as
+      string | null;
   }
 
   // Step 7: Fetch brand info

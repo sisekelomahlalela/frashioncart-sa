@@ -145,7 +145,7 @@ function SellerDashboard() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="grid md:grid-cols-[240px_1fr]">
-        <aside className="border-r border-border p-6 md:min-h-screen">
+        <aside className="hidden border-r border-border p-6 md:block md:min-h-screen">
           <Link to="/" className="block mb-8">
             <Wordmark size="sm" />
           </Link>
@@ -186,7 +186,7 @@ function SellerDashboard() {
           </button>
         </aside>
 
-        <main className="p-8 md:p-12">
+        <main className="min-w-0 px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:p-12">
           {tab === "overview" && (
             <>
               <div className="eyebrow mb-3">Dashboard</div>
@@ -558,8 +558,35 @@ function SellerDashboard() {
           )}
         </main>
       </div>
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_oklch(0_0_0_/_0.06)] backdrop-blur md:hidden"
+        aria-label="Seller dashboard navigation"
+      >
+        {(
+          [
+            ["overview", LayoutGrid, "Dashboard"],
+            ["products", Package, "Products"],
+            ["orders", ShoppingBag, "Orders"],
+            ["earnings", TrendingUp, "Earnings"],
+            ["settings", Settings, "Settings"],
+          ] as const
+        ).map(([key, Icon, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            aria-current={tab === key ? "page" : undefined}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors ${
+              tab === key ? "text-primary" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+            <span className="truncate">{label}</span>
+          </button>
+        ))}
+      </nav>
 
-      {/* TRACKING MODAL */}
+      {/* Tracking modal */}
       {trackingModal.open && (
         <div className="fixed inset-0 z-50 bg-surface-inverse/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-background border border-border w-full max-w-md p-6 relative shadow-xl space-y-4">

@@ -23,6 +23,10 @@ Configure the following in your hosting provider (Vercel, Cloudflare, AWS, or Do
 | ------------------------------- | ---------------- | ---------------------------------- |
 | `VITE_SUPABASE_URL`             | Public / Browser | Supabase project URL               |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Public / Browser | Supabase anon publishable key      |
+| `VITE_FIREBASE_API_KEY`         | Public / Browser | Firebase web app configuration     |
+| `VITE_FIREBASE_AUTH_DOMAIN`     | Public / Browser | Firebase Authentication domain     |
+| `VITE_FIREBASE_PROJECT_ID`      | Public / Browser | Firebase project ID                |
+| `VITE_FIREBASE_APP_ID`          | Public / Browser | Firebase web app ID                |
 | `SUPABASE_SERVICE_ROLE_KEY`     | Server-only      | Database administrative access     |
 | `PAYFAST_PASSPHRASE`            | Server-only      | PayFast signature secret           |
 | `YOCO_SECRET_KEY`               | Server-only      | Yoco webhook signature secret      |
@@ -30,22 +34,25 @@ Configure the following in your hosting provider (Vercel, Cloudflare, AWS, or Do
 
 ### Google sign-in
 
-Google sign-in is handled by Supabase Auth. Do not add the Google client secret
-to this repository or to a `VITE_` variable.
+Google sign-in uses Firebase Authentication, then exchanges the Firebase ID
+token for the FrashionCart profile and Supabase database token. The Google
+client secret must never be added to this repository or a `VITE_` variable.
 
 1. In Google Cloud Console, create a Web OAuth client.
-2. Add this Supabase callback URL as an authorised redirect URI:
-   `https://<project-ref>.supabase.co/auth/v1/callback`
-3. In Supabase Dashboard, open Authentication > Providers > Google, enable the
-   provider, and paste the Google client ID and client secret there.
-4. Add the local and production app URLs to Supabase Authentication > URL
-   Configuration > Redirect URLs, for example:
-   `http://localhost:3000/login`, `http://localhost:3000/reset-password`,
-   `https://your-domain.example/login`, and `https://your-domain.example/reset-password`.
+2. In Firebase Console, enable Google under Authentication > Sign-in method and
+   configure the OAuth client. Use the Firebase handler URL shown there as the
+   authorised redirect URI in Google Cloud Console.
+3. Add `localhost` and the production app domain to Firebase Authentication's
+   authorised domains.
+4. Disable Email/Password under Firebase Authentication > Sign-in method.
+   The server also rejects Firebase tokens authenticated by any provider other
+   than Google.
+5. Configure the `VITE_FIREBASE_*` values and Supabase URL/publishable key for
+   the browser, plus the server-only Supabase service-role and JWT secrets.
 
-The app sends users to `/login` after Google completes authentication. The
-`VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` variables still need to
-be configured for the browser to use Supabase Auth.
+After Google sign-in, the app exchanges the Firebase ID token through
+`/api/auth/exchange`; the server creates or updates the user's FrashionCart
+profile before routing to the shopper or seller destination.
 
 ---
 

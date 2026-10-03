@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Chrome, LoaderCircle, ShieldCheck } from "lucide-react";
+import { LoaderCircle, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/wordmark";
+import { GoogleIcon } from "@/components/auth-experience";
 import { useAuth } from "@/lib/auth-store";
 import { getAuth } from "firebase/auth";
 
@@ -27,7 +28,7 @@ function AdminLoginPage() {
     setPending(true);
 
     try {
-      const result = await loginWithGoogle({ rememberMe: true });
+      const result = await loginWithGoogle();
       if (!result.ok) {
         setError(result.error);
         return;
@@ -81,11 +82,7 @@ function AdminLoginPage() {
           disabled={pending}
           className="mt-8 flex w-full items-center justify-center gap-3 border border-border bg-background px-4 py-3 text-sm font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {pending ? (
-            <LoaderCircle className="h-4 w-4 animate-spin" />
-          ) : (
-            <Chrome className="h-4 w-4" />
-          )}
+          {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <GoogleIcon />}
           {pending ? "Connecting to Google…" : "Continue with Google"}
         </button>
 
@@ -96,7 +93,7 @@ function AdminLoginPage() {
         ) : null}
 
         <div className="mt-6 border-t border-border pt-4 text-center text-xs text-muted-foreground">
-          Google-only access. No email or password sign-in is available for administrators.
+          Google-only access. Administrators must use an authorized Google account.
         </div>
       </div>
     </main>

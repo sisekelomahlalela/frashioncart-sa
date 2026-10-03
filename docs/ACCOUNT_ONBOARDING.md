@@ -2,7 +2,9 @@
 
 Apply `014_account_onboarding_and_welcome_email.sql` in the Supabase SQL Editor after migrations 001–013.
 
-The migration installs an `auth.users` trigger. Every signup now creates its profile in the same database transaction. Brand signups additionally create a `seller_profiles` row, a `brands` row, and a collision-resistant ID in the format `FC-BR-XXXXXXXXXXXX`. This avoids the old failure where the brand RPC was skipped whenever email confirmation was enabled.
+The migration installs an `auth.users` trigger for accounts created directly through Supabase Auth. The current web sign-in uses Google through Firebase and provisions the FrashionCart identity through `backend/auth/identity.ts`; Firebase sign-ins do not invoke this Supabase trigger. That identity exchange creates or updates `profiles`, `customer_profiles`, and the Firebase-to-profile mapping. Seller applicants continue through the seller onboarding workflow after Google sign-in.
+
+The `auth.users` trigger and its brand-signup behavior remain for any legacy Supabase Auth accounts. It is not an email/password registration path for the current web app.
 
 ## Deploy the welcome-email API
 
@@ -21,4 +23,4 @@ The migration installs an `auth.users` trigger. Every signup now creates its pro
 
 The outbox record includes the recipient, first name, and—for brands—the brand name, location, and generated Brand ID. The Edge Function uses those details to create the personalised email. It is protected by the webhook secret; neither the mail-provider key nor the secret belongs in `VITE_*` variables.
 
-Ensure your transactional email sender domain is verified with your provider before testing. Supabase's normal confirmation email remains responsible for confirming the email address.
+Ensure your transactional email sender domain is verified with your provider before testing the outbox flow. The current Firebase Google sign-in does not use Supabase's email-confirmation flow.

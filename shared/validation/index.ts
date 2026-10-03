@@ -1,41 +1,6 @@
 import { z } from "zod";
 
-export const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email.").max(255);
-export const passwordSchema = z
-  .string()
-  .min(8, "Password must be at least 8 characters.")
-  .max(72, "Password is too long.")
-  .regex(/[A-Za-z]/, "Include at least one letter.")
-  .regex(/[0-9]/, "Include at least one number.");
-
 export const nameField = z.string().trim().min(1, "Required.").max(60);
-
-export const signupSchema = z
-  .object({
-    firstName: nameField,
-    lastName: nameField,
-    email: emailSchema,
-    password: passwordSchema,
-    role: z.enum(["customer", "brand"]),
-    brandName: z.string().trim().max(80).optional(),
-    brandTagline: z.string().trim().max(140).optional(),
-    brandLocation: z.string().trim().max(80).optional(),
-  })
-  .refine((v) => v.role !== "brand" || (v.brandName && v.brandName.length > 0), {
-    message: "Brand name is required.",
-    path: ["brandName"],
-  });
-
-export const loginSchema = z.object({
-  email: z.union([
-    emailSchema,
-    z
-      .string()
-      .trim()
-      .regex(/^FC-BR-[A-Z0-9]{12}$/i, "Enter a valid email or Brand ID."),
-  ]),
-  password: z.string().min(1, "Enter your password."),
-});
 
 export const addressSchema = z.object({
   label: z.string().trim().min(1).max(30),

@@ -1,9 +1,28 @@
 import { Link } from "@tanstack/react-router";
-import { Search, ShoppingBag, Menu, LogOut, Heart, X, User } from "lucide-react";
+import {
+  Search,
+  ShoppingBag,
+  Menu,
+  LogOut,
+  Heart,
+  X,
+  User,
+  Shirt,
+  Users,
+  Baby,
+  Dumbbell,
+  Store,
+  Home,
+  Package,
+  ClipboardList,
+  LayoutDashboard,
+  Settings,
+  UserRound,
+} from "lucide-react";
 import { useCart } from "@/lib/cart-store";
 import { useAuth } from "@/lib/auth-store";
 import { useWishlist } from "@/lib/wishlist-store";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Wordmark } from "./wordmark";
 
 export function SiteHeader() {
@@ -15,6 +34,13 @@ export function SiteHeader() {
   const [mobileClosing, setMobileClosing] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const closeMobile = useCallback(() => {
+    setMobileClosing(true);
+    setTimeout(() => {
+      setMobileOpen(false);
+      setMobileClosing(false);
+    }, 220);
+  }, []);
 
   // Close account dropdown when clicking outside
   useEffect(() => {
@@ -32,21 +58,33 @@ export function SiteHeader() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("has-mobile-site-nav");
+    return () => root.classList.remove("has-mobile-site-nav");
+  }, []);
+
   // Lock body scroll when mobile nav is open
   useEffect(() => {
-    document.body.style.overflow = mobileOpen ? "hidden" : "";
+    if (!mobileOpen) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousRootOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousRootOverflow;
     };
   }, [mobileOpen]);
 
-  const closeMobile = () => {
-    setMobileClosing(true);
-    setTimeout(() => {
-      setMobileOpen(false);
-      setMobileClosing(false);
-    }, 220);
-  };
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMobile();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [closeMobile, mobileOpen]);
 
   const accountLink = user
     ? user.role === "seller"
@@ -55,15 +93,34 @@ export function SiteHeader() {
     : ("/account" as const);
 
   const navLinks = [
-    { to: "/shop" as const, label: "Shop", hash: undefined, exact: true },
-    { to: "/shop" as const, label: "Women", hash: "women" },
-    { to: "/shop" as const, label: "Men", hash: "men" },
-    { to: "/shop" as const, label: "Unisex", hash: "unisex" },
-    { to: "/shop" as const, label: "Kids", hash: "kids" },
-    { to: "/shop" as const, label: "Sports", hash: "sports-kits" },
-    { to: "/brands" as const, label: "Brands", hash: undefined },
-    { to: "/sell" as const, label: "Sell", hash: undefined },
+    { to: "/shop" as const, label: "Shop", hash: undefined, exact: true, icon: Shirt },
+    { to: "/shop" as const, label: "Women", hash: "women", icon: User },
+    { to: "/shop" as const, label: "Men", hash: "men", icon: User },
+    { to: "/shop" as const, label: "Unisex", hash: "unisex", icon: Users },
+    { to: "/shop" as const, label: "Kids", hash: "kids", icon: Baby },
+    { to: "/shop" as const, label: "Sports", hash: "sports-kits", icon: Dumbbell },
+    { to: "/brands" as const, label: "Brands", hash: undefined, icon: Store },
+    { to: "/sell" as const, label: "Sell", hash: undefined, icon: Store },
   ];
+  const mobileTabs = !user
+    ? [
+        { to: "/" as const, label: "Home", icon: Home },
+        { to: "/shop" as const, label: "Products", icon: Package },
+        { to: "/brands" as const, label: "Brands", icon: Store },
+        { to: "/sell" as const, label: "Sell", icon: Shirt },
+        { to: "/login" as const, label: "Account", icon: UserRound },
+      ]
+    : [
+        { to: "/" as const, label: "Home", icon: Home },
+        { to: "/shop" as const, label: "Products", icon: Package },
+        user.role === "seller"
+          ? { to: "/seller" as const, label: "Dashboard", icon: LayoutDashboard }
+          : user.role === "admin" || user.role === "super_admin"
+            ? { to: "/admin" as const, label: "Dashboard", icon: LayoutDashboard }
+            : { to: "/account/orders" as const, label: "Orders", icon: ClipboardList },
+        { to: "/account/profile" as const, label: "Profile", icon: UserRound },
+        { to: "/account/settings" as const, label: "Settings", icon: Settings },
+      ];
 
   return (
     <>
@@ -78,6 +135,8 @@ export function SiteHeader() {
             <button
               className="lg:hidden -ml-1 p-1.5 rounded-sm text-foreground/70 hover:text-foreground transition-colors"
               aria-label="Open menu"
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-site-navigation"
               onClick={() => setMobileOpen(true)}
             >
               <Menu className="h-5 w-5" />
@@ -238,7 +297,24 @@ export function SiteHeader() {
         </div>
       </header>
 
-      {/* Mobile nav — full-screen drawer */}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_oklch(0_0_0_/_0.06)] backdrop-blur lg:hidden"
+        aria-label="Primary mobile navigation"
+      >
+        {mobileTabs.map(({ to, label, icon: Icon }) => (
+          <Link
+            key={label}
+            to={to}
+            activeProps={{ className: "text-foreground" }}
+            className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+            <span className="truncate">{label}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {/* Compact mobile drawer; desktop navigation remains in the header above. */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           {/* Backdrop */}
@@ -248,46 +324,62 @@ export function SiteHeader() {
           />
           {/* Drawer panel */}
           <div
-            className={`mobile-nav-panel${mobileClosing ? " closing" : ""} absolute inset-y-0 left-0 w-[min(340px,90vw)] bg-background flex flex-col shadow-2xl`}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Main navigation"
+            id="mobile-site-navigation"
+            className={`mobile-nav-panel${mobileClosing ? " closing" : ""} absolute inset-y-0 left-0 flex w-[82vw] min-w-[260px] flex-col border-r border-border bg-background shadow-2xl`}
           >
             {/* Panel header */}
-            <div className="flex items-center justify-between border-b border-border px-6 h-16">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
               <Wordmark size="sm" />
               <button
                 onClick={closeMobile}
                 aria-label="Close menu"
-                className="p-2 text-muted-foreground hover:text-foreground transition-colors"
+                className="grid h-9 w-9 place-items-center text-muted-foreground transition-colors hover:text-foreground"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Nav links */}
-            <nav className="flex-1 overflow-y-auto px-6 py-8" aria-label="Mobile navigation">
-              <div className="eyebrow mb-6">Explore</div>
-              <div className="space-y-1">
-                {navLinks.map((link, i) => (
-                  <Link
-                    key={link.label}
-                    to={link.to}
-                    hash={link.hash}
-                    onClick={closeMobile}
-                    className="flex items-center justify-between group py-3 border-b border-border/50 last:border-0"
-                    style={{ animationDelay: `${i * 40}ms` }}
-                  >
-                    <span className="font-display text-3xl group-hover:text-primary transition-colors duration-150">
-                      {link.label}
-                    </span>
-                  </Link>
-                ))}
+            <nav
+              className="mobile-nav-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+              aria-label="Mobile navigation"
+            >
+              <div className="eyebrow mb-3">Explore</div>
+              <div className="border-y border-border/70">
+                {navLinks.map((link) => {
+                  const Icon = link.icon;
+                  return (
+                    <Link
+                      key={link.label}
+                      to={link.to}
+                      hash={link.hash}
+                      onClick={closeMobile}
+                      className="group flex min-h-11 items-center justify-between border-b border-border/60 py-2.5 last:border-0"
+                    >
+                      <span className="flex items-center gap-3 text-[19px] leading-6 transition-colors duration-150 group-hover:text-primary">
+                        <Icon className="h-4 w-4 text-primary/80" aria-hidden="true" />
+                        {link.label}
+                      </span>
+                      <span
+                        className="font-display text-xl text-muted-foreground"
+                        aria-hidden="true"
+                      >
+                        ›
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
 
-              <div className="mt-10 space-y-1 border-t border-border pt-6">
-                <div className="eyebrow mb-4">Account</div>
+              <div className="mt-5 border-y border-border/70">
+                <div className="eyebrow py-3">Account</div>
                 <Link
                   to="/wishlist"
                   onClick={closeMobile}
-                  className="flex items-center gap-3 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                  className="flex min-h-11 items-center gap-3 border-b border-border/60 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <Heart className="h-4 w-4" /> Wishlist
                   {wishCount > 0 && (
@@ -297,7 +389,7 @@ export function SiteHeader() {
                 <Link
                   to="/cart"
                   onClick={closeMobile}
-                  className="flex items-center gap-3 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                  className="flex min-h-11 items-center gap-3 border-b border-border/60 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <ShoppingBag className="h-4 w-4" /> Bag
                   {count > 0 && <span className="ml-auto badge badge-primary">{count}</span>}
@@ -305,7 +397,7 @@ export function SiteHeader() {
                 <Link
                   to={accountLink}
                   onClick={closeMobile}
-                  className="flex items-center gap-3 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                  className="flex min-h-11 items-center gap-3 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <User className="h-4 w-4" />
                   {user ? (user.role === "seller" ? "Seller dashboard" : "My account") : "Sign in"}
@@ -314,7 +406,7 @@ export function SiteHeader() {
             </nav>
 
             {/* Panel footer */}
-            <div className="border-t border-border px-6 py-5">
+            <div className="shrink-0 border-t border-border px-4 py-3">
               <p className="text-[11px] text-muted-foreground">
                 © {new Date().getFullYear()} FrashionCart S.A
               </p>

@@ -32,7 +32,7 @@ const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 12;
 
 function isSensitivePath(pathname: string) {
-  return /\/(login|signup|register|forgot-password|reset-password|verify-email|auth|google-auth)(\/|$)/i.test(
+  return /\/(login|signup|register|verify-email|auth|google-auth)(\/|$)/i.test(
     pathname,
   );
 }
