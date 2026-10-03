@@ -14,5 +14,7 @@ export default defineConfig(({ command }) => ({
     nitro(),
   ],
   resolve: { tsconfigPaths: true },
-  ssr: command === "build" ? { noExternal: ["firebase-admin"] } : undefined,
+  ssr: command === "build"
+    ? { external: ["firebase-admin", "firebase-admin/app", "firebase-admin/auth"] }
+    : undefined,
 }));
