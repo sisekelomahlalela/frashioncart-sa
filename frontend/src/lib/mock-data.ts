@@ -19,6 +19,7 @@ export type Product = {
   gender: Gender;
   sizes: string[];
   colors: ProductColor[];
+  tags?: string[];
   image: string;
   images?: string[];
   stock: number;

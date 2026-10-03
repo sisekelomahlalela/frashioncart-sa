@@ -4,8 +4,13 @@ import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
 import { useProducts } from "@/lib/products-store";
 import { useEffect, useRef, useMemo, useState } from "react";
-import { searchCatalog, type CatalogBrand, type CatalogProduct } from "@/lib/catalog-search";
-import { formatZAR } from "@/lib/mock-data";
+import {
+  mergeSearchProducts,
+  searchCatalog,
+  searchLocalProducts,
+  type CatalogBrand,
+} from "@/lib/catalog-search";
+import { formatZAR, priceAfterDiscount, type Product } from "@/lib/mock-data";
 import heroImg from "@/assets/hero.jpg";
 import brand1 from "@/assets/brand1.jpg";
 import p1 from "@/assets/p1.jpg";
@@ -85,7 +90,7 @@ function Landing() {
   const { all } = useProducts();
   const [promptIndex, setPromptIndex] = useState(0);
   const [question, setQuestion] = useState("");
-  const [searchProducts, setSearchProducts] = useState<CatalogProduct[]>([]);
+  const [searchProducts, setSearchProducts] = useState<Product[]>([]);
   const [searchBrands, setSearchBrands] = useState<CatalogBrand[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -109,8 +114,9 @@ function Landing() {
       setSearchError("");
       return;
     }
+    const localProducts = searchLocalProducts(all, query);
     setSearchLoading(true);
-    setSearchProducts([]);
+    setSearchProducts(localProducts);
     setSearchBrands([]);
     setSearchError("");
     const controller = new AbortController();
@@ -120,15 +126,19 @@ function Landing() {
       void searchCatalog(query, controller.signal)
         .then((result) => {
           if (requestId !== searchRequest.current) return;
-          setSearchProducts(result.products);
+          setSearchProducts(mergeSearchProducts(localProducts, result.products, query));
           setSearchBrands(result.brands);
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted || requestId !== searchRequest.current) return;
-          setSearchProducts([]);
+          setSearchProducts(localProducts);
           setSearchBrands([]);
           setSearchError(
-            error instanceof Error ? error.message : "Search is temporarily unavailable.",
+            localProducts.length > 0
+              ? ""
+              : error instanceof Error
+                ? error.message
+                : "Search is temporarily unavailable.",
           );
         })
         .finally(() => {
@@ -139,7 +149,7 @@ function Landing() {
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [question, submitVersion]);
+  }, [all, question, submitVersion]);
 
   const featuredPieces = useMemo(() => all.slice(0, 4), [all]);
   const labels = useMemo(() => Array.from(new Set(all.map((p) => p.brand))), [all]);
@@ -343,12 +353,13 @@ function Landing() {
 
               {question.trim().length >= 2 && (
                 <div aria-live="polite" className="mx-2 mt-1 border-t border-border px-2 py-5">
-                  {searchLoading ? (
+                  {searchLoading && (
                     <div className="flex items-center gap-2 py-5 text-sm text-muted-foreground">
                       <LoaderCircle className="h-4 w-4 animate-spin text-primary" />
                       Searching the FrashionCart catalog…
                     </div>
-                  ) : searchError ? (
+                  )}
+                  {!searchLoading && searchError && searchProducts.length === 0 ? (
                     <p role="alert" className="py-5 text-sm text-destructive">
                       {searchError}
                     </p>
@@ -399,9 +410,9 @@ function Landing() {
                                 className="group min-w-0"
                               >
                                 <div className="relative aspect-[3/4] overflow-hidden bg-muted">
-                                  {product.primary_image_url ? (
+                                  {product.image ? (
                                     <img
-                                      src={product.primary_image_url}
+                                      src={product.image}
                                       alt={product.name}
                                       loading="lazy"
                                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
@@ -411,33 +422,35 @@ function Landing() {
                                       {product.name.slice(0, 1)}
                                     </div>
                                   )}
-                                  {!product.in_stock && (
+                                  {product.stock === 0 && (
                                     <span className="absolute bottom-2 left-2 bg-background/90 px-2 py-1 text-[9px] uppercase tracking-wider">
                                       Sold out
                                     </span>
                                   )}
                                 </div>
                                 <div className="mt-2.5 text-[10px] uppercase tracking-widest text-primary">
-                                  {product.brand_name || product.seller_store_name}
+                                  {product.brand}
                                 </div>
                                 <div className="mt-1 line-clamp-2 text-sm leading-snug">
                                   {product.name}
                                 </div>
-                                {product.average_rating > 0 && (
+                                {product.rating && product.rating > 0 ? (
                                   <div className="mt-1.5 flex items-center gap-1 text-[10px] text-muted-foreground">
                                     <Star className="h-3 w-3 fill-accent text-accent" />
-                                    {product.average_rating.toFixed(1)}
-                                    <span>({product.total_reviews})</span>
+                                    {product.rating.toFixed(1)}
                                   </div>
-                                )}
+                                ) : null}
+                                <div className="mt-1 text-[10px] text-muted-foreground">
+                                  {[product.category, product.gender].filter(Boolean).join(" · ")}
+                                </div>
                                 <div className="mt-1.5 text-sm font-medium">
-                                  {formatZAR(product.sale_price ?? product.base_price)}
+                                  {formatZAR(priceAfterDiscount(product))}
                                 </div>
                               </Link>
                             ))}
                           </div>
                         </>
-                      ) : searchBrands.length === 0 ? (
+                      ) : searchBrands.length === 0 && !searchLoading ? (
                         <div className="py-5">
                           <p className="font-display text-2xl">No exact matches yet.</p>
                           <p className="mt-2 text-sm text-muted-foreground">
