@@ -356,29 +356,46 @@ export default {
 
       if (url.pathname === "/api/auth/exchange" && request.method === "POST") {
         try {
-          const body = await request.json() as { firebaseToken?: string };
-          if (!body.firebaseToken) {
+          const body = (await request.json()) as { firebaseToken?: unknown } | null;
+          if (
+            !body ||
+            typeof body.firebaseToken !== "string" ||
+            !body.firebaseToken.trim()
+          ) {
             return new Response(JSON.stringify({ error: "Missing firebaseToken" }), {
               status: 400,
-              headers: { "content-type": "application/json" }
+              headers: { "content-type": "application/json" },
             });
           }
-          
+
           const { exchangeFirebaseToken } = await import("../../backend/index");
           const result = await exchangeFirebaseToken(body.firebaseToken);
 
+          return new Response(JSON.stringify(result), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        } catch (error) {
+          const authError = error as { code?: unknown; message?: unknown };
+          const code = typeof authError?.code === "string" ? authError.code : "";
+          const message =
+            typeof authError?.message === "string" ? authError.message : "Authentication failed.";
+          const status =
+            code.startsWith("auth/") ||
+            message === "Google sign-in is required." ||
+            message === "Firebase user has no email address"
+              ? 401
+              : 500;
+          if (status === 500) console.error("Firebase identity exchange failed:", error);
           return new Response(
-            JSON.stringify(result),
+            JSON.stringify({
+              error: status === 401 ? message : "Authentication service is unavailable.",
+            }),
             {
-              status: 200,
+              status,
               headers: { "content-type": "application/json" },
             },
           );
-        } catch (err: any) {
-          return new Response(JSON.stringify({ error: err.message }), {
-            status: 401,
-            headers: { "content-type": "application/json" },
-          });
         }
       }
 
