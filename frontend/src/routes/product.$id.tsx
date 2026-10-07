@@ -10,8 +10,6 @@ import { useWishlist } from "@/lib/wishlist-store";
 import { Heart, RotateCcw, Shield, Check, Star, ChevronLeft, Truck } from "lucide-react";
 import { getProductReviews, submitProductReview, type ProductReview } from "@/lib/reviews";
 import { useAuth } from "@/lib/auth-store";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
-import { catalogProductToProduct, getCatalogProduct } from "@/lib/catalog-search";
 
 export const Route = createFileRoute("/product/$id")({
   component: ProductDetail,
@@ -20,11 +18,7 @@ export const Route = createFileRoute("/product/$id")({
 function ProductDetail() {
   const { id } = Route.useParams();
   const { all } = useProducts();
-  const localProduct = all.find((p) => p.id === id);
-  const [catalogProduct, setCatalogProduct] = useState<(typeof all)[number] | null>(null);
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogError, setCatalogError] = useState("");
-  const product = localProduct ?? catalogProduct;
+  const product = all.find((p) => p.id === id);
   const { add } = useCart();
   const { has, toggle } = useWishlist();
   const { user } = useAuth();
@@ -39,33 +33,7 @@ function ProductDetail() {
   const [sizeErr, setSizeErr] = useState(false);
 
   useEffect(() => {
-    if (localProduct || !/^[0-9a-f-]{36}$/i.test(id)) {
-      setCatalogProduct(null);
-      setCatalogError("");
-      setCatalogLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setCatalogProduct(null);
-    setCatalogLoading(true);
-    setCatalogError("");
-    void getCatalogProduct(id, controller.signal)
-      .then((result) => setCatalogProduct(catalogProductToProduct(result)))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setCatalogProduct(null);
-        setCatalogError(
-          error instanceof Error ? error.message : "Product details are unavailable.",
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setCatalogLoading(false);
-      });
-    return () => controller.abort();
-  }, [id, localProduct]);
-
-  useEffect(() => {
-    if (!product || !isSupabaseConfigured || !/^[0-9a-f-]{36}$/i.test(product.id)) {
+    if (!product) {
       setReviews([]);
       return;
     }
@@ -86,23 +54,14 @@ function ProductDetail() {
       <div className="min-h-screen bg-background">
         <SiteHeader />
         <div className="mx-auto max-w-[1440px] px-6 py-24 text-center">
-          {catalogLoading ? (
-            <>
-              <div className="eyebrow mb-3">FrashionCart catalogue</div>
-              <h1 className="font-display text-3xl">Loading piece…</h1>
-            </>
-          ) : (
-            <>
-              <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-full bg-secondary text-muted-foreground">
-                <Heart className="h-6 w-6" />
-              </div>
-              <div className="eyebrow mb-3">{catalogError ? "Unavailable" : "404"}</div>
-              <h1 className="font-display mb-4 text-4xl">Piece not found.</h1>
-              <p className="mb-8 text-sm text-muted-foreground">
-                {catalogError || "This piece may no longer be available."}
-              </p>
-            </>
-          )}
+          <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-full bg-secondary text-muted-foreground">
+            <Heart className="h-6 w-6" />
+          </div>
+          <div className="eyebrow mb-3">404</div>
+          <h1 className="font-display mb-4 text-4xl">Piece not found.</h1>
+          <p className="mb-8 text-sm text-muted-foreground">
+            This piece may no longer be available in the local catalogue.
+          </p>
           <Link to="/shop" className="btn-primary inline-flex">
             Back to shop
           </Link>
@@ -112,7 +71,7 @@ function ProductDetail() {
     );
   }
 
-  const related = catalogProduct ? [] : all.filter((p) => p.id !== product.id).slice(0, 4);
+  const related = all.filter((p) => p.id !== product.id).slice(0, 4);
   const requiresSize = product.sizes.length > 1;
   const wished = has(product.id);
   const discounted = priceAfterDiscount(product);
@@ -457,12 +416,6 @@ function ProductDetail() {
                 e.preventDefault();
                 if (!user) {
                   setReviewMessage("Please sign in to leave a review.");
-                  return;
-                }
-                if (!/^[0-9a-f-]{36}$/i.test(product.id)) {
-                  setReviewMessage(
-                    "Reviews are available once this product is connected to the catalog.",
-                  );
                   return;
                 }
                 try {

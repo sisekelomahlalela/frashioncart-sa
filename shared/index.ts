@@ -5,4 +5,3 @@
 
 export * from "./constants/pricing";
 export * from "./validation/index";
-export * from "./types/database.types";

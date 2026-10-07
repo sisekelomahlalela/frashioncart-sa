@@ -61,7 +61,7 @@ function SellerApplicationStatus() {
   const status = application?.status ?? (user?.brandStatus === "suspended" ? "suspended" : null);
   const description =
     status === "submitted" || status === "under_review"
-      ? "Your application has been submitted and is being reviewed. We’ll contact you if anything else is needed."
+      ? "Your application is saved in this browser for the local demo. It has not been sent for administrator review."
       : status === "action_required"
         ? "We need a little more information before we can continue reviewing your application."
         : status === "rejected"

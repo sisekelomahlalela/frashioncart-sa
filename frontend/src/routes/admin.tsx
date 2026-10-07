@@ -1,13 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { categoriesForProduct, formatZAR } from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
 import { useOrders } from "@/lib/orders-store";
 import { useAuth } from "@/lib/auth-store";
-import { getSupabaseClient } from "@/lib/supabase/client";
 import { RequireAdmin } from "@/components/require-admin";
-import { SellerApplicationsPanel } from "@/components/admin/seller-applications-panel";
-import { LayoutGrid, Users, Package, TrendingUp, LogOut } from "lucide-react";
+import { LocalSellerApplicationsPanel } from "@/components/admin/local-seller-applications-panel";
+import { LayoutGrid, Users, Package, TrendingUp, LogOut, ClipboardList } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
 
 export const Route = createFileRoute("/admin")({
@@ -19,35 +18,14 @@ export const Route = createFileRoute("/admin")({
   ),
 });
 
-type Tab = "overview" | "sellers" | "products" | "customers" | "revenue";
+type Tab = "overview" | "products" | "customers" | "revenue" | "applications";
 
 function AdminDashboard() {
   const { logout } = useAuth();
   const { all: products, removeProduct, updateProduct } = useProducts();
   const { orders, getAdminMetrics } = useOrders();
   const [tab, setTab] = useState<Tab>("overview");
-  const [sellerCounts, setSellerCounts] = useState({ pending: 0, active: 0 });
-
   const metrics = getAdminMetrics();
-  useEffect(() => {
-    let active = true;
-    void getSupabaseClient()
-      .from("seller_applications")
-      .select("status")
-      .then(({ data, error }) => {
-        if (!active || error) return;
-        const rows = data ?? [];
-        setSellerCounts({
-          pending: rows.filter((row) =>
-            ["submitted", "under_review", "action_required"].includes(row.status),
-          ).length,
-          active: rows.filter((row) => row.status === "approved").length,
-        });
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -62,10 +40,10 @@ function AdminDashboard() {
             {(
               [
                 ["overview", LayoutGrid, "Overview"],
-                ["sellers", Users, `Sellers (${sellerCounts.pending})`],
                 ["products", Package, `Catalogue (${products.length})`],
                 ["customers", Users, "Customers"],
                 ["revenue", TrendingUp, "Revenue"],
+                ["applications", ClipboardList, "Seller applications"],
               ] as const
             ).map(([key, Icon, label]) => (
               <button
@@ -103,37 +81,15 @@ function AdminDashboard() {
                   sub="10% Marketplace Commission"
                   highlight
                 />
-                <MetricCard
-                  l="Active Brands"
-                  v={String(sellerCounts.active)}
-                  sub={`${sellerCounts.pending} applications awaiting action`}
-                />
+                <MetricCard l="Active Brands" v="—" sub="Not connected in local-only mode" />
                 <MetricCard
                   l="Listed Catalogue"
                   v={String(products.length)}
                   sub="Live marketplace products"
                 />
               </div>
-
-              <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-border py-5">
-                <div>
-                  <p className="eyebrow mb-1">Seller review queue</p>
-                  <p className="text-sm text-muted-foreground">
-                    {sellerCounts.pending} applications need review or seller action.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTab("sellers")}
-                  className="min-h-11 border border-border px-4 text-xs uppercase tracking-widest hover:bg-secondary"
-                >
-                  Open applications
-                </button>
-              </div>
             </>
           )}
-
-          {tab === "sellers" && <SellerApplicationsPanel />}
 
           {tab === "products" && (
             <>
@@ -255,6 +211,8 @@ function AdminDashboard() {
               </div>
             </>
           )}
+
+          {tab === "applications" && <LocalSellerApplicationsPanel />}
         </main>
       </div>
     </div>

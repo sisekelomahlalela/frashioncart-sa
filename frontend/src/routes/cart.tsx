@@ -103,7 +103,7 @@ function CartPage() {
     }
     const emailToUse = user?.email || emailInput.trim();
     if (!emailToUse || !emailToUse.includes("@")) {
-      setFormErr("Please provide a valid email address for order confirmation.");
+      setFormErr("Please provide a valid email address for this local demo order.");
       return;
     }
 
@@ -159,12 +159,12 @@ function CartPage() {
           <div className="border border-border p-8 md:p-12 max-w-3xl mx-auto my-8 bg-card shadow-sm">
             <div className="flex items-center gap-3 text-primary mb-4">
               <CheckCircle2 className="h-8 w-8" />
-              <div className="eyebrow text-primary">Order Confirmed</div>
+              <div className="eyebrow text-primary">Demo order saved</div>
             </div>
             <h2 className="font-display text-4xl md:text-5xl">Thank you for your purchase.</h2>
             <p className="mt-3 text-sm text-muted-foreground">
-              We have sent an order confirmation to{" "}
-              <strong className="text-foreground">{placedOrder.customerEmail}</strong>.
+              Your demo order is saved in this browser. No payment was processed and no email was
+              sent.
             </p>
 
             <div className="mt-8 border-t border-b border-border py-6 space-y-3 text-sm">
@@ -174,7 +174,7 @@ function CartPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Payment Method</span>
-                <span className="capitalize">{placedOrder.paymentMethod} (Verified)</span>
+                <span className="capitalize">{placedOrder.paymentMethod} (Demo only)</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Delivery Destination</span>
@@ -533,7 +533,7 @@ function CartPage() {
                     required
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="Email address (for order confirmation)"
+                    placeholder="Email address (stored only in this browser)"
                     className="field-input"
                   />
                 </div>
@@ -633,7 +633,7 @@ function CartPage() {
                   <input
                     type="tel"
                     required
-                    placeholder="Mobile Phone (for delivery SMS)"
+                    placeholder="Mobile phone"
                     value={addressForm.phone}
                     onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
                     className="field-input"
@@ -644,12 +644,16 @@ function CartPage() {
               {/* Payment Method Selection */}
               <div>
                 <div className="eyebrow mb-4">Payment Method</div>
+                <p className="mb-4 text-xs leading-5 text-muted-foreground">
+                  Local demo only: no payment is processed and no card or bank details are
+                  collected.
+                </p>
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    { id: "card", label: "Credit / Debit Card", icon: CreditCard },
-                    { id: "yoco", label: "Yoco Instant", icon: ShieldCheck },
-                    { id: "payfast", label: "PayFast EFT / Card", icon: Building2 },
-                    { id: "eft", label: "Instant Bank Transfer", icon: Truck },
+                    { id: "card", label: "Card demo", icon: CreditCard },
+                    { id: "yoco", label: "Instant payment demo", icon: ShieldCheck },
+                    { id: "payfast", label: "EFT / card demo", icon: Building2 },
+                    { id: "eft", label: "Bank transfer demo", icon: Truck },
                   ].map((m) => {
                     const Icon = m.icon;
                     return (
@@ -683,7 +687,7 @@ function CartPage() {
             <div className="border-t border-border px-6 py-5 md:px-8 bg-secondary/10 shrink-0">
               <div className="flex justify-between items-end mb-4">
                 <span className="text-sm text-muted-foreground uppercase tracking-widest">
-                  Total Due
+                  Demo total
                 </span>
                 <span className="text-xl font-medium">{formatZAR(total)}</span>
               </div>
@@ -694,7 +698,7 @@ function CartPage() {
                 disabled={isSubmitting}
                 className="btn-primary w-full justify-center py-4"
               >
-                {isSubmitting ? "Processing Payment…" : "Confirm Order & Pay"}
+                {isSubmitting ? "Saving local order…" : "Save demo order"}
               </button>
             </div>
           </div>

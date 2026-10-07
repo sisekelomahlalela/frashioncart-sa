@@ -1,21 +1,17 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { LoaderCircle, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ShieldCheck } from "lucide-react";
+import { useEffect } from "react";
 import { Wordmark } from "@/components/wordmark";
-import { GoogleIcon } from "@/components/auth-experience";
 import { useAuth } from "@/lib/auth-store";
-import { getAuth } from "firebase/auth";
 
 export const Route = createFileRoute("/admin/login")({
-  head: () => ({ meta: [{ title: "Admin Login — FrashionCart" }] }),
+  head: () => ({ meta: [{ title: "Local Admin Login — FrashionCart" }] }),
   component: AdminLoginPage,
 });
 
 function AdminLoginPage() {
-  const { user, ready, loginWithGoogle } = useAuth();
+  const { user, ready, loginLocally } = useAuth();
   const navigate = useNavigate();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     if (ready && user && (user.role === "admin" || user.role === "super_admin")) {
@@ -23,40 +19,9 @@ function AdminLoginPage() {
     }
   }, [navigate, ready, user]);
 
-  const handleGoogleLogin = async () => {
-    setError("");
-    setPending(true);
-
-    try {
-      const result = await loginWithGoogle();
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-
-      const currentUser = getAuth().currentUser;
-      if (!currentUser) {
-        setError("Unable to verify your Google account for admin access.");
-        return;
-      }
-
-      const firebaseToken = await currentUser.getIdToken();
-      const response = await fetch("/api/admin/verify", {
-        method: "GET",
-        headers: { Authorization: `Bearer ${firebaseToken}` },
-      });
-
-      if (!response.ok) {
-        setError("This Google account is not authorized for FrashionCart admin access.");
-        return;
-      }
-
-      void navigate({ to: "/admin" });
-    } catch {
-      setError("Google admin sign-in failed. Please try again.");
-    } finally {
-      setPending(false);
-    }
+  const enterLocalAdmin = async () => {
+    const result = await loginLocally({ role: "admin" });
+    if (result.ok) void navigate({ to: "/admin" });
   };
 
   return (
@@ -65,36 +30,26 @@ function AdminLoginPage() {
         <div className="flex justify-center">
           <Wordmark size="sm" />
         </div>
-
         <div className="mt-8 text-center">
           <div className="mb-3 flex justify-center text-emerald-600">
             <ShieldCheck className="h-10 w-10" />
           </div>
-          <h1 className="font-display text-4xl">Admin access</h1>
+          <h1 className="font-display text-4xl">Local admin demo</h1>
           <p className="mt-3 text-sm text-muted-foreground">
-            Use your authorized FrashionCart Google account to continue.
+            Enter the local admin view. This demo role is not secure and must not be used in
+            production.
           </p>
         </div>
-
         <button
           type="button"
-          onClick={handleGoogleLogin}
-          disabled={pending}
-          className="mt-8 flex w-full items-center justify-center gap-3 border border-border bg-background px-4 py-3 text-sm font-medium text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={() => void enterLocalAdmin()}
+          className="mt-8 w-full border border-border bg-background px-4 py-3 text-sm font-medium text-foreground transition hover:bg-secondary"
         >
-          {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <GoogleIcon />}
-          {pending ? "Connecting to Google…" : "Continue with Google"}
+          Continue as local admin
         </button>
-
-        {error ? (
-          <p className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/20 dark:text-red-200">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-6 border-t border-border pt-4 text-center text-xs text-muted-foreground">
-          Google-only access. Administrators must use an authorized Google account.
-        </div>
+        <p className="mt-6 border-t border-border pt-4 text-center text-xs text-muted-foreground">
+          Profile and application data stays in this browser.
+        </p>
       </div>
     </main>
   );

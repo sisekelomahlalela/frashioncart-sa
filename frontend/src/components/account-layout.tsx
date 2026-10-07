@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useAuth } from "@/lib/auth-store";
 import { useTheme, type ThemeMode } from "@/lib/theme-store";
 import {
@@ -64,6 +65,13 @@ export function AccountLayout({
 }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("has-mobile-account-nav");
+    return () => root.classList.remove("has-mobile-account-nav");
+  }, []);
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border">
@@ -93,7 +101,7 @@ export function AccountLayout({
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-[1280px] px-4 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-8 lg:px-10 lg:py-14">
+      <main className="mx-auto max-w-[1280px] px-4 py-6 sm:px-5 sm:py-8 lg:px-10 lg:py-14">
         <div className="mb-10 flex items-end justify-between gap-5 border-b border-border pb-8">
           <div>
             <div className="eyebrow mb-3">Account</div>
@@ -181,7 +189,7 @@ export function AccountLayout({
                   Sign in
                 </Link>
                 <p className="text-center text-xs text-muted-foreground">
-                  New here? Continue with Google to create your account.
+                  New here? Start a local demo profile in this browser.
                 </p>
               </div>
             )}

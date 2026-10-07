@@ -3,13 +3,8 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
 import { useProducts } from "@/lib/products-store";
-import { useEffect, useRef, useMemo, useState } from "react";
-import {
-  mergeSearchProducts,
-  searchCatalog,
-  searchLocalProducts,
-  type CatalogBrand,
-} from "@/lib/catalog-search";
+import { useEffect, useMemo, useState } from "react";
+import { searchLocalProducts } from "@/lib/catalog-search";
 import { formatZAR, priceAfterDiscount, type Product } from "@/lib/mock-data";
 import heroImg from "@/assets/hero.jpg";
 import brand1 from "@/assets/brand1.jpg";
@@ -46,7 +41,7 @@ const prompts = [
   "discover independent designers",
   "explore South African fashion",
   "what are you looking for?",
-  "search in FrashionCart",
+  "search the local collection",
 ];
 
 const categories = [
@@ -91,12 +86,8 @@ function Landing() {
   const [promptIndex, setPromptIndex] = useState(0);
   const [question, setQuestion] = useState("");
   const [searchProducts, setSearchProducts] = useState<Product[]>([]);
-  const [searchBrands, setSearchBrands] = useState<CatalogBrand[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [searchError, setSearchError] = useState("");
-  const searchRequest = useRef(0);
   const [submitVersion, setSubmitVersion] = useState(0);
-  const lastSubmittedVersion = useRef(0);
   useReveal();
 
   useEffect(() => {
@@ -106,49 +97,20 @@ function Landing() {
 
   useEffect(() => {
     const query = question.trim();
-    const requestId = ++searchRequest.current;
     if (query.length < 2) {
       setSearchProducts([]);
-      setSearchBrands([]);
       setSearchLoading(false);
-      setSearchError("");
       return;
     }
-    const localProducts = searchLocalProducts(all, query);
     setSearchLoading(true);
-    setSearchProducts(localProducts);
-    setSearchBrands([]);
-    setSearchError("");
-    const controller = new AbortController();
-    const delay = submitVersion === lastSubmittedVersion.current ? 350 : 0;
-    lastSubmittedVersion.current = submitVersion;
-    const timeoutId = window.setTimeout(() => {
-      void searchCatalog(query, controller.signal)
-        .then((result) => {
-          if (requestId !== searchRequest.current) return;
-          setSearchProducts(mergeSearchProducts(localProducts, result.products, query));
-          setSearchBrands(result.brands);
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted || requestId !== searchRequest.current) return;
-          setSearchProducts(localProducts);
-          setSearchBrands([]);
-          setSearchError(
-            localProducts.length > 0
-              ? ""
-              : error instanceof Error
-                ? error.message
-                : "Search is temporarily unavailable.",
-          );
-        })
-        .finally(() => {
-          if (requestId === searchRequest.current) setSearchLoading(false);
-        });
-    }, delay);
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
+    const timeoutId = window.setTimeout(
+      () => {
+        setSearchProducts(searchLocalProducts(all, query));
+        setSearchLoading(false);
+      },
+      submitVersion ? 0 : 180,
+    );
+    return () => window.clearTimeout(timeoutId);
   }, [all, question, submitVersion]);
 
   const featuredPieces = useMemo(() => all.slice(0, 4), [all]);
@@ -274,18 +236,18 @@ function Landing() {
           </div>
         </section>
 
-        {/* ── AI DISCOVER SECTION ── */}
+        {/* ── LOCAL COLLECTION SEARCH ── */}
         <section id="discover" className="scroll-mt-20 px-4 py-16 md:px-8 md:py-28">
           <div className="mx-auto max-w-[1280px]">
             <div className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end reveal">
               <div>
-                <div className="eyebrow mb-3">Discover differently</div>
+                <div className="eyebrow mb-3">Discover the collection</div>
                 <h2 className="font-display text-5xl leading-none md:text-6xl">
-                  Ask fashion anything.
+                  Find your next piece.
                 </h2>
               </div>
               <p className="max-w-xs text-sm leading-6 text-muted-foreground">
-                A new way to find the labels, pieces and possibilities that belong in your world.
+                Search the pieces and independent labels bundled with this local demo.
               </p>
             </div>
 
@@ -302,7 +264,7 @@ function Landing() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <label htmlFor="fashion-search" className="sr-only">
-                    Ask FrashionCart AI
+                    Search the local collection
                   </label>
                   <input
                     id="fashion-search"
@@ -314,7 +276,7 @@ function Landing() {
                 </div>
                 <button
                   type="submit"
-                  aria-label="Ask FrashionCart AI"
+                  aria-label="Search the local collection"
                   disabled={searchLoading || question.trim().length < 2}
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -347,7 +309,7 @@ function Landing() {
                   ))}
                 </div>
                 <div className="flex items-center gap-2 text-[10px] uppercase tracking-[.16em] text-muted-foreground">
-                  <WandSparkles className="h-3.5 w-3.5 text-primary" /> FrashionCart AI
+                  <WandSparkles className="h-3.5 w-3.5 text-primary" /> Local catalogue
                 </div>
               </div>
 
@@ -356,45 +318,11 @@ function Landing() {
                   {searchLoading && (
                     <div className="flex items-center gap-2 py-5 text-sm text-muted-foreground">
                       <LoaderCircle className="h-4 w-4 animate-spin text-primary" />
-                      Searching the FrashionCart catalog…
+                      Searching the local catalogue…
                     </div>
                   )}
-                  {!searchLoading && searchError && searchProducts.length === 0 ? (
-                    <p role="alert" className="py-5 text-sm text-destructive">
-                      {searchError}
-                    </p>
-                  ) : (
+                  {!searchLoading && (
                     <>
-                      {searchBrands.length > 0 && (
-                        <div className="mb-6">
-                          <div className="eyebrow mb-3">Matching labels</div>
-                          <div className="flex flex-wrap gap-2">
-                            {searchBrands.map((brand) => (
-                              <Link
-                                key={brand.id}
-                                to="/brand/$slug"
-                                params={{ slug: brand.slug }}
-                                className="inline-flex min-h-10 items-center gap-2 border border-border px-3 text-sm transition-colors hover:border-primary hover:text-primary"
-                              >
-                                {brand.logo_url ? (
-                                  <img
-                                    src={brand.logo_url}
-                                    alt=""
-                                    className="h-6 w-6 rounded-full object-cover"
-                                  />
-                                ) : (
-                                  <span className="grid h-6 w-6 place-items-center rounded-full bg-primary/10 text-[10px] text-primary">
-                                    {brand.name.slice(0, 1)}
-                                  </span>
-                                )}
-                                {brand.name}
-                                <ArrowUpRight className="h-3 w-3" />
-                              </Link>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
                       {searchProducts.length > 0 ? (
                         <>
                           <div className="eyebrow mb-3">
@@ -450,7 +378,7 @@ function Landing() {
                             ))}
                           </div>
                         </>
-                      ) : searchBrands.length === 0 && !searchLoading ? (
+                      ) : (
                         <div className="py-5">
                           <p className="font-display text-2xl">No exact matches yet.</p>
                           <p className="mt-2 text-sm text-muted-foreground">
@@ -463,7 +391,7 @@ function Landing() {
                             Browse all pieces <ArrowRight className="h-3 w-3" />
                           </Link>
                         </div>
-                      ) : null}
+                      )}
                     </>
                   )}
                 </div>

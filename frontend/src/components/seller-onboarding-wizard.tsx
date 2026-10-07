@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useAuth } from "@/lib/auth-store";
 import {
   acceptSellerAgreement,
+  getAcceptedSellerAgreements,
   hasSavedPayout,
   loadMySellerApplication,
   loadSellerDocuments,
@@ -27,7 +28,7 @@ const STEPS = [
   "Documents",
   "Agreements",
   "Review",
-  "Application submitted",
+  "Application saved",
 ];
 
 const EMPTY_DRAFT: SellerApplicationDraft = {
@@ -212,18 +213,9 @@ export function SellerOnboardingWizard() {
     const applicationId = applicationIdRef.current;
     if (!applicationId || loading) return;
     let active = true;
-    void (async () => {
-      const { data, error: acceptanceError } = await (
-        await import("@/lib/supabase/client")
-      )
-        .getSupabaseClient()
-        .from("seller_agreement_acceptances")
-        .select("agreement_version_id")
-        .eq("application_id", applicationId);
-      if (!active) return;
-      if (acceptanceError) setError("Agreement history couldn't be loaded.");
-      else setAcceptedAgreements((data ?? []).map((item) => item.agreement_version_id));
-    })();
+    void getAcceptedSellerAgreements(applicationId)
+      .then((accepted) => active && setAcceptedAgreements(accepted))
+      .catch(() => active && setError("Agreement history couldn't be loaded."));
     return () => {
       active = false;
     };
@@ -276,7 +268,7 @@ export function SellerOnboardingWizard() {
       setPayout(EMPTY_PAYOUT);
       return true;
     } catch {
-      setError("Payout details couldn't be saved securely. Please try again.");
+      setError("Payout details couldn't be saved in this browser. Please try again.");
       return false;
     } finally {
       setSaving(false);
@@ -449,11 +441,11 @@ export function SellerOnboardingWizard() {
         <Header />
         <section className="mx-auto max-w-2xl px-5 py-20 text-center sm:py-28">
           <CircleCheck className="mx-auto mb-6 h-10 w-10 text-primary" />
-          <p className="eyebrow mb-3 text-primary">Application submitted</p>
-          <h1 className="font-display text-5xl">Your label is in review.</h1>
+          <p className="eyebrow mb-3 text-primary">Local application saved</p>
+          <h1 className="font-display text-5xl">Your demo application is saved.</h1>
           <p className="mx-auto mt-5 max-w-lg text-sm leading-6 text-muted-foreground">
-            Your seller application has been submitted. We’ll contact you if we need anything else.
-            Your store won’t be activated until it is approved.
+            The application is stored in this browser only. It has not been sent to an administrator
+            and does not create a live storefront.
           </p>
           <Link
             to="/seller/application"
@@ -614,8 +606,8 @@ export function SellerOnboardingWizard() {
               ))}
             </ol>
             <p className="mt-5 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">
-              Your progress is saved to your FrashionCart account. Sensitive payout details are
-              stored separately and never saved in this browser.
+              Application progress stays in this browser. Do not enter real banking or identity
+              details in the local demo.
             </p>
           </aside>
         </section>
@@ -677,7 +669,7 @@ function StepContent({
       storeDetails: { ...current.storeDetails, [key]: value },
     }));
   const fullName = textValue(draft.personalDetails, "full_legal_name");
-  const url = (value: string) => (value.startsWith("https://") ? value : "");
+  const url = (value: string) => (value.startsWith("/") && !value.startsWith("//") ? value : "");
 
   if (step === 0)
     return (
@@ -688,8 +680,8 @@ function StepContent({
           value={user.email}
           detail={
             user.emailVerified
-              ? "Verified by Supabase Auth"
-              : "Confirm your email before submitting"
+              ? "Local demo profile; email is not verified"
+              : "Email verification is unavailable in local mode"
           }
         />
         <SummaryRow
@@ -881,8 +873,8 @@ function StepContent({
           value={user.email}
           detail={
             user.emailVerified
-              ? "Verified through Supabase Auth"
-              : "A confirmation is required before final submission"
+              ? "Local demo profile; email is not verified"
+              : "Email verification is unavailable in local mode"
           }
         />
         <TextField
@@ -977,13 +969,13 @@ function StepContent({
             }
           />
           <TextField
-            label="Store logo URL (HTTPS)"
+            label="Store logo path (local)"
             type="url"
             value={textValue(draft.storeDetails, "logo_url")}
             onChange={(value) => setStore("logo_url", value)}
           />
           <TextField
-            label="Store banner URL (HTTPS)"
+            label="Store banner path (local)"
             type="url"
             value={textValue(draft.storeDetails, "banner_url")}
             onChange={(value) => setStore("banner_url", value)}
@@ -1060,13 +1052,12 @@ function StepContent({
       <div className="space-y-5">
         {payoutSaved && (
           <p className="border-l-2 border-primary bg-primary/5 px-4 py-3 text-sm">
-            Payout details are encrypted with a Supabase Vault-managed key and hidden from this
-            browser session. Re-enter them only if you need to replace them.
+            Demo payout details are not stored. Use placeholder information only.
           </p>
         )}
         <div className="border border-border p-4 text-xs leading-5 text-muted-foreground">
-          Payout details are encrypted before they are stored. They are never included in your
-          application draft, public store profile, or analytics.
+          This local demo does not process or store payout details. Use placeholder information
+          only.
         </div>
         <TextField
           label="Account holder name"
@@ -1160,7 +1151,7 @@ function StepContent({
         </label>
         <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 border border-border px-4 text-sm hover:bg-secondary">
           {uploadingDocument ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
-          {uploadingDocument ? "Uploading securely..." : "Choose a document"}
+          {uploadingDocument ? "Saving in this browser..." : "Choose a document"}
           <input
             className="sr-only"
             type="file"
@@ -1297,7 +1288,7 @@ function StepContent({
       <ReviewSection title="Payout" step={5} setStep={setStep}>
         <SummaryRow
           label="Payout details"
-          value={payoutSaved ? "Saved securely · account details hidden" : "Not saved"}
+          value={payoutSaved ? "Demo details accepted · not stored" : "Not saved"}
         />
       </ReviewSection>
       <ReviewSection title="Documents" step={6} setStep={setStep}>
@@ -1408,15 +1399,15 @@ function ReviewSection({
 function stepDescription(step: number) {
   return (
     [
-      "Confirm the FrashionCart account that will own this seller application.",
+      "Confirm the local demo profile that will own this seller application.",
       "Tell us who is applying. Required identity details depend on seller type and country.",
       "Business fields are shown only where relevant. Registration and VAT details are conditional.",
       "Confirm how FrashionCart can contact you. Phone verification is not currently configured.",
       "Choose what customers will see on your store page.",
-      "Payout details are saved separately and are never included in your public profile.",
+      "Payout details are not stored or processed in this local demo.",
       "Upload documents required for your seller type and country.",
       "Review and explicitly accept each active agreement version.",
-      "Review your application before submitting it for administrator review.",
+      "Review and save your local demo application. Nothing is sent to an administrator.",
     ][step] ?? ""
   );
 }

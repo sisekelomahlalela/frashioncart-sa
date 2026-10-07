@@ -31,7 +31,7 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
             to="/login"
             className="inline-block bg-foreground px-6 py-3 text-[11px] uppercase tracking-widest text-background"
           >
-            Continue with Google
+            Continue in local demo
           </Link>
         </div>
         <SiteFooter />
@@ -60,7 +60,7 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
               to="/login"
               className="border border-border px-6 py-3 text-[11px] uppercase tracking-widest"
             >
-              Use another Google account
+              Use another local profile
             </Link>
           </div>
         </main>

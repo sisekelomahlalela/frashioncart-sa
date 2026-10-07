@@ -1,8 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { calculateOrderTotals } from "@shared/constants/pricing";
 import type { CartLine } from "@/lib/cart-store";
 import type { Address } from "@/lib/auth-store";
+import type { Product } from "@/lib/mock-data";
+import p1 from "@/assets/p1.jpg";
+import p2 from "@/assets/p2.jpg";
+import p4 from "@/assets/p4.jpg";
+import p6 from "@/assets/p6.jpg";
 
 export type OrderStatus =
   "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "refunded";
@@ -75,10 +79,10 @@ type OrdersContextType = {
     tracking?: { carrier?: string; trackingNumber?: string },
   ) => Promise<void>;
   getOrdersByCustomer: (customerId: string) => Order[];
-  getOrdersBySeller: (sellerOwnerId: string, brandName?: string) => Order[];
+  getOrdersBySeller: (sellerOwnerId: string, brandName?: string | null) => Order[];
   getSellerMetrics: (
     sellerOwnerId: string,
-    brandName?: string,
+    brandName?: string | null,
   ) => {
     grossSales: number;
     platformCommission: number;
@@ -117,7 +121,7 @@ const SEED_ORDERS: Order[] = [
       phone: "+27 82 555 0192",
     },
     paymentMethod: "card",
-    paymentStatus: "paid",
+    paymentStatus: "pending",
     status: "processing",
     subtotal: 5730,
     shippingFee: 0,
@@ -133,7 +137,7 @@ const SEED_ORDERS: Order[] = [
         brandSlug: "nyeleti-studio",
         productId: "p1",
         productName: "Structured Silk Blazer",
-        productImage: "https://images.unsplash.com/photo-1584273143981-41c073dfe8f8?w=900&q=80",
+        productImage: p1,
         size: "M",
         color: "Cream",
         unitPrice: 5730,
@@ -180,7 +184,7 @@ const SEED_ORDERS: Order[] = [
         brandSlug: "karoo-boot-co",
         productId: "p2",
         productName: "Handcrafted Chelsea Boots",
-        productImage: "https://images.unsplash.com/photo-1608256246200-53e635b5b65f?w=900&q=80",
+        productImage: p2,
         size: "42",
         color: "Caramel",
         unitPrice: 2890,
@@ -230,7 +234,7 @@ const SEED_ORDERS: Order[] = [
         brandSlug: "fynn-sons",
         productId: "p4",
         productName: "Pleated Linen Trousers",
-        productImage: "https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?w=900&q=80",
+        productImage: p4,
         size: "32",
         color: "Bone",
         unitPrice: 3200,
@@ -250,7 +254,7 @@ const SEED_ORDERS: Order[] = [
         brandSlug: "nyeleti-studio",
         productId: "p6",
         productName: "Minimalist Ribbed Vest",
-        productImage: "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?w=900&q=80",
+        productImage: p6,
         size: "L",
         color: "Black",
         unitPrice: 2540,
@@ -365,45 +369,6 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       items: orderItems,
     };
 
-    // If Supabase is configured, attempt RPC/table insertion in background
-    if (isSupabaseConfigured) {
-      try {
-        const supabase = getSupabaseClient();
-        void supabase
-          .from("orders")
-          .insert({
-            id: newOrder.id,
-            order_number: newOrder.orderNumber,
-            customer_id: input.customerId,
-            status: "confirmed",
-            subtotal,
-            shipping_fee: shippingFee,
-            discount_amount: discountAmount,
-            total_amount: totalAmount,
-            currency: "ZAR",
-          })
-          .then(({ error }) => {
-            if (!error && orderItems.length > 0) {
-              void supabase.from("order_items").insert(
-                orderItems.map((item) => ({
-                  id: item.id,
-                  order_id: item.orderId,
-                  product_id: item.productId,
-                  quantity: item.quantity,
-                  unit_price: item.unitPrice,
-                  status: "confirmed",
-                  commission_rate: item.commissionRate,
-                  commission_amount: item.commissionAmount,
-                  seller_earning: item.sellerEarning,
-                })),
-              );
-            }
-          });
-      } catch (err) {
-        console.warn("Supabase order sync warning:", err);
-      }
-    }
-
     const nextOrders = [newOrder, ...orders];
     persist(nextOrders);
     return { ok: true, order: newOrder };
@@ -452,7 +417,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     return orders.filter((o) => o.customerId === customerId);
   };
 
-  const getOrdersBySeller = (sellerOwnerId: string, brandName?: string) => {
+  const getOrdersBySeller = (sellerOwnerId: string, brandName?: string | null) => {
     return orders.filter((o) =>
       o.items.some(
         (item) =>
@@ -462,7 +427,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const getSellerMetrics = (sellerOwnerId: string, brandName?: string) => {
+  const getSellerMetrics = (sellerOwnerId: string, brandName?: string | null) => {
     const sellerOrders = getOrdersBySeller(sellerOwnerId, brandName);
     let grossSales = 0;
     let platformCommission = 0;

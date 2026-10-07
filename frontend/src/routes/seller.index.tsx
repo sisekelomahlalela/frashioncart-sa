@@ -770,7 +770,11 @@ function ProductsTab({
         : [...current.colors, color],
     }));
     setCustomColorName("");
-    setErrors((current) => ({ ...current, colors: undefined }));
+    setErrors((current) => {
+      const remaining = { ...current };
+      delete remaining.colors;
+      return remaining;
+    });
   };
 
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {

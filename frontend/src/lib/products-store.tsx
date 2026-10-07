@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PRODUCTS, type Product } from "./mock-data";
 import { sanitizeImageUrl } from "@shared/validation";
+import fallbackImage from "@/assets/p1.jpg";
 
 type ProductsContextType = {
   all: Product[];
@@ -16,7 +17,7 @@ type StoredProduct = Product & { ownerId: string };
 
 const ProductsContext = createContext<ProductsContextType | null>(null);
 const KEY = "frashioncart.products";
-const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=900&q=80";
+const FALLBACK_IMAGE = fallbackImage;
 
 export function ProductsProvider({ children }: { children: ReactNode }) {
   const [userProducts, setUserProducts] = useState<StoredProduct[]>([]);

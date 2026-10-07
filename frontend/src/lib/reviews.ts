@@ -1,5 +1,3 @@
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
-
 export type ProductReview = {
   id: string;
   rating: number;
@@ -8,16 +6,19 @@ export type ProductReview = {
   created_at: string;
 };
 
+const STORAGE_KEY = "frashioncart.local.reviews";
+
+function readReviews(): Record<string, ProductReview[]> {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") as Record<string, ProductReview[]>;
+  } catch (error) {
+    console.error("Could not read local product reviews", error);
+    return {};
+  }
+}
+
 export async function getProductReviews(productId: string): Promise<ProductReview[]> {
-  if (!isSupabaseConfigured) return [];
-  const { data, error } = await getSupabaseClient()
-    .from("reviews")
-    .select("id, rating, title, body, created_at")
-    .eq("product_id", productId)
-    .is("deleted_at", null)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data ?? [];
+  return readReviews()[productId] ?? [];
 }
 
 export async function submitProductReview(input: {
@@ -26,16 +27,21 @@ export async function submitProductReview(input: {
   rating: number;
   body: string | null;
 }): Promise<ProductReview> {
-  const { data, error } = await getSupabaseClient()
-    .from("reviews")
-    .insert({
-      product_id: input.productId,
-      customer_id: input.customerId,
-      rating: input.rating,
-      body: input.body,
-    })
-    .select("id, rating, title, body, created_at")
-    .single();
-  if (error) throw error;
-  return data;
+  if (!input.customerId) throw new Error("Sign in to the local demo before leaving a review.");
+  const review: ProductReview = {
+    id: crypto.randomUUID(),
+    rating: input.rating,
+    title: null,
+    body: input.body,
+    created_at: new Date().toISOString(),
+  };
+  const reviews = readReviews();
+  reviews[input.productId] = [review, ...(reviews[input.productId] ?? [])];
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(reviews));
+  } catch (error) {
+    console.error("Could not save local product review", error);
+    throw new Error("Your review could not be saved in this browser.");
+  }
+  return review;
 }

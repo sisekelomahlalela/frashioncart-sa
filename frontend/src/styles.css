@@ -489,8 +489,9 @@ a.bg-foreground {
   max-height: 100dvh;
 }
 @media (max-width: 1023px) {
-  html.has-mobile-site-nav body {
-    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  html.has-mobile-site-nav body,
+  html.has-mobile-account-nav body {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
   }
 }
 

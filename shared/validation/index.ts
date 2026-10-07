@@ -40,17 +40,12 @@ export const productSchema = z.object({
   image: z.string().optional(),
 });
 
-/** Only allow https:// or data:image/... URLs — blocks javascript:, file:, etc. */
+/** Only allow same-origin paths or embedded image data for the offline demo. */
 export function sanitizeImageUrl(url: string | undefined | null): string {
   if (!url) return "";
   const trimmed = url.trim();
   if (trimmed.startsWith("data:image/")) return trimmed;
-  try {
-    const u = new URL(trimmed);
-    if (u.protocol === "https:") return trimmed;
-  } catch {
-    /* fall through */
-  }
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
   return "";
 }
 

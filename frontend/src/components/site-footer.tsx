@@ -39,18 +39,22 @@ export function SiteFooter() {
     setFeedbackError("");
     setFeedbackStatus("sending");
     try {
-      const response = await fetch("/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: feedbackType,
-          name: feedbackName,
-          email: feedbackEmail,
-          message: feedbackMessage,
-        }),
+      const key = "frashioncart.local.feedback";
+      const stored = JSON.parse(localStorage.getItem(key) || "[]") as Array<{
+        type: FeedbackType;
+        name: string;
+        email: string;
+        message: string;
+        createdAt: string;
+      }>;
+      stored.push({
+        type: feedbackType,
+        name: feedbackName,
+        email: feedbackEmail,
+        message: feedbackMessage,
+        createdAt: new Date().toISOString(),
       });
-      const result = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(result.error || "We could not send your feedback.");
+      localStorage.setItem(key, JSON.stringify(stored));
       setFeedbackStatus("sent");
       setFeedbackMessage("");
       setFeedbackName("");
@@ -59,7 +63,7 @@ export function SiteFooter() {
       setFeedbackError(
         error instanceof Error
           ? error.message
-          : "We could not send your feedback. Please try again.",
+          : "We could not save your feedback in this browser. Please try again.",
       );
       setFeedbackStatus("idle");
     }
@@ -222,7 +226,7 @@ export function SiteFooter() {
               <DialogHeader className="items-center">
                 <DialogTitle className="font-display text-3xl font-normal">Thank you.</DialogTitle>
                 <DialogDescription className="mt-2 max-w-sm leading-relaxed">
-                  Your feedback has been sent privately to our team.
+                  Your feedback has been saved in this browser. It has not been sent to our team.
                 </DialogDescription>
               </DialogHeader>
               <button

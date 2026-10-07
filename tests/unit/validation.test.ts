@@ -99,10 +99,12 @@ describe("productSchema", () => {
 // ─── sanitizeImageUrl ─────────────────────────────────────────────────────────
 
 describe("sanitizeImageUrl", () => {
-  it("allows https:// URLs", () => {
-    expect(sanitizeImageUrl("https://cdn.example.com/image.jpg")).toBe(
-      "https://cdn.example.com/image.jpg",
-    );
+  it("allows same-origin paths", () => {
+    expect(sanitizeImageUrl("/uploads/image.jpg")).toBe("/uploads/image.jpg");
+  });
+
+  it("blocks off-site URLs", () => {
+    expect(sanitizeImageUrl("https://cdn.example.com/image.jpg")).toBe("");
   });
 
   it("allows data:image/ URLs", () => {

@@ -13,18 +13,16 @@ function SecurityPage() {
     <AccountLayout title="Privacy & security">
       <div className="max-w-2xl divide-y divide-border border-y border-border">
         <Setting
-          title="Google sign-in"
-          detail="Your FrashionCart account is secured by Google. Manage your sign-in and security settings from your Google Account."
+          title="Local demo profile"
+          detail="This browser-only profile has no password or hosted authentication. It is not intended for production use."
         />
         <Setting
           title="Two-factor authentication"
-          detail="Add another layer of protection to your account."
-          action="Set up 2FA"
+          detail="Multi-factor authentication is not available in this local demo."
         />
         <Setting
           title="Active sessions"
-          detail="Review and sign out of devices connected to your account."
-          action="Review sessions"
+          detail="This profile exists only in the current browser's local storage."
         />
         <Setting
           title="Delete account"
