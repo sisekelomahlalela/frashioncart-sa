@@ -118,8 +118,16 @@ function CustomerOrdersPage() {
                     <div className="flex items-center gap-4">
                       <div className="text-right">
                         <div className="text-sm font-medium font-mono">{formatZAR(order.totalAmount)}</div>
-                        <div className="text-xs text-emerald-600 capitalize font-medium">
-                          {order.paymentStatus}
+                        <div
+                          className={`text-xs capitalize font-medium ${
+                            order.paymentStatus === "paid"
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          {order.paymentMethod === "cod" && order.paymentStatus === "pending"
+                            ? "COD · Due on delivery"
+                            : order.paymentStatus}
                         </div>
                       </div>
                       {isExpanded ? (
@@ -207,6 +215,30 @@ function CustomerOrdersPage() {
                         <div className="space-y-1.5 border-t md:border-t-0 md:border-l md:border-border md:pl-6 pt-4 md:pt-0">
                           <div className="eyebrow mb-2">Financial Breakdown</div>
                           <div className="flex justify-between text-muted-foreground">
+                            <span>Payment Method</span>
+                            <span className="font-medium text-foreground">
+                              {order.paymentMethod === "cod"
+                                ? "Cash on Delivery"
+                                : order.paymentMethod.toUpperCase()}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>Payment Status</span>
+                            <span
+                              className={`font-medium ${
+                                order.paymentStatus === "paid"
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-amber-600 dark:text-amber-400"
+                              }`}
+                            >
+                              {order.paymentMethod === "cod" && order.paymentStatus === "pending"
+                                ? "Due upon courier delivery"
+                                : order.paymentStatus === "paid"
+                                  ? "Paid in full"
+                                  : "Pending"}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-muted-foreground pt-1 border-t border-border/50">
                             <span>Subtotal</span>
                             <span className="font-mono">{formatZAR(order.subtotal)}</span>
                           </div>

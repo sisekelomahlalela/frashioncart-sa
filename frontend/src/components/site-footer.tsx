@@ -72,11 +72,13 @@ export function SiteFooter() {
   return (
     <footer className="mt-32 border-t border-border bg-background">
       <div className="mx-auto max-w-[1440px] px-6 py-16 md:px-10">
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-12 lg:gap-8 xl:gap-12">
           {/* Brand */}
-          <div className="sm:col-span-2 lg:col-span-1">
-            <Wordmark size="lg" />
-            <p className="mt-4 text-sm text-muted-foreground max-w-xs leading-relaxed">
+          <div className="sm:col-span-2 md:col-span-4 lg:col-span-4">
+            <div className="inline-block max-w-full">
+              <Wordmark size="lg" />
+            </div>
+            <p className="mt-4 text-sm text-muted-foreground max-w-sm leading-relaxed">
               A curated marketplace for independent South African fashion brands.
             </p>
             <div className="mt-6 flex items-center gap-3">
@@ -104,7 +106,7 @@ export function SiteFooter() {
           </div>
 
           {/* Shop */}
-          <div>
+          <div className="sm:col-span-1 md:col-span-1 lg:col-span-2">
             <div className="eyebrow mb-5">Shop</div>
             <ul className="space-y-3 text-sm">
               {[
@@ -128,7 +130,7 @@ export function SiteFooter() {
           </div>
 
           {/* Company */}
-          <div>
+          <div className="sm:col-span-1 md:col-span-1 lg:col-span-2">
             <div className="eyebrow mb-5">Company</div>
             <ul className="space-y-3 text-sm">
               {[
@@ -150,9 +152,9 @@ export function SiteFooter() {
           </div>
 
           {/* Feedback */}
-          <div>
+          <div className="sm:col-span-1 md:col-span-1 lg:col-span-2">
             <div className="eyebrow mb-5">Feedback</div>
-            <p className="mb-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
+            <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
               Tell us how we can make your FrashionCart experience better.
             </p>
             <button
@@ -170,7 +172,7 @@ export function SiteFooter() {
           </div>
 
           {/* Newsletter */}
-          <div>
+          <div className="sm:col-span-1 md:col-span-1 lg:col-span-2">
             <div className="eyebrow mb-5">Newsletter</div>
             <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
               New arrivals and stories, once a week.

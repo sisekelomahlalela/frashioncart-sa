@@ -4,7 +4,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { useCart } from "@/lib/cart-store";
 import { useAuth } from "@/lib/auth-store";
-import { useOrders, type Order } from "@/lib/orders-store";
+import { useOrders, type Order, type PaymentMethod } from "@/lib/orders-store";
 import { formatZAR } from "@/lib/mock-data";
 import { calculateOrderTotals } from "@shared/constants/pricing";
 import {
@@ -20,6 +20,7 @@ import {
   Truck,
   ArrowRight,
   ShoppingBag,
+  Banknote,
 } from "lucide-react";
 
 export const Route = createFileRoute("/cart")({
@@ -50,7 +51,7 @@ function CartPage() {
   const [couponCode, setCouponCode] = useState("");
   const [couponApplied, setCouponApplied] = useState(false);
   const [couponErr, setCouponErr] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"card" | "eft" | "yoco" | "payfast">("card");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Address state
@@ -104,6 +105,11 @@ function CartPage() {
     const emailToUse = user?.email || emailInput.trim();
     if (!emailToUse || !emailToUse.includes("@")) {
       setFormErr("Please provide a valid email address for this local demo order.");
+      return;
+    }
+
+    if (paymentMethod === "cod" && total > 15000) {
+      setFormErr("Cash on Delivery is limited to orders up to R15,000 for courier transit safety. Please choose an instant payment method for larger orders.");
       return;
     }
 
@@ -174,7 +180,25 @@ function CartPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Payment Method</span>
-                <span className="capitalize">{placedOrder.paymentMethod} (Demo only)</span>
+                <span className="font-medium">
+                  {placedOrder.paymentMethod === "cod"
+                    ? "Cash on Delivery"
+                    : `${placedOrder.paymentMethod.toUpperCase()} (Demo only)`}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Payment Status</span>
+                <span
+                  className={`font-medium ${
+                    placedOrder.paymentStatus === "paid"
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-amber-600 dark:text-amber-400"
+                  }`}
+                >
+                  {placedOrder.paymentStatus === "paid"
+                    ? "Paid (Demo)"
+                    : "Pending (Pay upon Courier Delivery)"}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Delivery Destination</span>
@@ -183,7 +207,11 @@ function CartPage() {
                 </span>
               </div>
               <div className="flex justify-between font-medium text-base pt-3 border-t border-border">
-                <span>Total Amount Paid</span>
+                <span>
+                  {placedOrder.paymentMethod === "cod"
+                    ? "Amount Due on Delivery"
+                    : "Total Amount Paid"}
+                </span>
                 <span>{formatZAR(placedOrder.totalAmount)}</span>
               </div>
             </div>
@@ -645,36 +673,84 @@ function CartPage() {
               <div>
                 <div className="eyebrow mb-4">Payment Method</div>
                 <p className="mb-4 text-xs leading-5 text-muted-foreground">
-                  Local demo only: no payment is processed and no card or bank details are
-                  collected.
+                  Select your preferred settlement method. All marketplace pricing is in South African Rand (ZAR · R).
                 </p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[
-                    { id: "card", label: "Card demo", icon: CreditCard },
-                    { id: "yoco", label: "Instant payment demo", icon: ShieldCheck },
-                    { id: "payfast", label: "EFT / card demo", icon: Building2 },
-                    { id: "eft", label: "Bank transfer demo", icon: Truck },
+                    {
+                      id: "card" as const,
+                      label: "Card (Demo)",
+                      desc: "Visa & Mastercard 3D Secure",
+                      icon: CreditCard,
+                    },
+                    {
+                      id: "yoco" as const,
+                      label: "Instant EFT (Demo)",
+                      desc: "Capitec Pay & Ozow / Yoco",
+                      icon: ShieldCheck,
+                    },
+                    {
+                      id: "payfast" as const,
+                      label: "PayFast (Demo)",
+                      desc: "Multi-rail payment gateway",
+                      icon: Building2,
+                    },
+                    {
+                      id: "eft" as const,
+                      label: "Bank Transfer (Demo)",
+                      desc: "Direct EFT settlement",
+                      icon: Truck,
+                    },
+                    {
+                      id: "cod" as const,
+                      label: "Cash on Delivery",
+                      desc: "Pay when courier delivers your order",
+                      icon: Banknote,
+                    },
                   ].map((m) => {
                     const Icon = m.icon;
+                    const isSelected = paymentMethod === m.id;
                     return (
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => setPaymentMethod(m.id as typeof paymentMethod)}
-                        className={`flex flex-col items-start gap-3 p-4 border transition-all ${
-                          paymentMethod === m.id
-                            ? "border-primary bg-primary/5 text-primary"
-                            : "border-border text-foreground hover:border-foreground/40"
+                        onClick={() => setPaymentMethod(m.id)}
+                        className={`flex flex-col items-start gap-2.5 p-4 border text-left transition-all ${
+                          isSelected
+                            ? "border-primary bg-primary/5 text-primary shadow-xs ring-1 ring-primary/30"
+                            : "border-border text-foreground hover:border-foreground/40 bg-card"
                         }`}
+                        aria-pressed={isSelected}
                       >
-                        <Icon className="h-5 w-5" />
-                        <span className="text-xs uppercase tracking-widest font-medium text-left">
-                          {m.label}
-                        </span>
+                        <div className="flex items-center justify-between w-full">
+                          <Icon className="h-5 w-5 shrink-0" />
+                          {isSelected && (
+                            <span className="h-2 w-2 rounded-full bg-primary" />
+                          )}
+                        </div>
+                        <div>
+                          <div className="text-xs uppercase tracking-wider font-semibold">
+                            {m.label}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground mt-0.5 normal-case">
+                            {m.desc}
+                          </div>
+                        </div>
                       </button>
                     );
                   })}
                 </div>
+
+                {paymentMethod === "cod" && (
+                  <div className="mt-4 border border-amber-500/30 bg-amber-500/10 p-4 text-xs space-y-1.5 rounded-none">
+                    <div className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                      <Banknote className="h-4 w-4 shrink-0" /> Cash on Delivery Available Across South Africa
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed">
+                      Pay the courier with cash or debit/credit card swipe when your package arrives at your door. Your order will be confirmed immediately; payment will be verified upon delivery. (Maximum R15,000 per order).
+                    </p>
+                  </div>
+                )}
               </div>
 
               {formErr && (

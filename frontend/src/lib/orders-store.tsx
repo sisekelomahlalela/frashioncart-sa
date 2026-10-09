@@ -37,6 +37,8 @@ export type OrderItem = {
   deliveredAt?: string;
 };
 
+export type PaymentMethod = "card" | "eft" | "yoco" | "payfast" | "cod";
+
 export type Order = {
   id: string;
   orderNumber: string;
@@ -44,7 +46,7 @@ export type Order = {
   customerName: string;
   customerEmail: string;
   shippingAddress: Address;
-  paymentMethod: "card" | "eft" | "yoco" | "payfast";
+  paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   status: OrderStatus;
   subtotal: number;
@@ -62,7 +64,7 @@ type CreateOrderInput = {
   customerEmail: string;
   cartLines: CartLine[];
   shippingAddress: Address;
-  paymentMethod: "card" | "eft" | "yoco" | "payfast";
+  paymentMethod: PaymentMethod;
   couponCode?: string;
   notes?: string;
 };
@@ -78,6 +80,7 @@ type OrdersContextType = {
     status: OrderStatus,
     tracking?: { carrier?: string; trackingNumber?: string },
   ) => Promise<void>;
+  markCodPaymentCollected: (orderId: string) => Promise<void>;
   getOrdersByCustomer: (customerId: string) => Order[];
   getOrdersBySeller: (sellerOwnerId: string, brandName?: string | null) => Order[];
   getSellerMetrics: (
@@ -350,6 +353,8 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       };
     });
 
+    const isCod = input.paymentMethod === "cod";
+
     const newOrder: Order = {
       id: orderId,
       orderNumber,
@@ -358,20 +363,37 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       customerEmail: input.customerEmail,
       shippingAddress: input.shippingAddress,
       paymentMethod: input.paymentMethod,
-      paymentStatus: "paid",
-      status: "confirmed",
+      paymentStatus: isCod ? "pending" : "paid",
+      status: isCod ? "pending" : "confirmed",
       subtotal,
       shippingFee,
       discountAmount,
       totalAmount,
       notes: input.notes,
       placedAt: new Date().toISOString(),
-      items: orderItems,
+      items: orderItems.map((i) => ({
+        ...i,
+        status: isCod ? "pending" : "confirmed",
+      })),
     };
 
     const nextOrders = [newOrder, ...orders];
     persist(nextOrders);
     return { ok: true, order: newOrder };
+  };
+
+  const markCodPaymentCollected: OrdersContextType["markCodPaymentCollected"] = async (
+    orderId,
+  ) => {
+    const nextOrders = orders.map((order) => {
+      if (order.id !== orderId) return order;
+      if (order.paymentMethod !== "cod" || order.paymentStatus === "paid") return order;
+      return {
+        ...order,
+        paymentStatus: "paid" as PaymentStatus,
+      };
+    });
+    persist(nextOrders);
   };
 
   const updateOrderItemStatus: OrdersContextType["updateOrderItemStatus"] = async (
@@ -485,6 +507,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         orders,
         createOrder,
         updateOrderItemStatus,
+        markCodPaymentCollected,
         getOrdersByCustomer,
         getOrdersBySeller,
         getSellerMetrics,

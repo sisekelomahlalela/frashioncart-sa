@@ -88,7 +88,12 @@ function slugify(s: string) {
 function SellerDashboard() {
   const { user, logout, updateProfile } = useAuth();
   const { byBrandOwner, addProduct, updateProduct, removeProduct } = useProducts();
-  const { getOrdersBySeller, getSellerMetrics, updateOrderItemStatus } = useOrders();
+  const {
+    getOrdersBySeller,
+    getSellerMetrics,
+    updateOrderItemStatus,
+    markCodPaymentCollected,
+  } = useOrders();
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("overview");
   const [showProductForm, setShowProductForm] = useState<boolean | null>(null);
@@ -348,9 +353,24 @@ function SellerDashboard() {
                       <div key={order.id} className="border border-border bg-card p-6 space-y-4">
                         <div className="flex flex-wrap justify-between items-center border-b border-border pb-4 gap-4">
                           <div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                               <span className="font-mono text-sm font-medium">
                                 {order.orderNumber}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 text-[10px] uppercase tracking-wider font-semibold rounded-xs ${
+                                  order.paymentMethod === "cod"
+                                    ? order.paymentStatus === "paid"
+                                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                      : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                                    : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                }`}
+                              >
+                                {order.paymentMethod === "cod"
+                                  ? order.paymentStatus === "paid"
+                                    ? "COD · Cash Collected ✓"
+                                    : "COD · Awaiting Collection"
+                                  : `${order.paymentMethod.toUpperCase()} · Paid`}
                               </span>
                               <span className="text-xs text-muted-foreground">
                                 Placed {new Date(order.placedAt).toLocaleDateString("en-ZA")}
@@ -431,6 +451,21 @@ function SellerDashboard() {
                             </div>
                           ))}
                         </div>
+
+                        {order.paymentMethod === "cod" && order.paymentStatus === "pending" && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border text-xs">
+                            <div className="text-muted-foreground">
+                              Courier Cash Transit: Collect <strong>{formatZAR(order.totalAmount)}</strong> upon parcel delivery.
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void markCodPaymentCollected(order.id)}
+                              className="inline-flex items-center gap-1.5 border border-primary/40 bg-primary/10 text-primary px-3 py-1.5 text-xs font-medium uppercase tracking-wider hover:bg-primary hover:text-primary-foreground transition-colors"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Cash Collected
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

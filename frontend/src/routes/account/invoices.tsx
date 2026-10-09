@@ -48,7 +48,7 @@ function InvoicesPage() {
                     <div className="eyebrow">Official Tax Invoice</div>
                     <div className="font-mono text-base font-semibold">{order.orderNumber}</div>
                     <div className="text-xs text-muted-foreground mt-0.5">
-                      Issue Date: {new Date(order.placedAt).toLocaleDateString("en-ZA")} · VAT Reg No: 4900192831
+                      Issue Date: {new Date(order.placedAt).toLocaleDateString("en-ZA")} · VAT Reg No: 4900192831 · {order.paymentMethod === "cod" ? "Cash on Delivery" : order.paymentMethod.toUpperCase()} ({order.paymentStatus === "paid" ? "Paid" : "Pending Courier Collection"})
                     </div>
                   </div>
                   <button
@@ -127,7 +127,11 @@ function InvoicesPage() {
                       </div>
                     )}
                     <div className="flex justify-between text-sm font-semibold text-foreground pt-2 border-t border-border">
-                      <span>Total Paid (Incl. 15% VAT)</span>
+                      <span>
+                        {order.paymentMethod === "cod" && order.paymentStatus === "pending"
+                          ? "Amount Payable on Delivery (Incl. 15% VAT)"
+                          : "Total Paid (Incl. 15% VAT)"}
+                      </span>
                       <span className="font-mono">{formatZAR(order.totalAmount)}</span>
                     </div>
                   </div>
