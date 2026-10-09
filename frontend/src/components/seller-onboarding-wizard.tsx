@@ -17,6 +17,7 @@ import {
   type SellerDocument,
 } from "@/lib/seller-applications";
 import { Wordmark } from "@/components/wordmark";
+import { ImageUploadField } from "@/components/image-upload-field";
 
 const STEPS = [
   "Account",
@@ -968,17 +969,19 @@ function StepContent({
               )
             }
           />
-          <TextField
-            label="Store logo path (local)"
-            type="url"
+          <ImageUploadField
+            label="Store logo"
             value={textValue(draft.storeDetails, "logo_url")}
             onChange={(value) => setStore("logo_url", value)}
+            aspectRatioLabel="Recommended: Square 1:1 (min 400×400px)"
+            previewHeightClass="h-28"
           />
-          <TextField
-            label="Store banner path (local)"
-            type="url"
+          <ImageUploadField
+            label="Store banner"
             value={textValue(draft.storeDetails, "banner_url")}
             onChange={(value) => setStore("banner_url", value)}
+            aspectRatioLabel="Recommended: Landscape 3:1 (min 1200×400px)"
+            previewHeightClass="h-36"
           />
           <TextField
             label="Shipping / fulfillment information"

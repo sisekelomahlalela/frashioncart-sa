@@ -1,11 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, CircleCheck, Clock3, FileClock, LoaderCircle } from "lucide-react";
+import { ArrowRight, CircleCheck, Clock3, FileClock, LoaderCircle, Download } from "lucide-react";
 import { RequireRole } from "@/components/require-role";
 import { Wordmark } from "@/components/wordmark";
 import { useAuth } from "@/lib/auth-store";
 import { loadMySellerApplication, sellerApplicationStatusLabel } from "@/lib/seller-applications";
 import type { SellerApplication } from "@/lib/seller-applications";
+import { printSellerApplicationPdf } from "@/lib/seller-application-pdf";
 
 export const Route = createFileRoute("/seller/application")({
   head: () => ({ meta: [{ title: "Seller application status — FrashionCart" }] }),
@@ -151,30 +152,39 @@ function SellerApplicationStatus() {
             </p>
           </div>
         )}
-        {status === "action_required" && (
-          <Link
-            to="/seller/onboarding"
-            className="mt-7 inline-flex min-h-12 items-center gap-2 bg-foreground px-5 text-sm text-background"
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          {status === "action_required" && (
+            <Link
+              to="/seller/onboarding"
+              className="inline-flex min-h-12 items-center gap-2 bg-foreground px-5 text-sm text-background"
+            >
+              Continue application <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
+          {!application && !status && (
+            <Link
+              to="/seller/onboarding"
+              className="inline-flex min-h-12 items-center gap-2 bg-foreground px-5 text-sm text-background"
+            >
+              Start seller application <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => printSellerApplicationPdf(application, user)}
+            className="inline-flex min-h-12 items-center gap-2 bg-card border border-border px-5 text-sm font-medium hover:bg-secondary transition-colors"
           >
-            Continue application <ArrowRight className="h-4 w-4" />
-          </Link>
-        )}
-        {!application && !status && (
-          <Link
-            to="/seller/onboarding"
-            className="mt-7 inline-flex min-h-12 items-center gap-2 bg-foreground px-5 text-sm text-background"
+            <Download className="h-4 w-4 text-primary" /> Download Application PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="min-h-12 border border-border px-5 text-sm hover:bg-secondary transition-colors"
+            disabled={loading}
           >
-            Start seller application <ArrowRight className="h-4 w-4" />
-          </Link>
-        )}
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          className="ml-3 mt-7 min-h-12 border border-border px-5 text-sm hover:bg-secondary"
-          disabled={loading}
-        >
-          Refresh status
-        </button>
+            Refresh status
+          </button>
+        </div>
       </section>
     </main>
   );

@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
+import { ImageUploadField } from "@/components/image-upload-field";
 
 export const Route = createFileRoute("/seller/")({
   head: () => ({ meta: [{ title: "Seller dashboard — FrashionCart S.A" }] }),
@@ -1149,8 +1150,8 @@ function SettingsTab({
   initial,
   onSave,
 }: {
-  initial: { brandName: string; brandTagline: string; brandLocation: string };
-  onSave: (v: { brandName: string; brandTagline: string; brandLocation: string }) => void;
+  initial: { brandName: string; brandTagline: string; brandLocation: string; logoUrl?: string; bannerUrl?: string };
+  onSave: (v: { brandName: string; brandTagline: string; brandLocation: string; logoUrl?: string; bannerUrl?: string }) => void;
 }) {
   const [v, setV] = useState(initial);
   const [saved, setSaved] = useState(false);
@@ -1182,6 +1183,24 @@ function SettingsTab({
           value={v.brandLocation}
           onChange={(e) => setV({ ...v, brandLocation: e.target.value })}
         />
+
+        <div className="border-t border-border pt-4 space-y-5">
+          <div className="eyebrow mb-2">Store Branding & Visuals</div>
+          <ImageUploadField
+            label="Store Logo"
+            value={v.logoUrl}
+            onChange={(val) => setV({ ...v, logoUrl: val })}
+            aspectRatioLabel="Square 1:1 (min 400×400px)"
+            previewHeightClass="h-28"
+          />
+          <ImageUploadField
+            label="Store Banner"
+            value={v.bannerUrl}
+            onChange={(val) => setV({ ...v, bannerUrl: val })}
+            aspectRatioLabel="Landscape 3:1 (min 1200×400px)"
+            previewHeightClass="h-36"
+          />
+        </div>
 
         <div className="border-t border-border pt-4">
           <div className="eyebrow mb-3">Banking & Payout Details (South Africa)</div>

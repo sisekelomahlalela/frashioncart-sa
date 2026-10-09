@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
 import { AccountLayout, ThemeOptions } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 import { useTheme } from "@/lib/theme-store";
@@ -13,6 +14,15 @@ export const Route = createFileRoute("/account/settings/appearance")({
 });
 
 function AppearancePage() {
+  const [locale, setLocale] = useState("en-ZA");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("frashioncart.locale");
+      if (saved) setLocale(saved);
+    } catch {}
+  }, []);
+
   const {
     largeText,
     setLargeText,
@@ -60,15 +70,41 @@ function AppearancePage() {
         </section>
 
         <section>
-          <h2 className="font-display text-2xl">Regional Language</h2>
-          <div className="mt-4 max-w-sm">
-            <label className="eyebrow mb-1.5 block">Locale & Currency</label>
-            <select className="w-full border-b border-border bg-transparent py-2.5 text-sm outline-none focus:border-foreground">
-              <option>English (South Africa) · ZAR (R)</option>
-              <option>isiZulu (South Africa) · ZAR (R)</option>
-              <option>isiXhosa (South Africa) · ZAR (R)</option>
-              <option>Afrikaans (South Africa) · ZAR (R)</option>
+          <h2 className="font-display text-2xl">Regional Language & Currency</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            FrashionCart is engineered specifically for the South African fashion ecosystem.
+          </p>
+          <div className="mt-5 max-w-md space-y-3">
+            <label htmlFor="locale-select" className="eyebrow block">
+              Locale & Currency
+            </label>
+            <select
+              id="locale-select"
+              value={locale}
+              onChange={(e) => {
+                setLocale(e.target.value);
+                try {
+                  localStorage.setItem("frashioncart.locale", e.target.value);
+                } catch {}
+              }}
+              className="w-full border border-border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-foreground transition-colors"
+            >
+              <option value="en-ZA" className="bg-card text-foreground">
+                English (South Africa) · ZAR (R) — Primary
+              </option>
+              <option value="zu-ZA" className="bg-card text-foreground">
+                isiZulu (South Africa) · ZAR (R)
+              </option>
+              <option value="xh-ZA" className="bg-card text-foreground">
+                isiXhosa (South Africa) · ZAR (R)
+              </option>
+              <option value="af-ZA" className="bg-card text-foreground">
+                Afrikaans (South Africa) · ZAR (R)
+              </option>
             </select>
+            <p className="text-xs text-muted-foreground leading-5">
+              All marketplace catalog pricing, VAT breakdowns (15%), and PayFast/OZOW checkouts are natively settled in South African Rand (ZAR · R).
+            </p>
           </div>
         </section>
       </div>

@@ -99,6 +99,24 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){
+              try {
+                var p = JSON.parse(localStorage.getItem("frashioncart.preferences") || "{}");
+                var m = p.mode || "light";
+                var isDark = m === "dark" || (m === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+                var el = document.documentElement;
+                el.classList.toggle("dark", isDark);
+                el.classList.toggle("light", !isDark);
+                if (p.accent) el.setAttribute("data-accent", p.accent);
+                if (p.largeText) el.classList.add("large-text");
+                if (p.highContrast) el.classList.add("high-contrast");
+                if (p.reducedMotion) el.classList.add("reduced-motion");
+              } catch(e) {}
+            })();`,
+          }}
+        />
       </head>
       <body>
         {children}
