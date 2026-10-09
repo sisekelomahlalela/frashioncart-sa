@@ -776,6 +776,17 @@ function CartPage() {
               >
                 {isSubmitting ? "Saving local order…" : "Save demo order"}
               </button>
+
+              <p className="mt-3 text-center text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                By completing your order, you agree to our{" "}
+                <Link to="/terms" className="underline underline-offset-2 hover:text-foreground">
+                  Terms
+                </Link>{" "}
+                &{" "}
+                <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">
+                  Privacy Policy
+                </Link>
+              </p>
             </div>
           </div>
         </div>

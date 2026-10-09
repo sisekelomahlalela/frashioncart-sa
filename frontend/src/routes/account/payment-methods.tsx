@@ -349,10 +349,14 @@ function PaymentMethodsPage() {
 
         {/* Security Footnote */}
         <div className="border border-border p-5 bg-card flex items-start gap-3 text-xs text-muted-foreground">
-          <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+          <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
           <div>
-            <span className="font-medium text-foreground block mb-0.5">PCI-DSS Level 1 Compliant</span>
-            All transactions are routed through tokenized banking gateways in South Africa. FrashionCart never holds or views your private financial credentials.
+            <span className="font-medium text-foreground block mb-0.5">PCI-DSS Compliant Payment Infrastructure</span>
+            All card transactions are tokenized directly by PCI-DSS certified payment processors (PayFast & Yoco). FrashionCart does not store raw credit card numbers or CVV security codes. For full details on how we safeguard your data, view our{" "}
+            <Link to="/privacy" className="text-primary underline font-medium">
+              Privacy Policy
+            </Link>
+            .
           </div>
         </div>
       </div>

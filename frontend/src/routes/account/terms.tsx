@@ -29,9 +29,10 @@ const POLICIES = [
     title: "Privacy Policy & POPIA Notice",
     icon: ShieldCheck,
     summary: "How we collect, protect, and process personal data in accordance with Act No. 4 of 2013.",
-    content: `1. Information We Collect: We collect recipient names, delivery addresses, email addresses, and phone numbers strictly for order fulfillment, delivery tracking, and invoicing.
-2. Zero Raw Payment Storage: Payment credentials are tokenized directly via PCI-DSS Level 1 payment processors (PayFast / Yoco). FrashionCart never records nor stores raw credit card or CVV details.
-3. Your POPIA Rights: You retain the right to access, export, update, or request deletion of your personal profile data at any time via your account settings.`,
+    content: `1. Lawful Processing & Purpose: We collect contact details, physical delivery addresses, and transaction records solely to process orders, coordinate seller dispatch, arrange courier delivery, and satisfy statutory tax and accounting duties.
+2. Trusted Service Providers: We never sell your personal information. Relevant data is shared strictly with essential operators (PayFast and Yoco for payment authorization; courier partners such as The Courier Guy and RAM for delivery; Google Cloud and Supabase for secure cloud infrastructure).
+3. Zero Raw Card Storage: Online payment credentials are tokenized directly through PCI-DSS Level 1 payment gateways. FrashionCart never records nor stores raw credit card PAN or CVV numbers.
+4. Your POPIA Rights: You retain the right to access, export your complete JSON data archive, update your personal profile, or request account deletion via Privacy & Security settings (subject to statutory 5-year tax record retention under South African law).`,
   },
   {
     id: "returns",

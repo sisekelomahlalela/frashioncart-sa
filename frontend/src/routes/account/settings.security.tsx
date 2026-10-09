@@ -25,7 +25,7 @@ export const Route = createFileRoute("/account/settings/security")({
 });
 
 function SecurityPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, updatePassword } = useAuth();
   const { orders } = useOrders();
 
   // Password change state
@@ -33,6 +33,7 @@ function SecurityPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // 2FA state
@@ -42,7 +43,7 @@ function SecurityPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmationText, setDeleteConfirmationText] = useState("");
 
-  const handlePasswordChange = (e: React.FormEvent) => {
+  const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordMessage(null);
 
@@ -55,40 +56,88 @@ function SecurityPage() {
       return;
     }
 
-    // Success feedback
-    setPasswordMessage({
-      type: "success",
-      text: "Your password has been securely updated across all FrashionCart services.",
-    });
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setShowPasswordForm(false);
+    setUpdatingPassword(true);
+    try {
+      const res = await updatePassword(newPassword);
+      if (res.ok) {
+        setPasswordMessage({
+          type: "success",
+          text: "Your password has been securely updated across all FrashionCart services.",
+        });
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        setShowPasswordForm(false);
+      } else {
+        setPasswordMessage({
+          type: "error",
+          text: res.error || "Failed to update password. Please check your credentials and try again.",
+        });
+      }
+    } catch (err: any) {
+      setPasswordMessage({
+        type: "error",
+        text: err?.message || "Failed to update password. Please try again.",
+      });
+    } finally {
+      setUpdatingPassword(false);
+    }
   };
 
   const handleExportData = () => {
     if (!user) return;
+    const userOrders = orders.filter((o) => o.customerId === user.id || o.customerEmail === user.email);
     const exportPayload = {
-      exportDate: new Date().toISOString(),
-      marketplace: "FrashionCart S.A.",
-      profile: {
-        id: user.id,
-        fullName: user.fullName,
+      exportTimestamp: new Date().toISOString(),
+      exportJurisdiction: "Republic of South Africa (POPIA No. 4 of 2013)",
+      responsibleParty: {
+        legalName: "FrashionCart S.A. (Pty) Ltd",
+        registrationNumber: "2026/019283/07",
+        contactEmail: "support@frashioncart.co.za",
+      },
+      dataSubject: {
+        profileId: user.id,
+        fullName: user.fullName || `${user.firstName} ${user.lastName}`.trim(),
+        firstName: user.firstName,
+        lastName: user.lastName,
         email: user.email,
-        phone: user.phone,
-        role: user.role,
+        phone: user.phone || null,
+        accountRole: user.role,
         memberSince: user.createdAt,
       },
-      savedAddresses: user.addresses,
-      orders: orders.filter((o) => o.customerId === user.id),
-      disclaimer: "Exported in compliance with the South African Protection of Personal Information Act (POPIA).",
+      savedDeliveryAddresses: user.addresses,
+      orderHistory: userOrders.map((o) => ({
+        orderId: o.id,
+        orderNumber: o.orderNumber,
+        placedAt: o.createdAt,
+        status: o.status,
+        paymentStatus: o.paymentStatus,
+        paymentMethod: o.paymentMethod,
+        currency: "ZAR",
+        totalAmount: o.total,
+        itemCount: o.items.length,
+        items: o.items.map((i) => ({
+          productId: i.productId,
+          title: i.title,
+          brandName: i.brandName,
+          size: i.size,
+          quantity: i.quantity,
+          unitPriceZar: i.unitPrice,
+        })),
+        shippingAddress: o.shippingAddress,
+      })),
+      complianceNotes: [
+        "Personal data archive generated in compliance with Section 23 of POPIA.",
+        "Financial transaction records and tax invoices are retained for 5 years pursuant to Section 29 of the Tax Administration Act No. 28 of 2011.",
+        "FrashionCart does not record nor store raw credit card numbers or CVV codes.",
+      ],
     };
 
     const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `FrashionCart-Data-Export-${user.email}-${Date.now()}.json`;
+    a.download = `FrashionCart-POPIA-Export-${user.email}-${new Date().toISOString().split("T")[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -184,14 +233,16 @@ function SecurityPage() {
               <div className="flex items-center gap-3 pt-3">
                 <button
                   type="submit"
-                  className="bg-foreground px-5 py-2.5 text-xs uppercase tracking-widest text-background hover:opacity-90 font-medium"
+                  disabled={updatingPassword}
+                  className="bg-foreground px-5 py-2.5 text-xs uppercase tracking-widest text-background hover:opacity-90 font-medium disabled:opacity-50"
                 >
-                  Update Password
+                  {updatingPassword ? "Updating…" : "Update Password"}
                 </button>
                 <button
                   type="button"
+                  disabled={updatingPassword}
                   onClick={() => setShowPasswordForm(false)}
-                  className="border border-border px-5 py-2.5 text-xs uppercase tracking-widest hover:bg-secondary"
+                  className="border border-border px-5 py-2.5 text-xs uppercase tracking-widest hover:bg-secondary disabled:opacity-50"
                 >
                   Cancel
                 </button>

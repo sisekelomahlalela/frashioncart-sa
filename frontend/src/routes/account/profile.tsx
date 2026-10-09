@@ -203,13 +203,29 @@ function ProfilePage() {
           </div>
         </form>
 
-        {/* Security & Access Notice */}
-        <div className="border border-border p-5 bg-muted/20 text-xs space-y-2">
-          <div className="flex items-center gap-2 font-medium">
-            <ShieldCheck className="h-4 w-4 text-primary" /> POPIA & Security Compliance
+        {/* POPIA & Privacy Notice */}
+        <div className="border border-border p-5 bg-muted/20 text-xs space-y-2.5">
+          <div className="flex items-center gap-2 font-medium text-foreground">
+            <ShieldCheck className="h-4 w-4 text-primary" /> POPIA & PRIVACY
           </div>
           <p className="text-muted-foreground leading-relaxed">
-            Your personal information is stored securely in compliance with the South African Protection of Personal Information Act (POPIA). We never sell your personal information to third parties.
+            FrashionCart S.A. respects your privacy and handles your personal information in accordance with applicable South African data protection law, including POPIA.
+          </p>
+          <p className="text-muted-foreground leading-relaxed">
+            We do not sell your personal information. To operate our marketplace, we may share relevant information with trusted service providers, such as payment processors, delivery partners, and technology providers, where necessary for the services they perform.
+          </p>
+          <p className="text-muted-foreground leading-relaxed">
+            We limit information sharing to what is reasonably necessary for the relevant purpose and apply appropriate safeguards to protect personal information. Your information may also be disclosed where required or permitted by applicable law.
+          </p>
+          <p className="text-muted-foreground leading-relaxed pt-1">
+            For details about the information we collect, how we use and share it, how long we retain it, and how you can exercise your privacy rights, please read our{" "}
+            <Link
+              to="/privacy"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Privacy Policy
+            </Link>
+            .
           </p>
         </div>
       </div>

@@ -1,8 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 import { useAuth, type Address } from "@/lib/auth-store";
-import { MapPin, Plus, Edit2, Trash2, CheckCircle2, Star } from "lucide-react";
+import { MapPin, Plus, Edit2, Trash2, CheckCircle2, Star, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { type FieldErrors } from "@shared/validation";
 
@@ -425,6 +425,18 @@ function AddressesPage() {
               );
             })
           )}
+        </div>
+
+        {/* Delivery Data Privacy Notice */}
+        <div className="border border-border p-4 bg-muted/10 text-xs text-muted-foreground flex items-start sm:items-center gap-3">
+          <ShieldCheck className="h-4 w-4 text-primary shrink-0 mt-0.5 sm:mt-0" />
+          <p>
+            Delivery details are shared strictly with the independent designer and verified courier partner assigned to fulfill each order. Learn more in our{" "}
+            <Link to="/privacy" className="text-primary underline font-medium">
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </div>
       </div>
     </AccountLayout>

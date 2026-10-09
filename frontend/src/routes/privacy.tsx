@@ -1,175 +1,198 @@
-const LAST_UPDATED = "3 October 2026";
+const LAST_UPDATED = "October 2026";
 
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { ShieldCheck, Lock, Truck, CreditCard, Server, Mail, UserCheck, AlertCircle } from "lucide-react";
 
 export const Route = createFileRoute("/privacy")({
-  head: () => ({ meta: [{ title: "Privacy Policy — FrashionCart S.A" }] }),
+  head: () => ({ meta: [{ title: "Privacy Policy & POPIA Notice — FrashionCart S.A" }] }),
   component: PrivacyPolicy,
 });
 
 function PrivacyPolicy() {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <SiteHeader />
       <main className="flex-1 py-16 px-6 md:px-10">
         <div className="mx-auto max-w-4xl">
-          <header className="mb-10">
-            <p className="mb-3 text-sm font-medium uppercase tracking-[0.2em] text-muted-foreground">
-              Legal
+          <header className="mb-12 border-b border-border pb-8">
+            <div className="eyebrow mb-3 text-primary">Data Protection & Legal Governance</div>
+            <h1 className="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.05]">
+              Privacy Policy & POPIA Notice
+            </h1>
+            <p className="mt-4 text-sm text-muted-foreground">
+              Last updated: {LAST_UPDATED} · FrashionCart S.A. (Pty) Ltd (Reg. 2026/019283/07)
             </p>
-            <h1 className="font-display text-4xl md:text-5xl">Privacy Policy</h1>
-            <p className="mt-4 text-base text-muted-foreground">Last updated: {LAST_UPDATED}</p>
           </header>
 
-          <div className="prose prose-sm md:prose-base prose-neutral dark:prose-invert max-w-none space-y-8">
-            <section>
-              <p>
-                FrashionCart S.A. (“FrashionCart”, “we”, “our”, or “us”) is committed to protecting
-                the privacy and personal information of customers, sellers, visitors, and other users
-                of our website, mobile applications, and related services (“Platform”). This Privacy
-                Policy explains how we collect, use, store, disclose, and protect personal
-                information in accordance with applicable laws, including the Protection of Personal
-                Information Act, 2013 (POPIA), where applicable.
+          <div className="prose prose-sm md:prose-base prose-neutral dark:prose-invert max-w-none space-y-10">
+            {/* Overview Box */}
+            <div className="border border-border bg-muted/20 p-6 rounded-sm text-xs leading-relaxed space-y-3">
+              <div className="flex items-center gap-2 font-medium text-foreground text-sm">
+                <ShieldCheck className="h-4 w-4 text-primary" /> Commitment to Privacy & Lawful Processing
+              </div>
+              <p className="text-muted-foreground">
+                FrashionCart S.A. (“FrashionCart”, “we”, “our”, or “us”) operates a curated South African multi-vendor fashion marketplace. We respect your privacy and process personal information in strict compliance with the South African Protection of Personal Information Act No. 4 of 2013 (POPIA), the Electronic Communications and Transactions Act No. 25 of 2002 (ECTA), and the Consumer Protection Act No. 68 of 2008 (CPA).
               </p>
+              <p className="text-muted-foreground">
+                <strong>We do not sell your personal information.</strong> We share relevant personal information only with verified service providers (such as payment gateways, logistics partners, and cloud infrastructure) to the extent strictly necessary to operate the marketplace, deliver purchases, and fulfill statutory tax and legal duties.
+              </p>
+            </div>
+
+            {/* 1. Information We Collect */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">1. Categories of Personal Information We Collect</h2>
+              <p>Depending on how you interact with FrashionCart as a customer, designer, or visitor, we collect and process the following categories of information:</p>
+              
+              <div className="grid gap-4 sm:grid-cols-2 not-prose my-6">
+                <div className="border border-border bg-card p-5 rounded-sm">
+                  <div className="flex items-center gap-2 font-medium text-sm text-foreground mb-2">
+                    <UserCheck className="h-4 w-4 text-primary" /> Account & Identity Information
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    First name, last name, email address, contact telephone number, authentication credentials (managed securely through Firebase Auth), and account role (customer or seller).
+                  </p>
+                </div>
+
+                <div className="border border-border bg-card p-5 rounded-sm">
+                  <div className="flex items-center gap-2 font-medium text-sm text-foreground mb-2">
+                    <Truck className="h-4 w-4 text-primary" /> Delivery & Physical Address Data
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Recipient name, delivery phone number, street address, suburb, city, province, postal code, and specific delivery instructions for courier fulfillment.
+                  </p>
+                </div>
+
+                <div className="border border-border bg-card p-5 rounded-sm">
+                  <div className="flex items-center gap-2 font-medium text-sm text-foreground mb-2">
+                    <CreditCard className="h-4 w-4 text-primary" /> Orders & Transaction References
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Order numbers, purchased items, sizing selections, invoice amounts in ZAR, payment method choice, and payment gateway transaction references. <em>We never store raw credit card numbers or CVV codes on our servers.</em>
+                  </p>
+                </div>
+
+                <div className="border border-border bg-card p-5 rounded-sm">
+                  <div className="flex items-center gap-2 font-medium text-sm text-foreground mb-2">
+                    <Server className="h-4 w-4 text-primary" /> Designer & Merchant Records
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    For sellers: Legal registered entity name, CIPC company registration number, SARS tax/VAT number, store lookbook images, and masked banking settlement details.
+                  </p>
+                </div>
+              </div>
             </section>
 
-            <section>
-              <h2>1. Information We Collect</h2>
-              <p>We may collect personal information in the following ways:</p>
-              <ul>
-                <li>information you provide directly when creating an account or placing an order;</li>
-                <li>contact details such as your name, email address, phone number, and address;</li>
-                <li>account and profile information, including preferences and login information;</li>
-                <li>transaction details, including purchases, payments, delivery information, and order history;</li>
-                <li>communications with us, such as support requests, reviews, and messages;</li>
-                <li>device and browser information, including IP address, cookies, and usage data; and</li>
-                <li>business information for sellers, such as legal entity details, tax information, banking details, and compliance records.</li>
+            {/* 2. Purposes of Processing */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">2. Purposes of Data Processing</h2>
+              <p>We process your personal information for lawful and specific marketplace purposes, including:</p>
+              <ul className="list-disc pl-5 space-y-1.5 text-muted-foreground">
+                <li><strong>Order Fulfillment & Delivery:</strong> Enabling independent designers to prepare your garments and dispatch them via nationwide courier partners.</li>
+                <li><strong>Payment & Settlement Processing:</strong> Authorizing transactions, issuing tax invoices, processing refunds, and managing seller payout disbursements.</li>
+                <li><strong>Customer Support & Dispute Resolution:</strong> Responding to buyer inquiries, order tracking assistance, and facilitating returns or size exchanges.</li>
+                <li><strong>Platform Security & Fraud Prevention:</strong> Authenticating users, securing login sessions, detecting unauthorized access, and verifying seller applications.</li>
+                <li><strong>Legal & Tax Compliance:</strong> Maintaining financial transaction records in accordance with South African tax laws (SARS) and the Companies Act.</li>
               </ul>
             </section>
 
-            <section>
-              <h2>2. How We Use Personal Information</h2>
-              <p>We use personal information to:</p>
-              <ul>
-                <li>provide and improve the Platform and our services;</li>
-                <li>process and fulfil orders;</li>
-                <li>support customer service, order updates, and dispute resolution;</li>
-                <li>verify identity and prevent fraud, abuse, or unauthorized activity;</li>
-                <li>facilitate payment processing and compliance checks;</li>
-                <li>manage seller accounts, listings, payouts, and legal obligations;</li>
-                <li>send service, transactional, and promotional communications where permitted by law; and</li>
-                <li>analyse trends and improve the functionality, security, and user experience of the Platform.</li>
+            {/* 3. Third-Party Service Providers & Operators */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">3. Third-Party Service Providers (Operators)</h2>
+              <p>
+                To provide our multi-vendor service, we partner with specialized third-party operators who process information on our behalf under strict confidentiality and security standards:
+              </p>
+              <ul className="list-disc pl-5 space-y-2 text-muted-foreground">
+                <li>
+                  <strong>Payment Gateways (PayFast & Yoco):</strong> When you pay online, payment credentials are sent directly to PCI-DSS Level 1 certified gateways. FrashionCart receives only encrypted transaction tokens and payment confirmation status.
+                </li>
+                <li>
+                  <strong>Logistics & Courier Partners (e.g. The Courier Guy, RAM Couriers):</strong> We share recipient names, delivery addresses, and contact numbers strictly to execute door-to-door physical delivery and returns collection.
+                </li>
+                <li>
+                  <strong>Cloud Infrastructure & Database (Google Cloud / Firebase & Supabase):</strong> We use managed cloud databases and identity providers to securely store customer accounts, encrypted credentials, and transaction records with Row Level Security (RLS).
+                </li>
+                <li>
+                  <strong>Transactional Communications (Resend):</strong> We use transactional email dispatch to send order receipts, password recovery links, and seller status notifications.
+                </li>
               </ul>
             </section>
 
-            <section>
-              <h2>3. Cookies and Tracking Technologies</h2>
-              <p>
-                We may use cookies, web beacons, and similar technologies to personalise your
-                experience, remember your preferences, analyse traffic, and improve security. These
-                technologies may collect device information, browsing activity, and interactions with
-                the Platform. You can control cookies through your browser settings, although certain
-                features may not work correctly if cookies are disabled.
+            {/* 4. Seller & Buyer Information Sharing */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">4. Information Sharing Between Buyers and Sellers</h2>
+              <p className="text-muted-foreground leading-relaxed">
+                FrashionCart is a multi-vendor marketplace where independent designers fulfill their own orders. When you place an order, the relevant seller receives only the information necessary to fulfill that order: the recipient’s name, delivery address, contact phone number, and ordered products. Sellers are contractually prohibited from using buyer information for unsolicited marketing or unauthorized purposes.
               </p>
             </section>
 
-            <section>
-              <h2>4. Payment and Transaction Information</h2>
-              <p>
-                Payment information is processed through secure third-party payment providers. We do
-                not ordinarily store raw card details on our servers. We may retain transaction
-                records, payment status, and related references required to complete orders and comply
-                with legal and financial obligations.
+            {/* 5. Data Retention & Statutory Duties */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">5. Data Retention & Statutory Accounting Obligations</h2>
+              <p className="text-muted-foreground leading-relaxed">
+                We retain personal information for as long as your account remains active or as needed to provide you with marketplace services. In compliance with Section 29 of the South African Tax Administration Act No. 28 of 2011 and the Companies Act No. 71 of 2008, financial records, tax invoices, and order transaction archives are legally required to be preserved for a minimum period of <strong>5 (five) years</strong>, even if a user requests account deletion.
               </p>
             </section>
 
-            <section>
-              <h2>5. Seller Information</h2>
-              <p>
-                If you sell on FrashionCart, we may collect and process business information needed to
-                manage your account, list products, verify identity, process payouts, maintain
-                compliance, and support our operations. This may include contact information, legal
-                entity details, banking details, tax information, and documents relevant to your
-                business profile.
+            {/* 6. Security Safeguards */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">6. Technical & Organisational Security Safeguards</h2>
+              <p className="text-muted-foreground leading-relaxed">
+                FrashionCart applies comprehensive administrative, physical, and technical safeguards to protect your personal data against loss, theft, and unauthorized access. These measures include TLS/SSL in-transit encryption, database Row Level Security policies, tokenized authentication sessions, and secure server headers.
+              </p>
+              <div className="border-l-2 border-amber-500 bg-amber-50/50 dark:bg-amber-950/20 p-4 text-xs text-muted-foreground leading-relaxed">
+                <strong>Important Notice:</strong> While we maintain rigorous industry-standard security protocols, no internet transmission or electronic data storage method is 100% impenetrable. We encourage users to maintain unique, confidential account passwords.
+              </div>
+            </section>
+
+            {/* 7. Cross-Border / Transborder Transfers */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">7. International & Transborder Data Flows</h2>
+              <p className="text-muted-foreground leading-relaxed">
+                Certain technology infrastructure (such as Google Cloud / Firebase and Supabase) may utilize secure servers located outside South Africa. In accordance with Section 72 of POPIA, we ensure that any cross-border transfer of personal information is subject to binding agreements or legal frameworks providing an adequate level of data protection substantially similar to POPIA.
               </p>
             </section>
 
-            <section>
-              <h2>6. Disclosure of Information</h2>
-              <p>
-                We may share personal information with third parties where necessary to provide our
-                services, including payment processors, logistics providers, customer support tools,
-                fraud detection systems, analytics providers, and professional advisers. We may also
-                disclose information where required by law, court order, or regulatory request, or where
-                needed to protect the rights, safety, or security of FrashionCart, our users, or the
-                public.
-              </p>
+            {/* 8. Your Data Rights Under POPIA */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">8. Your POPIA Rights & Self-Service Account Tools</h2>
+              <p className="text-muted-foreground leading-relaxed">Under the Protection of Personal Information Act, you have the right to:</p>
+              <ul className="list-disc pl-5 space-y-1.5 text-muted-foreground">
+                <li><strong>Access Your Information (Section 23):</strong> Request confirmation of what personal information we hold about you. You can instantly download your complete data archive in JSON format via your <Link to="/account/settings/security" className="text-primary underline font-medium">Privacy & Security settings</Link>.</li>
+                <li><strong>Correct or Rectify Details (Section 24):</strong> Update your name, phone number, and delivery addresses at any time directly in your <Link to="/account/profile" className="text-primary underline font-medium">Personal details</Link> page.</li>
+                <li><strong>Request Deletion (Section 24):</strong> Request deletion of your personal account data, subject to lawful statutory retention requirements for financial and tax records.</li>
+                <li><strong>Object to Processing (Section 11(3)):</strong> Object to the processing of personal information on reasonable grounds.</li>
+              </ul>
             </section>
 
-            <section>
-              <h2>7. Data Security and Retention</h2>
-              <p>
-                We implement reasonable technical and organisational safeguards designed to protect the
-                personal information we process against unauthorised access, loss, misuse, or
-                disclosure. However, no system is completely secure, and we cannot guarantee absolute
-                security. We retain personal information only for as long as necessary to fulfil the
-                purposes for which it was collected, comply with legal obligations, resolve disputes,
-                and enforce our agreements.
+            {/* 9. Information Regulator Contact */}
+            <section className="space-y-4">
+              <h2 className="font-display text-2xl text-foreground">9. Information Regulator & Complaints</h2>
+              <p className="text-muted-foreground leading-relaxed">
+                If you have concerns about how we handle your personal information, you have the right under POPIA to lodge a complaint with the South African Information Regulator:
               </p>
+              <div className="border border-border bg-card p-5 rounded-sm text-xs space-y-1.5 text-muted-foreground">
+                <p className="font-medium text-foreground text-sm">The Information Regulator (South Africa)</p>
+                <p>JD House, 27 Stiemens Street, Braamfontein, Johannesburg, 2001</p>
+                <p>Complaints email: <a href="mailto:POPIAComplaints@inforegulator.org.za" className="text-primary underline">POPIAComplaints@inforegulator.org.za</a></p>
+                <p>General inquiries: <a href="mailto:enquiries@inforegulator.org.za" className="text-primary underline">enquiries@inforegulator.org.za</a></p>
+                <p>Website: <a href="https://inforegulator.org.za" target="_blank" rel="noopener noreferrer" className="text-primary underline">https://inforegulator.org.za</a></p>
+              </div>
             </section>
 
-            <section>
-              <h2>8. Your Rights</h2>
-              <p>
-                Depending on your jurisdiction and applicable law, you may have rights to request
-                access to, correction of, deletion of, or restriction of processing of your personal
-                information. You may also have the right to object to certain processing, request
-                information about third-party disclosures, or withdraw consent where processing is based
-                on consent. To exercise these rights, please contact us using the details in this
-                policy.
+            {/* 10. Contact Us */}
+            <section className="space-y-4 border-t border-border pt-8">
+              <h2 className="font-display text-2xl text-foreground">10. Contacting FrashionCart</h2>
+              <p className="text-muted-foreground leading-relaxed">
+                For questions regarding this Privacy Policy, POPIA compliance, or to submit a formal data inquiry, please contact our support and compliance team:
               </p>
-            </section>
-
-            <section>
-              <h2>9. Third-Party Links and Services</h2>
-              <p>
-                The Platform may include links to or integrations with third-party websites, payment
-                providers, social platforms, or marketing tools. FrashionCart is not responsible for the
-                privacy practices or content of those third parties. We encourage you to review the
-                privacy policies of any third-party services you access through our Platform.
-              </p>
-            </section>
-
-            <section>
-              <h2>10. Children’s Privacy</h2>
-              <p>
-                Our Platform is not intended for children under the age of 18, and we do not knowingly
-                collect personal information from children without valid parental or guardian consent,
-                where required by law. If we become aware that a child’s personal information has been
-                collected without the required consent, we will take steps to delete it promptly.
-              </p>
-            </section>
-
-            <section>
-              <h2>11. Changes to This Policy</h2>
-              <p>
-                We may update this Privacy Policy from time to time to reflect changes in our
-                practices, legal obligations, or the Platform. Any updated version will be posted on
-                this page with a revised effective date. Continued use of the Platform after changes are
-                posted constitutes acceptance of the updated policy.
-              </p>
-            </section>
-
-            <section>
-              <h2>12. Contact Us</h2>
-              <p>
-                If you have any questions, concerns, or requests relating to this Privacy Policy or how
-                we handle your personal information, please contact FrashionCart through the official
-                support channels available on the Platform or via the contact details published on the
-                website.
-              </p>
+              <div className="text-xs space-y-1 text-muted-foreground">
+                <p><strong className="text-foreground">FrashionCart S.A. (Pty) Ltd</strong></p>
+                <p>Company Registration: 2026/019283/07</p>
+                <p>Email: <a href="mailto:support@frashioncart.co.za" className="text-primary underline">support@frashioncart.co.za</a></p>
+                <p>Operating Hubs: Cape Town & Johannesburg, Republic of South Africa</p>
+              </div>
             </section>
           </div>
         </div>

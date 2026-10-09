@@ -228,7 +228,22 @@ export async function loadSellerRequirements(_sellerType: SellerType, _country: 
   return {
     fields: [] as SellerFieldRequirement[],
     documents: [] as SellerDocumentRequirement[],
-    agreements: [] as SellerAgreement[],
+    agreements: [
+      {
+        id: "merchant_terms",
+        title: "FrashionCart Marketplace Merchant Terms",
+        version: "1.2",
+        is_required: true,
+        content_url: "/terms",
+      },
+      {
+        id: "privacy_and_popia",
+        title: "Seller Data Protection & POPIA Commitment",
+        version: "1.0",
+        is_required: true,
+        content_url: "/privacy",
+      },
+    ] as SellerAgreement[],
   };
 }
 
