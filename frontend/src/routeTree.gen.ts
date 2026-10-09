@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as R403RouteImport } from './routes/403'
 import { Route as AboutRouteImport } from './routes/about'
-import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BrandsRouteImport } from './routes/brands'
 import { Route as CartRouteImport } from './routes/cart'
@@ -23,6 +22,7 @@ import { Route as ShopRouteImport } from './routes/shop'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WishlistRouteImport } from './routes/wishlist'
+import { Route as AccountIndexRouteImport } from './routes/account.index'
 import { Route as AccountAddressesRouteImport } from './routes/account/addresses'
 import { Route as AccountCouponsRouteImport } from './routes/account/coupons'
 import { Route as AccountCreditsRouteImport } from './routes/account/credits'
@@ -34,7 +34,6 @@ import { Route as AccountPaymentMethodsRouteImport } from './routes/account/paym
 import { Route as AccountProfileRouteImport } from './routes/account/profile'
 import { Route as AccountReturnsRouteImport } from './routes/account/returns'
 import { Route as AccountReviewsRouteImport } from './routes/account/reviews'
-import { Route as AccountSettingsRouteImport } from './routes/account/settings'
 import { Route as AccountTermsRouteImport } from './routes/account/terms'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as BrandSlugRouteImport } from './routes/brand.$slug'
@@ -42,6 +41,7 @@ import { Route as ProductIdRouteImport } from './routes/product.$id'
 import { Route as SellerIndexRouteImport } from './routes/seller.index'
 import { Route as SellerApplicationRouteImport } from './routes/seller.application'
 import { Route as SellerOnboardingRouteImport } from './routes/seller.onboarding'
+import { Route as AccountSettingsIndexRouteImport } from './routes/account/settings.index'
 import { Route as AccountSettingsAppearanceRouteImport } from './routes/account/settings.appearance'
 import { Route as AccountSettingsNotificationsRouteImport } from './routes/account/settings.notifications'
 import { Route as AccountSettingsSecurityRouteImport } from './routes/account/settings.security'
@@ -59,11 +59,6 @@ const R403Route = R403RouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AccountRoute = AccountRouteImport.update({
-  id: '/account',
-  path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -116,70 +111,70 @@ const WishlistRoute = WishlistRouteImport.update({
   path: '/wishlist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountIndexRoute = AccountIndexRouteImport.update({
+  id: '/account/',
+  path: '/account/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccountAddressesRoute = AccountAddressesRouteImport.update({
-  id: '/addresses',
-  path: '/addresses',
-  getParentRoute: () => AccountRoute,
+  id: '/account/addresses',
+  path: '/account/addresses',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountCouponsRoute = AccountCouponsRouteImport.update({
-  id: '/coupons',
-  path: '/coupons',
-  getParentRoute: () => AccountRoute,
+  id: '/account/coupons',
+  path: '/account/coupons',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountCreditsRoute = AccountCreditsRouteImport.update({
-  id: '/credits',
-  path: '/credits',
-  getParentRoute: () => AccountRoute,
+  id: '/account/credits',
+  path: '/account/credits',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountGiftVouchersRoute = AccountGiftVouchersRouteImport.update({
-  id: '/gift-vouchers',
-  path: '/gift-vouchers',
-  getParentRoute: () => AccountRoute,
+  id: '/account/gift-vouchers',
+  path: '/account/gift-vouchers',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountHelpRoute = AccountHelpRouteImport.update({
-  id: '/help',
-  path: '/help',
-  getParentRoute: () => AccountRoute,
+  id: '/account/help',
+  path: '/account/help',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountInvoicesRoute = AccountInvoicesRouteImport.update({
-  id: '/invoices',
-  path: '/invoices',
-  getParentRoute: () => AccountRoute,
+  id: '/account/invoices',
+  path: '/account/invoices',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountOrdersRoute = AccountOrdersRouteImport.update({
-  id: '/orders',
-  path: '/orders',
-  getParentRoute: () => AccountRoute,
+  id: '/account/orders',
+  path: '/account/orders',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountPaymentMethodsRoute = AccountPaymentMethodsRouteImport.update({
-  id: '/payment-methods',
-  path: '/payment-methods',
-  getParentRoute: () => AccountRoute,
+  id: '/account/payment-methods',
+  path: '/account/payment-methods',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountProfileRoute = AccountProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => AccountRoute,
+  id: '/account/profile',
+  path: '/account/profile',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountReturnsRoute = AccountReturnsRouteImport.update({
-  id: '/returns',
-  path: '/returns',
-  getParentRoute: () => AccountRoute,
+  id: '/account/returns',
+  path: '/account/returns',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountReviewsRoute = AccountReviewsRouteImport.update({
-  id: '/reviews',
-  path: '/reviews',
-  getParentRoute: () => AccountRoute,
-} as any)
-const AccountSettingsRoute = AccountSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AccountRoute,
+  id: '/account/reviews',
+  path: '/account/reviews',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AccountTermsRoute = AccountTermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
-  getParentRoute: () => AccountRoute,
+  id: '/account/terms',
+  path: '/account/terms',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({
   id: '/login',
@@ -211,29 +206,33 @@ const SellerOnboardingRoute = SellerOnboardingRouteImport.update({
   path: '/seller/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountSettingsIndexRoute = AccountSettingsIndexRouteImport.update({
+  id: '/account/settings/',
+  path: '/account/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccountSettingsAppearanceRoute =
   AccountSettingsAppearanceRouteImport.update({
-    id: '/appearance',
-    path: '/appearance',
-    getParentRoute: () => AccountSettingsRoute,
+    id: '/account/settings/appearance',
+    path: '/account/settings/appearance',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const AccountSettingsNotificationsRoute =
   AccountSettingsNotificationsRouteImport.update({
-    id: '/notifications',
-    path: '/notifications',
-    getParentRoute: () => AccountSettingsRoute,
+    id: '/account/settings/notifications',
+    path: '/account/settings/notifications',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const AccountSettingsSecurityRoute = AccountSettingsSecurityRouteImport.update({
-  id: '/security',
-  path: '/security',
-  getParentRoute: () => AccountSettingsRoute,
+  id: '/account/settings/security',
+  path: '/account/settings/security',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/403': typeof R403Route
   '/about': typeof AboutRoute
-  '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
@@ -255,23 +254,23 @@ export interface FileRoutesByFullPath {
   '/account/profile': typeof AccountProfileRoute
   '/account/returns': typeof AccountReturnsRoute
   '/account/reviews': typeof AccountReviewsRoute
-  '/account/settings': typeof AccountSettingsRouteWithChildren
   '/account/terms': typeof AccountTermsRoute
   '/admin/login': typeof AdminLoginRoute
   '/brand/$slug': typeof BrandSlugRoute
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
+  '/account/': typeof AccountIndexRoute
   '/seller/': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
   '/account/settings/security': typeof AccountSettingsSecurityRoute
+  '/account/settings/': typeof AccountSettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/403': typeof R403Route
   '/about': typeof AboutRoute
-  '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
@@ -293,24 +292,24 @@ export interface FileRoutesByTo {
   '/account/profile': typeof AccountProfileRoute
   '/account/returns': typeof AccountReturnsRoute
   '/account/reviews': typeof AccountReviewsRoute
-  '/account/settings': typeof AccountSettingsRouteWithChildren
   '/account/terms': typeof AccountTermsRoute
   '/admin/login': typeof AdminLoginRoute
   '/brand/$slug': typeof BrandSlugRoute
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
+  '/account': typeof AccountIndexRoute
   '/seller': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
   '/account/settings/security': typeof AccountSettingsSecurityRoute
+  '/account/settings': typeof AccountSettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/403': typeof R403Route
   '/about': typeof AboutRoute
-  '/account': typeof AccountRouteWithChildren
   '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
@@ -332,17 +331,18 @@ export interface FileRoutesById {
   '/account/profile': typeof AccountProfileRoute
   '/account/returns': typeof AccountReturnsRoute
   '/account/reviews': typeof AccountReviewsRoute
-  '/account/settings': typeof AccountSettingsRouteWithChildren
   '/account/terms': typeof AccountTermsRoute
   '/admin/login': typeof AdminLoginRoute
   '/brand/$slug': typeof BrandSlugRoute
   '/product/$id': typeof ProductIdRoute
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
+  '/account/': typeof AccountIndexRoute
   '/seller/': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
   '/account/settings/security': typeof AccountSettingsSecurityRoute
+  '/account/settings/': typeof AccountSettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -350,7 +350,6 @@ export interface FileRouteTypes {
     | '/'
     | '/403'
     | '/about'
-    | '/account'
     | '/admin'
     | '/brands'
     | '/cart'
@@ -372,23 +371,23 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/account/returns'
     | '/account/reviews'
-    | '/account/settings'
     | '/account/terms'
     | '/admin/login'
     | '/brand/$slug'
     | '/product/$id'
     | '/seller/application'
     | '/seller/onboarding'
+    | '/account/'
     | '/seller/'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
     | '/account/settings/security'
+    | '/account/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/403'
     | '/about'
-    | '/account'
     | '/admin'
     | '/brands'
     | '/cart'
@@ -410,23 +409,23 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/account/returns'
     | '/account/reviews'
-    | '/account/settings'
     | '/account/terms'
     | '/admin/login'
     | '/brand/$slug'
     | '/product/$id'
     | '/seller/application'
     | '/seller/onboarding'
+    | '/account'
     | '/seller'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
     | '/account/settings/security'
+    | '/account/settings'
   id:
     | '__root__'
     | '/'
     | '/403'
     | '/about'
-    | '/account'
     | '/admin'
     | '/brands'
     | '/cart'
@@ -448,24 +447,24 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/account/returns'
     | '/account/reviews'
-    | '/account/settings'
     | '/account/terms'
     | '/admin/login'
     | '/brand/$slug'
     | '/product/$id'
     | '/seller/application'
     | '/seller/onboarding'
+    | '/account/'
     | '/seller/'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
     | '/account/settings/security'
+    | '/account/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   R403Route: typeof R403Route
   AboutRoute: typeof AboutRoute
-  AccountRoute: typeof AccountRouteWithChildren
   AdminRoute: typeof AdminRouteWithChildren
   BrandsRoute: typeof BrandsRoute
   CartRoute: typeof CartRoute
@@ -476,11 +475,28 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   TermsRoute: typeof TermsRoute
   WishlistRoute: typeof WishlistRoute
+  AccountAddressesRoute: typeof AccountAddressesRoute
+  AccountCouponsRoute: typeof AccountCouponsRoute
+  AccountCreditsRoute: typeof AccountCreditsRoute
+  AccountGiftVouchersRoute: typeof AccountGiftVouchersRoute
+  AccountHelpRoute: typeof AccountHelpRoute
+  AccountInvoicesRoute: typeof AccountInvoicesRoute
+  AccountOrdersRoute: typeof AccountOrdersRoute
+  AccountPaymentMethodsRoute: typeof AccountPaymentMethodsRoute
+  AccountProfileRoute: typeof AccountProfileRoute
+  AccountReturnsRoute: typeof AccountReturnsRoute
+  AccountReviewsRoute: typeof AccountReviewsRoute
+  AccountTermsRoute: typeof AccountTermsRoute
   BrandSlugRoute: typeof BrandSlugRoute
   ProductIdRoute: typeof ProductIdRoute
   SellerApplicationRoute: typeof SellerApplicationRoute
   SellerOnboardingRoute: typeof SellerOnboardingRoute
+  AccountIndexRoute: typeof AccountIndexRoute
   SellerIndexRoute: typeof SellerIndexRoute
+  AccountSettingsAppearanceRoute: typeof AccountSettingsAppearanceRoute
+  AccountSettingsNotificationsRoute: typeof AccountSettingsNotificationsRoute
+  AccountSettingsSecurityRoute: typeof AccountSettingsSecurityRoute
+  AccountSettingsIndexRoute: typeof AccountSettingsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -504,13 +520,6 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/account': {
-      id: '/account'
-      path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -583,96 +592,96 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WishlistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account/': {
+      id: '/account/'
+      path: '/account'
+      fullPath: '/account/'
+      preLoaderRoute: typeof AccountIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/account/addresses': {
       id: '/account/addresses'
-      path: '/addresses'
+      path: '/account/addresses'
       fullPath: '/account/addresses'
       preLoaderRoute: typeof AccountAddressesRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/coupons': {
       id: '/account/coupons'
-      path: '/coupons'
+      path: '/account/coupons'
       fullPath: '/account/coupons'
       preLoaderRoute: typeof AccountCouponsRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/credits': {
       id: '/account/credits'
-      path: '/credits'
+      path: '/account/credits'
       fullPath: '/account/credits'
       preLoaderRoute: typeof AccountCreditsRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/gift-vouchers': {
       id: '/account/gift-vouchers'
-      path: '/gift-vouchers'
+      path: '/account/gift-vouchers'
       fullPath: '/account/gift-vouchers'
       preLoaderRoute: typeof AccountGiftVouchersRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/help': {
       id: '/account/help'
-      path: '/help'
+      path: '/account/help'
       fullPath: '/account/help'
       preLoaderRoute: typeof AccountHelpRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/invoices': {
       id: '/account/invoices'
-      path: '/invoices'
+      path: '/account/invoices'
       fullPath: '/account/invoices'
       preLoaderRoute: typeof AccountInvoicesRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/orders': {
       id: '/account/orders'
-      path: '/orders'
+      path: '/account/orders'
       fullPath: '/account/orders'
       preLoaderRoute: typeof AccountOrdersRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/payment-methods': {
       id: '/account/payment-methods'
-      path: '/payment-methods'
+      path: '/account/payment-methods'
       fullPath: '/account/payment-methods'
       preLoaderRoute: typeof AccountPaymentMethodsRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/profile': {
       id: '/account/profile'
-      path: '/profile'
+      path: '/account/profile'
       fullPath: '/account/profile'
       preLoaderRoute: typeof AccountProfileRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/returns': {
       id: '/account/returns'
-      path: '/returns'
+      path: '/account/returns'
       fullPath: '/account/returns'
       preLoaderRoute: typeof AccountReturnsRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/reviews': {
       id: '/account/reviews'
-      path: '/reviews'
+      path: '/account/reviews'
       fullPath: '/account/reviews'
       preLoaderRoute: typeof AccountReviewsRouteImport
-      parentRoute: typeof AccountRoute
-    }
-    '/account/settings': {
-      id: '/account/settings'
-      path: '/settings'
-      fullPath: '/account/settings'
-      preLoaderRoute: typeof AccountSettingsRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/terms': {
       id: '/account/terms'
-      path: '/terms'
+      path: '/account/terms'
       fullPath: '/account/terms'
       preLoaderRoute: typeof AccountTermsRouteImport
-      parentRoute: typeof AccountRoute
+      parentRoute: typeof rootRouteImport
     }
     '/admin/login': {
       id: '/admin/login'
@@ -716,80 +725,36 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SellerOnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account/settings/': {
+      id: '/account/settings/'
+      path: '/account/settings'
+      fullPath: '/account/settings/'
+      preLoaderRoute: typeof AccountSettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/account/settings/appearance': {
       id: '/account/settings/appearance'
-      path: '/appearance'
+      path: '/account/settings/appearance'
       fullPath: '/account/settings/appearance'
       preLoaderRoute: typeof AccountSettingsAppearanceRouteImport
-      parentRoute: typeof AccountSettingsRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/settings/notifications': {
       id: '/account/settings/notifications'
-      path: '/notifications'
+      path: '/account/settings/notifications'
       fullPath: '/account/settings/notifications'
       preLoaderRoute: typeof AccountSettingsNotificationsRouteImport
-      parentRoute: typeof AccountSettingsRoute
+      parentRoute: typeof rootRouteImport
     }
     '/account/settings/security': {
       id: '/account/settings/security'
-      path: '/security'
+      path: '/account/settings/security'
       fullPath: '/account/settings/security'
       preLoaderRoute: typeof AccountSettingsSecurityRouteImport
-      parentRoute: typeof AccountSettingsRoute
+      parentRoute: typeof rootRouteImport
     }
   }
 }
-
-interface AccountSettingsRouteChildren {
-  AccountSettingsAppearanceRoute: typeof AccountSettingsAppearanceRoute
-  AccountSettingsNotificationsRoute: typeof AccountSettingsNotificationsRoute
-  AccountSettingsSecurityRoute: typeof AccountSettingsSecurityRoute
-}
-
-const AccountSettingsRouteChildren: AccountSettingsRouteChildren = {
-  AccountSettingsAppearanceRoute: AccountSettingsAppearanceRoute,
-  AccountSettingsNotificationsRoute: AccountSettingsNotificationsRoute,
-  AccountSettingsSecurityRoute: AccountSettingsSecurityRoute,
-}
-
-const AccountSettingsRouteWithChildren = AccountSettingsRoute._addFileChildren(
-  AccountSettingsRouteChildren,
-)
-
-interface AccountRouteChildren {
-  AccountAddressesRoute: typeof AccountAddressesRoute
-  AccountCouponsRoute: typeof AccountCouponsRoute
-  AccountCreditsRoute: typeof AccountCreditsRoute
-  AccountGiftVouchersRoute: typeof AccountGiftVouchersRoute
-  AccountHelpRoute: typeof AccountHelpRoute
-  AccountInvoicesRoute: typeof AccountInvoicesRoute
-  AccountOrdersRoute: typeof AccountOrdersRoute
-  AccountPaymentMethodsRoute: typeof AccountPaymentMethodsRoute
-  AccountProfileRoute: typeof AccountProfileRoute
-  AccountReturnsRoute: typeof AccountReturnsRoute
-  AccountReviewsRoute: typeof AccountReviewsRoute
-  AccountSettingsRoute: typeof AccountSettingsRouteWithChildren
-  AccountTermsRoute: typeof AccountTermsRoute
-}
-
-const AccountRouteChildren: AccountRouteChildren = {
-  AccountAddressesRoute: AccountAddressesRoute,
-  AccountCouponsRoute: AccountCouponsRoute,
-  AccountCreditsRoute: AccountCreditsRoute,
-  AccountGiftVouchersRoute: AccountGiftVouchersRoute,
-  AccountHelpRoute: AccountHelpRoute,
-  AccountInvoicesRoute: AccountInvoicesRoute,
-  AccountOrdersRoute: AccountOrdersRoute,
-  AccountPaymentMethodsRoute: AccountPaymentMethodsRoute,
-  AccountProfileRoute: AccountProfileRoute,
-  AccountReturnsRoute: AccountReturnsRoute,
-  AccountReviewsRoute: AccountReviewsRoute,
-  AccountSettingsRoute: AccountSettingsRouteWithChildren,
-  AccountTermsRoute: AccountTermsRoute,
-}
-
-const AccountRouteWithChildren =
-  AccountRoute._addFileChildren(AccountRouteChildren)
 
 interface AdminRouteChildren {
   AdminLoginRoute: typeof AdminLoginRoute
@@ -805,7 +770,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R403Route: R403Route,
   AboutRoute: AboutRoute,
-  AccountRoute: AccountRouteWithChildren,
   AdminRoute: AdminRouteWithChildren,
   BrandsRoute: BrandsRoute,
   CartRoute: CartRoute,
@@ -816,11 +780,28 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   TermsRoute: TermsRoute,
   WishlistRoute: WishlistRoute,
+  AccountAddressesRoute: AccountAddressesRoute,
+  AccountCouponsRoute: AccountCouponsRoute,
+  AccountCreditsRoute: AccountCreditsRoute,
+  AccountGiftVouchersRoute: AccountGiftVouchersRoute,
+  AccountHelpRoute: AccountHelpRoute,
+  AccountInvoicesRoute: AccountInvoicesRoute,
+  AccountOrdersRoute: AccountOrdersRoute,
+  AccountPaymentMethodsRoute: AccountPaymentMethodsRoute,
+  AccountProfileRoute: AccountProfileRoute,
+  AccountReturnsRoute: AccountReturnsRoute,
+  AccountReviewsRoute: AccountReviewsRoute,
+  AccountTermsRoute: AccountTermsRoute,
   BrandSlugRoute: BrandSlugRoute,
   ProductIdRoute: ProductIdRoute,
   SellerApplicationRoute: SellerApplicationRoute,
   SellerOnboardingRoute: SellerOnboardingRoute,
+  AccountIndexRoute: AccountIndexRoute,
   SellerIndexRoute: SellerIndexRoute,
+  AccountSettingsAppearanceRoute: AccountSettingsAppearanceRoute,
+  AccountSettingsNotificationsRoute: AccountSettingsNotificationsRoute,
+  AccountSettingsSecurityRoute: AccountSettingsSecurityRoute,
+  AccountSettingsIndexRoute: AccountSettingsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

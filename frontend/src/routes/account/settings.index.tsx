@@ -3,7 +3,7 @@ import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 import { ShieldCheck, Bell, Sliders, ChevronRight } from "lucide-react";
 
-export const Route = createFileRoute("/account/settings")({
+export const Route = createFileRoute("/account/settings/")({
   head: () => ({ meta: [{ title: "Account Settings — FrashionCart S.A" }] }),
   component: () => (
     <RequireRole roles={["customer", "seller", "brand", "admin", "super_admin"]}>
