@@ -12,13 +12,15 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  RotateCcw,
+  ShoppingBag,
 } from "lucide-react";
 import { useState } from "react";
 
 export const Route = createFileRoute("/account/orders")({
-  head: () => ({ meta: [{ title: "My orders — FrashionCart S.A" }] }),
+  head: () => ({ meta: [{ title: "My Orders — FrashionCart S.A" }] }),
   component: () => (
-    <RequireRole roles={["customer", "brand", "admin"]}>
+    <RequireRole roles={["customer", "seller", "brand", "admin", "super_admin"]}>
       <CustomerOrdersPage />
     </RequireRole>
   ),
@@ -28,182 +30,227 @@ function CustomerOrdersPage() {
   const { user } = useAuth();
   const { getOrdersByCustomer } = useOrders();
   const customerOrders = user ? getOrdersByCustomer(user.id) : [];
+  const [filterStatus, setFilterStatus] = useState<string>("all");
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(
     customerOrders[0]?.id || null,
   );
 
+  const filteredOrders = customerOrders.filter((order) => {
+    if (filterStatus === "all") return true;
+    return order.status === filterStatus;
+  });
+
   return (
     <AccountLayout title="Orders">
       {customerOrders.length === 0 ? (
-        <div className="border border-dashed border-border px-6 py-20 text-center">
+        <div className="border border-dashed border-border px-6 py-20 text-center max-w-2xl mx-auto">
           <Package className="mx-auto h-8 w-8 text-muted-foreground" />
           <h2 className="mt-4 font-display text-3xl">No orders yet.</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Your completed purchases will appear here with delivery tracking and invoice receipts.
+            Your completed purchases will appear here with live courier tracking, invoice receipts, and return options.
           </p>
           <Link
             to="/shop"
-            className="mt-6 inline-block bg-foreground text-background px-6 py-3 text-[11px] uppercase tracking-widest"
+            className="mt-6 inline-block bg-foreground text-background px-6 py-3 text-[11px] uppercase tracking-widest font-medium"
           >
             Start Shopping
           </Link>
         </div>
       ) : (
-        <div className="space-y-6">
-          <div className="eyebrow mb-2">Order History ({customerOrders.length})</div>
-          {customerOrders.map((order) => {
-            const isExpanded = expandedOrderId === order.id;
-            return (
-              <div key={order.id} className="border border-border bg-card">
-                {/* Order Summary Header */}
-                <div
-                  onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
-                  className="p-5 flex flex-wrap items-center justify-between gap-4 cursor-pointer hover:bg-secondary/50 transition-colors"
+        <div className="space-y-6 max-w-3xl">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="eyebrow">Order History ({customerOrders.length})</div>
+
+            {/* Filter Tabs */}
+            <div className="flex gap-2 text-xs">
+              {["all", "processing", "shipped", "delivered"].map((status) => (
+                <button
+                  type="button"
+                  key={status}
+                  onClick={() => setFilterStatus(status)}
+                  className={`px-3 py-1.5 uppercase tracking-widest text-[10px] rounded-sm transition-colors ${
+                    filterStatus === status
+                      ? "bg-foreground text-background font-medium"
+                      : "border border-border text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-sm font-medium">{order.orderNumber}</span>
-                      <StatusBadge status={order.status} />
+                  {status}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="border border-dashed border-border p-10 text-center text-xs text-muted-foreground">
+              No orders found matching "{filterStatus}".
+            </div>
+          ) : (
+            filteredOrders.map((order) => {
+              const isExpanded = expandedOrderId === order.id;
+              const street = order.shippingAddress?.street || order.shippingAddress?.line1 || "Street Address";
+              const city = order.shippingAddress?.city || "";
+              const prov = order.shippingAddress?.province || "";
+              const postal = order.shippingAddress?.postalCode || "";
+
+              return (
+                <div key={order.id} className="border border-border bg-card">
+                  {/* Order Summary Header */}
+                  <div
+                    onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
+                    className="p-5 flex flex-wrap items-center justify-between gap-4 cursor-pointer hover:bg-secondary/40 transition-colors"
+                  >
+                    <div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono text-sm font-medium">{order.orderNumber}</span>
+                        <StatusBadge status={order.status} />
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        Placed on{" "}
+                        {new Date(order.placedAt).toLocaleDateString("en-ZA", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}{" "}
+                        · {order.items.length} item{order.items.length === 1 ? "" : "s"}
+                      </div>
                     </div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      Placed on{" "}
-                      {new Date(order.placedAt).toLocaleDateString("en-ZA", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}{" "}
-                      · {order.items.length} item{order.items.length === 1 ? "" : "s"}
+
+                    <div className="flex items-center gap-4">
+                      <div className="text-right">
+                        <div className="text-sm font-medium font-mono">{formatZAR(order.totalAmount)}</div>
+                        <div className="text-xs text-emerald-600 capitalize font-medium">
+                          {order.paymentStatus}
+                        </div>
+                      </div>
+                      {isExpanded ? (
+                        <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
-                      <div className="text-sm font-medium">{formatZAR(order.totalAmount)}</div>
-                      <div className="text-xs text-emerald-600 capitalize">
-                        {order.paymentStatus}
+                  {/* Expanded Details */}
+                  {isExpanded && (
+                    <div className="border-t border-border p-5 space-y-6 bg-background">
+                      {/* Item list split by seller */}
+                      <div className="space-y-4">
+                        <div className="eyebrow">Purchased Items</div>
+                        {order.items.map((item) => (
+                          <div key={item.id} className="flex gap-4 border border-border p-4 bg-card">
+                            <img
+                              src={item.productImage}
+                              alt={item.productName}
+                              className="h-20 w-16 object-cover bg-muted shrink-0"
+                            />
+                            <div className="flex-1 min-w-0 flex flex-col justify-between">
+                              <div>
+                                <div className="flex justify-between items-start gap-2">
+                                  <div>
+                                    <div className="eyebrow">{item.brandName}</div>
+                                    <Link
+                                      to="/product/$id"
+                                      params={{ id: item.productId }}
+                                      className="text-sm font-medium truncate block hover:underline"
+                                    >
+                                      {item.productName}
+                                    </Link>
+                                  </div>
+                                  <span className="text-sm font-medium font-mono">
+                                    {formatZAR(item.lineTotal)}
+                                  </span>
+                                </div>
+                                <div className="text-xs text-muted-foreground mt-1">
+                                  {item.size ? `Size: ${item.size}` : "One Size"}{" "}
+                                  {item.color ? `· ${item.color}` : ""} · Qty: {item.quantity}
+                                </div>
+                              </div>
+
+                              {/* Tracking info if shipped */}
+                              <div className="mt-3 pt-2 border-t border-border flex items-center justify-between text-xs">
+                                <div className="flex items-center gap-2">
+                                  <Truck className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <span>
+                                    Fulfillment: <strong className="capitalize">{item.status}</strong>
+                                  </span>
+                                </div>
+                                {item.trackingNumber && (
+                                  <div className="text-muted-foreground font-mono">
+                                    {item.carrier || "The Courier Guy"}: {item.trackingNumber}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Shipping Address & Totals Breakdown */}
+                      <div className="grid gap-6 md:grid-cols-2 pt-4 border-t border-border text-xs">
+                        <div>
+                          <div className="eyebrow mb-2">Delivery Destination</div>
+                          <div className="font-medium text-foreground">
+                            {order.shippingAddress?.fullName || order.customerName}
+                          </div>
+                          <div className="text-muted-foreground mt-0.5">
+                            {street},{" "}
+                            {order.shippingAddress?.suburb ? `${order.shippingAddress.suburb}, ` : ""}
+                            {city}, {prov} {postal}
+                          </div>
+                          {order.shippingAddress?.phone && (
+                            <div className="text-muted-foreground mt-1">
+                              Tel: {order.shippingAddress.phone}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5 border-t md:border-t-0 md:border-l md:border-border md:pl-6 pt-4 md:pt-0">
+                          <div className="eyebrow mb-2">Financial Breakdown</div>
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>Subtotal</span>
+                            <span className="font-mono">{formatZAR(order.subtotal)}</span>
+                          </div>
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>Shipping (South Africa)</span>
+                            <span className="font-mono">
+                              {order.shippingFee === 0
+                                ? "Complimentary"
+                                : formatZAR(order.shippingFee)}
+                            </span>
+                          </div>
+                          {order.discountAmount > 0 && (
+                            <div className="flex justify-between text-emerald-600">
+                              <span>Discount</span>
+                              <span className="font-mono">−{formatZAR(order.discountAmount)}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between text-sm font-medium text-foreground pt-2 border-t border-border">
+                            <span>Total (Incl. 15% VAT)</span>
+                            <span className="font-mono">{formatZAR(order.totalAmount)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-border">
+                        <Link
+                          to="/account/returns"
+                          className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground underline underline-offset-4"
+                        >
+                          <RotateCcw className="h-3 w-3" /> Return or Exchange Items
+                        </Link>
+                        <Link
+                          to="/account/invoices"
+                          className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-foreground hover:opacity-75 font-medium underline underline-offset-4"
+                        >
+                          Tax Invoice Receipt <ExternalLink className="h-3 w-3" />
+                        </Link>
                       </div>
                     </div>
-                    {isExpanded ? (
-                      <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                    )}
-                  </div>
+                  )}
                 </div>
-
-                {/* Expanded Details */}
-                {isExpanded && (
-                  <div className="border-t border-border p-5 space-y-6 bg-background">
-                    {/* Item list split by seller */}
-                    <div className="space-y-4">
-                      <div className="eyebrow">Purchased Items</div>
-                      {order.items.map((item) => (
-                        <div key={item.id} className="flex gap-4 border border-border p-4">
-                          <img
-                            src={item.productImage}
-                            alt={item.productName}
-                            className="h-20 w-16 object-cover bg-muted shrink-0"
-                          />
-                          <div className="flex-1 min-w-0 flex flex-col justify-between">
-                            <div>
-                              <div className="flex justify-between items-start gap-2">
-                                <div>
-                                  <div className="eyebrow">{item.brandName}</div>
-                                  <Link
-                                    to="/product/$id"
-                                    params={{ id: item.productId }}
-                                    className="text-sm font-medium truncate block hover:underline"
-                                  >
-                                    {item.productName}
-                                  </Link>
-                                </div>
-                                <span className="text-sm font-medium">
-                                  {formatZAR(item.lineTotal)}
-                                </span>
-                              </div>
-                              <div className="text-xs text-muted-foreground mt-1">
-                                {item.size ? `Size: ${item.size}` : "One Size"}{" "}
-                                {item.color ? `· ${item.color}` : ""} · Qty: {item.quantity}
-                              </div>
-                            </div>
-
-                            {/* Tracking info if shipped */}
-                            <div className="mt-3 pt-2 border-t border-border flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2">
-                                <Truck className="h-3.5 w-3.5 text-muted-foreground" />
-                                <span>
-                                  Status: <strong className="capitalize">{item.status}</strong>
-                                </span>
-                              </div>
-                              {item.trackingNumber && (
-                                <div className="text-muted-foreground font-mono">
-                                  {item.carrier || "Courier"}: {item.trackingNumber}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Shipping Address & Totals Breakdown */}
-                    <div className="grid gap-6 md:grid-cols-2 pt-4 border-t border-border text-xs">
-                      <div>
-                        <div className="eyebrow mb-2">Delivery Address</div>
-                        <div className="font-medium text-foreground">
-                          {order.shippingAddress.fullName}
-                        </div>
-                        <div className="text-muted-foreground mt-0.5">
-                          {order.shippingAddress.street},{" "}
-                          {order.shippingAddress.suburb ? `${order.shippingAddress.suburb}, ` : ""}
-                          {order.shippingAddress.city}, {order.shippingAddress.province},{" "}
-                          {order.shippingAddress.postalCode}
-                        </div>
-                        <div className="text-muted-foreground mt-1">
-                          Mobile: {order.shippingAddress.phone}
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5 border-t md:border-t-0 md:border-l md:border-border md:pl-6 pt-4 md:pt-0">
-                        <div className="eyebrow mb-2">Financial Breakdown</div>
-                        <div className="flex justify-between text-muted-foreground">
-                          <span>Subtotal</span>
-                          <span>{formatZAR(order.subtotal)}</span>
-                        </div>
-                        <div className="flex justify-between text-muted-foreground">
-                          <span>Shipping Fee</span>
-                          <span>
-                            {order.shippingFee === 0
-                              ? "Complimentary"
-                              : formatZAR(order.shippingFee)}
-                          </span>
-                        </div>
-                        {order.discountAmount > 0 && (
-                          <div className="flex justify-between text-emerald-600">
-                            <span>Discount</span>
-                            <span>−{formatZAR(order.discountAmount)}</span>
-                          </div>
-                        )}
-                        <div className="flex justify-between text-sm font-medium text-foreground pt-2 border-t border-border">
-                          <span>Total Amount</span>
-                          <span>{formatZAR(order.totalAmount)}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end pt-2">
-                      <Link
-                        to="/account/invoices"
-                        className="text-xs uppercase tracking-widest underline underline-offset-4 flex items-center gap-1 text-muted-foreground hover:text-foreground"
-                      >
-                        View Invoice Receipt <ExternalLink className="h-3 w-3" />
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       )}
     </AccountLayout>

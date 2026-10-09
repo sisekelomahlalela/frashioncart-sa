@@ -22,8 +22,8 @@ const groups = [
     title: "Shopping & orders",
     items: [
       ["Orders", "/account/orders"],
-      ["Returns", "/account/returns"],
-      ["Invoices", "/account/invoices"],
+      ["Returns & exchanges", "/account/returns"],
+      ["Tax invoices", "/account/invoices"],
       ["Address book", "/account/addresses"],
       ["Product reviews", "/account/reviews"],
     ],
@@ -42,7 +42,7 @@ const groups = [
     items: [
       ["Personal details", "/account/profile"],
       ["Account settings", "/account/settings"],
-      ["App settings", "/account/settings/appearance"],
+      ["App & display settings", "/account/settings/appearance"],
       ["Privacy & security", "/account/settings/security"],
       ["Notifications", "/account/settings/notifications"],
     ],
@@ -72,6 +72,13 @@ export function AccountLayout({
     return () => root.classList.remove("has-mobile-account-nav");
   }, []);
 
+  const handleLogout = async () => {
+    await logout();
+    void navigate({ to: "/" });
+  };
+
+  const initial = (user?.firstName?.[0] || user?.fullName?.[0] || user?.email?.[0] || "F").toUpperCase();
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border">
@@ -83,24 +90,19 @@ export function AccountLayout({
             className="flex items-center gap-5 text-xs uppercase tracking-widest"
             aria-label="Shopping navigation"
           >
-            <Link to="/shop" className="hidden hover:opacity-60 md:inline">
+            <Link to="/shop" className="hidden hover:opacity-60 md:inline font-medium">
               Shop
             </Link>
-            <button type="button" aria-label="Search" className="hover:opacity-60">
-              <Search className="h-5 w-5" />
-            </button>
-            <button type="button" aria-label="Notifications" className="hover:opacity-60">
-              <Bell className="h-5 w-5" />
-            </button>
-            <Link to="/wishlist" aria-label="Wishlist">
+            <Link to="/wishlist" aria-label="Wishlist" className="hover:opacity-60 transition-opacity">
               <Heart className="h-5 w-5" />
             </Link>
-            <Link to="/cart" aria-label="Cart">
+            <Link to="/cart" aria-label="Cart" className="hover:opacity-60 transition-opacity">
               <ShoppingBag className="h-5 w-5" />
             </Link>
           </nav>
         </div>
       </header>
+
       <main className="mx-auto max-w-[1280px] px-4 py-6 sm:px-5 sm:py-8 lg:px-10 lg:py-14">
         <div className="mb-10 flex items-end justify-between gap-5 border-b border-border pb-8">
           <div>
@@ -109,34 +111,32 @@ export function AccountLayout({
           </div>
           {user && (
             <button
-              onClick={async () => {
-                await logout();
-                navigate({ to: "/" });
-              }}
-              className="hidden items-center gap-2 text-xs uppercase tracking-widest hover:opacity-60 md:flex"
+              onClick={handleLogout}
+              className="hidden items-center gap-2 text-xs uppercase tracking-widest hover:opacity-60 md:flex font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               <LogOut className="h-4 w-4" /> Log out
             </button>
           )}
         </div>
+
         <div className="grid gap-10 lg:grid-cols-[260px_1fr]">
           <aside
             className="hidden lg:sticky lg:top-6 lg:block lg:self-start"
             aria-label="Account navigation"
           >
-            <div className="mb-6 border border-border p-5">
+            <div className="mb-6 border border-border p-5 bg-card">
               {user ? (
                 <>
-                  <div className="grid h-12 w-12 place-items-center bg-secondary font-display text-2xl">
-                    {user.firstName[0] || "F"}
+                  <div className="grid h-12 w-12 place-items-center bg-foreground text-background font-display text-2xl font-semibold rounded-sm">
+                    {initial}
                   </div>
-                  <div className="mt-4 font-medium">
-                    {user.firstName} {user.lastName}
+                  <div className="mt-4 font-medium text-foreground truncate">
+                    {user.fullName || `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email}
                   </div>
                   <div className="mt-1 truncate text-xs text-muted-foreground">{user.email}</div>
                   <Link
                     to="/account/profile"
-                    className="mt-4 inline-block text-xs uppercase tracking-widest underline underline-offset-4"
+                    className="mt-4 inline-block text-xs uppercase tracking-widest underline underline-offset-4 text-primary hover:opacity-80 font-medium"
                   >
                     View profile
                   </Link>
@@ -150,17 +150,18 @@ export function AccountLayout({
                 </>
               )}
             </div>
+
             <div className="space-y-6">
               {groups.map((group) => (
                 <div key={group.title}>
                   <div className="eyebrow mb-2">{group.title}</div>
-                  <nav className="divide-y divide-border border-y border-border">
+                  <nav className="divide-y divide-border border-y border-border bg-card">
                     {group.items.map(([label, to]) => (
                       <Link
                         key={to}
                         to={to as never}
-                        activeProps={{ className: "bg-secondary" }}
-                        className="flex min-h-11 items-center justify-between px-3 text-sm hover:bg-secondary"
+                        activeProps={{ className: "bg-secondary font-medium" }}
+                        className="flex min-h-11 items-center justify-between px-3 text-sm hover:bg-secondary/60 transition-colors"
                       >
                         <span>{label}</span>
                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -170,13 +171,11 @@ export function AccountLayout({
                 </div>
               ))}
             </div>
+
             {user ? (
               <button
-                onClick={async () => {
-                  await logout();
-                  navigate({ to: "/" });
-                }}
-                className="mt-8 flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground md:hidden"
+                onClick={handleLogout}
+                className="mt-8 flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
               >
                 <LogOut className="h-4 w-4" /> Log out
               </button>
@@ -184,19 +183,19 @@ export function AccountLayout({
               <div className="mt-8 space-y-3">
                 <Link
                   to="/login"
-                  className="block bg-foreground px-4 py-3 text-center text-xs uppercase tracking-widest text-background"
+                  className="block bg-foreground px-4 py-3 text-center text-xs uppercase tracking-widest text-background font-medium"
                 >
                   Sign in
                 </Link>
-                <p className="text-center text-xs text-muted-foreground">
-                  New here? Start a local demo profile in this browser.
-                </p>
               </div>
             )}
           </aside>
-          <section>{children}</section>
+
+          <section className="min-w-0">{children}</section>
         </div>
       </main>
+
+      {/* Primary mobile bottom navigation */}
       <nav
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_oklch(0_0_0_/_0.06)] backdrop-blur lg:hidden"
         aria-label="Primary mobile navigation"
@@ -211,7 +210,7 @@ export function AccountLayout({
           <Link
             key={label as string}
             to={to as never}
-            activeProps={{ className: "text-foreground" }}
+            activeProps={{ className: "text-foreground font-semibold" }}
             className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <Icon className="h-[18px] w-[18px]" />
@@ -235,16 +234,16 @@ export function AccountCard({
   children?: ReactNode;
 }) {
   const content = (
-    <div className="flex min-h-32 items-start justify-between gap-4 border border-border p-5 transition-colors hover:bg-secondary">
+    <div className="flex min-h-32 items-start justify-between gap-4 border border-border p-6 transition-all hover:bg-secondary/60 hover:border-foreground/40 bg-card group">
       <div>
-        <h3 className="font-display text-2xl">{title}</h3>
-        <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+        <h3 className="font-display text-2xl group-hover:text-primary transition-colors">{title}</h3>
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{description}</p>
         {children}
       </div>
-      <ChevronRight className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" />
+      <ChevronRight className="mt-1 h-5 w-5 shrink-0 text-muted-foreground group-hover:text-foreground group-hover:translate-x-0.5 transition-all" />
     </div>
   );
-  return to ? <Link to={to as never}>{content}</Link> : content;
+  return to ? <Link to={to as never} className="block">{content}</Link> : content;
 }
 
 export function ThemeOptions() {
@@ -264,6 +263,7 @@ export function ThemeOptions() {
             return (
               <button
                 key={option}
+                type="button"
                 onClick={() => {
                   if (option === "gold") {
                     setMode("dark");
@@ -272,7 +272,9 @@ export function ThemeOptions() {
                     setMode(option);
                   }
                 }}
-                className={`border p-4 text-left text-sm capitalize ${selected ? "border-foreground bg-secondary" : "border-border"}`}
+                className={`border p-4 text-left text-sm capitalize transition-all ${
+                  selected ? "border-foreground bg-secondary font-medium shadow-sm" : "border-border hover:border-muted-foreground bg-card"
+                }`}
                 aria-pressed={selected}
               >
                 {option === "gold" ? "Gold mode" : option}
@@ -289,26 +291,26 @@ export function ThemeOptions() {
         </div>
       </div>
       <div>
-        <div className="eyebrow mb-3">Accent Color</div>
-        <div className="flex gap-4">
-          {(["emerald", "rose", "gold"] as const).map((color) => (
+        <div className="eyebrow mb-3">South African Accent Palette</div>
+        <div className="flex gap-4 items-center">
+          {[
+            { id: "emerald", label: "Protea Green (Emerald)", color: "var(--sa-green)" },
+            { id: "rose", label: "Cape Rose", color: "var(--sa-red)" },
+            { id: "gold", label: "Witwatersrand Gold", color: "var(--sa-gold)" },
+          ].map(({ id, label, color }) => (
             <button
-              key={color}
-              onClick={() => setAccent(color)}
-              aria-pressed={accent === color}
-              aria-label={color}
-              className={`h-8 w-8 rounded-full border-2 transition-transform ${
-                accent === color
-                  ? "border-foreground scale-110"
-                  : "border-transparent hover:scale-105"
+              key={id}
+              type="button"
+              onClick={() => setAccent(id as any)}
+              aria-pressed={accent === id}
+              aria-label={label}
+              className={`h-9 w-9 rounded-full border-2 transition-transform ${
+                accent === id
+                  ? "border-foreground scale-110 shadow-md ring-2 ring-primary/20"
+                  : "border-transparent hover:scale-105 opacity-80 hover:opacity-100"
               }`}
               style={{
-                backgroundColor:
-                  color === "emerald"
-                    ? "var(--sa-green)"
-                    : color === "rose"
-                      ? "var(--sa-red)"
-                      : "var(--sa-gold)",
+                backgroundColor: color,
               }}
             />
           ))}
