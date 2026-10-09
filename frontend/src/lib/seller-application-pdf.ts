@@ -69,6 +69,29 @@ export function printSellerApplicationPdf(application: SellerApplication | null,
     .container {
       max-width: 800px;
       margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    .watermark-bg {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 440px;
+      height: 440px;
+      opacity: 0.055;
+      pointer-events: none;
+      z-index: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .watermark-bg img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
     }
 
     .header {
@@ -77,7 +100,21 @@ export function printSellerApplicationPdf(application: SellerApplication | null,
       margin-bottom: 24px;
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
+      align-items: center;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .header-logo {
+      height: 64px;
+      width: auto;
+      max-width: 140px;
+      object-fit: contain;
+      border-radius: 4px;
     }
 
     .brand-title {
@@ -86,6 +123,7 @@ export function printSellerApplicationPdf(application: SellerApplication | null,
       font-weight: 700;
       letter-spacing: 0.05em;
       text-transform: uppercase;
+      line-height: 1.1;
     }
 
     .subtitle {
@@ -93,7 +131,7 @@ export function printSellerApplicationPdf(application: SellerApplication | null,
       letter-spacing: 0.15em;
       text-transform: uppercase;
       color: #666666;
-      margin-top: 4px;
+      margin-top: 3px;
     }
 
     .meta-box {
@@ -232,12 +270,19 @@ export function printSellerApplicationPdf(application: SellerApplication | null,
     <button class="btn" onclick="window.print()">Print / Save as PDF</button>
   </div>
 
+  <div class="watermark-bg">
+    <img src="${window.location.origin}/images/brand-logo-icon.jpg" alt="" />
+  </div>
+
   <div class="container">
     <div class="header">
-      <div>
-        <h1 class="brand-title">FRASHIONCART S.A.</h1>
-        <div class="subtitle">Multi-Vendor Marketplace · South Africa</div>
-        <div style="margin-top: 6px; font-size: 11px; font-weight: 600;">OFFICIAL MERCHANT APPLICATION DOSSIER</div>
+      <div class="header-brand">
+        <img src="${window.location.origin}/images/brand-logo-full.jpg" alt="FrashionCart S.A." class="header-logo" />
+        <div>
+          <h1 class="brand-title">FRASHIONCART S.A.</h1>
+          <div class="subtitle">Multi-Vendor Marketplace · South Africa</div>
+          <div style="margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; color: #1a1a1a;">OFFICIAL MERCHANT APPLICATION DOSSIER</div>
+        </div>
       </div>
       <div class="meta-box">
         <div class="field-label">Application Number</div>
