@@ -15,6 +15,9 @@ import { useProducts } from "@/lib/products-store";
 import { X, SlidersHorizontal, Search, RotateCcw, ShoppingBag } from "lucide-react";
 
 export const Route = createFileRoute("/shop")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    q: typeof search.q === "string" ? search.q : typeof search.search === "string" ? search.search : undefined,
+  }),
   head: () => ({ meta: [{ title: "Shop — FrashionCart S.A" }] }),
   component: Shop,
 });
@@ -24,9 +27,10 @@ type Sort = "new" | "trending" | "discount" | "low" | "high" | "rating";
 function Shop() {
   const { all } = useProducts();
   const hash = useLocation({ select: (location) => location.hash });
+  const search = Route.useSearch();
   const [loading, setLoading] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(search?.q || "");
   const [cat, setCat] = useState<string | null>(null);
   const [gender, setGender] = useState<string | null>(null);
   const [brand, setBrand] = useState<string | null>(null);
@@ -35,6 +39,12 @@ function Shop() {
   const [minRating, setMinRating] = useState(0);
   const [maxPrice, setMaxPrice] = useState<number>(15000);
   const [sort, setSort] = useState<Sort>("new");
+
+  useEffect(() => {
+    if (search?.q !== undefined) {
+      setQ(search.q);
+    }
+  }, [search?.q]);
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 220);
