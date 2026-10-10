@@ -47,7 +47,7 @@ function About() {
                     FRASHIONCART S.A.
                   </div>
                   <p className="mt-1 text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                    !KE E: /XARRA //KE · South Africa
+                    !KE E: /XARRA //KE
                   </p>
                 </div>
               </div>

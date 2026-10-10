@@ -349,7 +349,15 @@ function SecurityPage() {
 
         {/* Deletion Modal */}
         {showDeleteModal && (
-          <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div 
+            className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setShowDeleteModal(false);
+                setDeleteConfirmationText("");
+              }
+            }}
+          >
             <div className="max-w-md w-full border border-border bg-card p-6 shadow-2xl space-y-5">
               <div className="flex items-center gap-3 text-destructive">
                 <AlertTriangle className="h-6 w-6 shrink-0" />
@@ -359,27 +367,42 @@ function SecurityPage() {
                 This action is irreversible. Your profile, wishlist, reviews, and saved addresses will be permanently purged.
               </p>
               <div className="space-y-2">
-                <label className="eyebrow block">Type "DELETE" to confirm</label>
+                <label className="eyebrow block">Type &quot;DELETE&quot; to confirm</label>
                 <input
+                  type="text"
+                  autoFocus
                   value={deleteConfirmationText}
                   onChange={(e) => setDeleteConfirmationText(e.target.value)}
-                  placeholder="DELETE"
-                  className="w-full border-b border-border bg-transparent py-2 text-sm outline-none focus:border-destructive font-mono uppercase"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && deleteConfirmationText.trim().toUpperCase() === "DELETE") {
+                      handleDeleteAccount();
+                    }
+                  }}
+                  placeholder="Type DELETE here..."
+                  className="w-full border-b border-border bg-transparent py-2 text-sm outline-none focus:border-destructive font-mono uppercase placeholder:normal-case placeholder:font-sans placeholder:text-muted-foreground/40"
                 />
               </div>
               <div className="flex items-center gap-3 pt-3 border-t border-border">
                 <button
                   type="button"
                   onClick={handleDeleteAccount}
-                  disabled={deleteConfirmationText !== "DELETE"}
-                  className="bg-destructive text-destructive-foreground px-5 py-2.5 text-xs uppercase tracking-widest font-medium disabled:opacity-40"
+                  disabled={deleteConfirmationText.trim().toUpperCase() !== "DELETE"}
+                  title={
+                    deleteConfirmationText.trim().toUpperCase() === "DELETE"
+                      ? "Click to permanently delete your account"
+                      : "Type DELETE in the input box above to enable confirmation"
+                  }
+                  className="bg-destructive text-destructive-foreground px-5 py-2.5 text-xs uppercase tracking-widest font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed enabled:cursor-pointer enabled:hover:bg-destructive/90 enabled:shadow-sm"
                 >
                   Confirm Deletion
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowDeleteModal(false)}
-                  className="border border-border px-5 py-2.5 text-xs uppercase tracking-widest hover:bg-secondary"
+                  onClick={() => {
+                    setShowDeleteModal(false);
+                    setDeleteConfirmationText("");
+                  }}
+                  className="border border-border px-5 py-2.5 text-xs uppercase tracking-widest hover:bg-secondary cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>
