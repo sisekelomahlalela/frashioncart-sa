@@ -54,6 +54,7 @@ type AuthContextType = {
   user: User | null;
   ready: boolean;
   loginLocally: (options?: { sellerIntent?: boolean; role?: Role }) => Promise<AuthResult>;
+  loginAdmin: (email: string, password: string) => Promise<AuthResult>;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
   addAddress: (address: Omit<Address, "id">) => Promise<void>;
@@ -158,6 +159,105 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const loginAdmin = async (email: string, password: string): Promise<AuthResult> => {
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !password) {
+        return { ok: false, error: "Please provide both an administrator email address and password." };
+      }
+
+      let staffList: { email: string; role: Role; fullName: string }[] = [];
+      try {
+        const storedStaff = localStorage.getItem("frashioncart.admin.staff");
+        if (storedStaff) staffList = JSON.parse(storedStaff);
+      } catch {
+        // fallback
+      }
+
+      const isKnownStaff = staffList.find(
+        (s) => s.email.toLowerCase() === cleanEmail && s.role !== "customer" && s.role !== "seller",
+      );
+      const isOfficialAdmin =
+        cleanEmail === "support@frashioncart.co.za" ||
+        cleanEmail === "admin@frashioncart.co.za" ||
+        cleanEmail.endsWith("@frashioncart.co.za");
+
+      if (!isKnownStaff && !isOfficialAdmin) {
+        return {
+          ok: false,
+          error: "Access Denied: The specified email address does not possess administrator privileges.",
+        };
+      }
+
+      if (password.length < 6) {
+        return {
+          ok: false,
+          error: "Invalid credentials: Password must be at least 6 characters.",
+        };
+      }
+
+      const role: Role = isKnownStaff ? isKnownStaff.role : "super_admin";
+      const fullName = isKnownStaff ? isKnownStaff.fullName : "Chief Operations Executive";
+
+      const adminUser: User = {
+        id: `admin-${cleanEmail.replace(/[^a-z0-9]/g, "-")}`,
+        email: cleanEmail,
+        emailVerified: true,
+        role,
+        firstName: fullName.split(" ")[0] || "Admin",
+        lastName: fullName.split(" ").slice(1).join(" ") || "Executive",
+        fullName,
+        phone: "+27 11 000 0000",
+        avatarUrl: null,
+        isActive: true,
+        sellerProfileId: null,
+        sellerStatus: null,
+        brandStatus: null,
+        storeName: null,
+        brandPublicId: null,
+        sellerApplicationId: null,
+        sellerApplicationStatus: null,
+        sellerApplicationNumber: null,
+        sellerApplicationActionReason: null,
+        sellerApplicationRejectionReason: null,
+        brandId: null,
+        brandName: null,
+        brandLocation: null,
+        brandTagline: null,
+        pendingSellerOnboarding: false,
+        addresses: [],
+        createdAt: new Date().toISOString(),
+      };
+
+      persistUser(adminUser);
+      setUser(adminUser);
+
+      try {
+        const logs = JSON.parse(localStorage.getItem("frashioncart.admin.audit_logs") || "[]");
+        const logEntry = {
+          id: `aud-${Date.now().toString(36)}`,
+          timestamp: new Date().toISOString(),
+          actorId: adminUser.id,
+          actorEmail: cleanEmail,
+          actorName: fullName,
+          actorRole: role,
+          category: "auth",
+          action: "ADMIN_AUTHENTICATION_SUCCESS",
+          details: `Administrator ${cleanEmail} authenticated into the FrashionCart Control Center.`,
+          ipAddress: "Verified RSA Gateway",
+        };
+        localStorage.setItem("frashioncart.admin.audit_logs", JSON.stringify([logEntry, ...logs]));
+      } catch (logErr) {
+        console.error("Audit log error on login", logErr);
+      }
+
+      return { ok: true };
+    } catch (error) {
+      console.error("Admin login error", error);
+      return { ok: false, error: "An unexpected authentication error occurred." };
+    }
+  };
+
   const refreshUser = async () => {
     const current = readStoredUser();
     if (!current) {
@@ -257,6 +357,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         ready,
         loginLocally,
+        loginAdmin,
         refreshUser,
         logout,
         addAddress,

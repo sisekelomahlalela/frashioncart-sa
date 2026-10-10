@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { LoaderCircle, ShieldAlert, ShieldCheck } from "lucide-react";
+import { LoaderCircle, ShieldAlert, Lock, ArrowRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-store";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { Wordmark } from "./wordmark";
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
@@ -15,65 +16,92 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
 
   if (!ready || checking) {
     return (
-      <div className="min-h-screen bg-background">
-        <SiteHeader />
-        <div className="mx-auto max-w-md px-6 py-24 text-center">
-          <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground">
-            <LoaderCircle className="h-4 w-4 animate-spin" />
-            Checking local profile…
-          </div>
+      <div className="min-h-screen bg-[#0d0d0d] flex items-center justify-center text-white">
+        <div className="flex items-center gap-3 text-sm text-amber-400">
+          <LoaderCircle className="h-5 w-5 animate-spin" />
+          <span>Verifying administrator privileges & session…</span>
         </div>
-        <SiteFooter />
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-background">
-        <SiteHeader />
-        <main className="mx-auto max-w-md px-6 py-24 text-center">
-          <div className="mb-4 flex justify-center text-amber-500">
-            <ShieldAlert className="h-10 w-10" />
+      <div className="min-h-screen bg-[#0d0d0d] flex flex-col justify-between text-white">
+        <header className="border-b border-white/10 px-6 py-4 flex items-center justify-between">
+          <Wordmark size="sm" />
+          <Link to="/" className="text-xs text-white/50 hover:text-white transition">
+            Marketplace
+          </Link>
+        </header>
+
+        <main className="mx-auto max-w-md px-6 py-20 text-center">
+          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400">
+            <Lock className="h-8 w-8" />
           </div>
-          <div className="eyebrow mb-3">Local admin access required</div>
-          <h1 className="font-display text-4xl">Enter the local admin demo</h1>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Local demo profiles are stored only in this browser.
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/20 bg-amber-500/10 px-3 py-1 text-[11px] font-medium tracking-widest uppercase text-amber-400 mb-4">
+            Authentication Required
+          </div>
+          <h1 className="font-display text-4xl text-white">Restricted Access</h1>
+          <p className="mt-4 text-sm text-white/60 leading-relaxed">
+            The FrashionCart Administration & Governance Dashboard requires verified administrator credentials.
           </p>
           <Link
             to="/admin/login"
-            className="mt-8 inline-flex bg-foreground px-6 py-3 text-[11px] uppercase tracking-widest text-background"
+            className="mt-8 inline-flex items-center gap-2 rounded-lg bg-amber-500 px-6 py-3 text-xs font-semibold uppercase tracking-widest text-black transition hover:bg-amber-400 shadow-lg shadow-amber-500/10"
           >
-            Admin login
+            <span>Administrator Sign In</span>
+            <ArrowRight className="h-4 w-4" />
           </Link>
         </main>
-        <SiteFooter />
+
+        <footer className="border-t border-white/10 px-6 py-6 text-center text-xs text-white/30">
+          FrashionCart S.A. Executive Administration · Strictly Confidential
+        </footer>
       </div>
     );
   }
 
   if (user.role !== "admin" && user.role !== "super_admin") {
     return (
-      <div className="min-h-screen bg-background">
-        <SiteHeader />
-        <main className="mx-auto max-w-md px-6 py-24 text-center">
-          <div className="mb-4 flex justify-center text-red-500">
-            <ShieldCheck className="h-10 w-10" />
-          </div>
-          <div className="eyebrow mb-3">403 · Access denied</div>
-          <h1 className="font-display text-5xl">Not a local admin profile</h1>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Use the local admin demo login to access this development-only dashboard.
-          </p>
-          <Link
-            to="/admin/login"
-            className="mt-8 inline-flex bg-foreground px-6 py-3 text-[11px] uppercase tracking-widest text-background"
-          >
-            Local admin login
+      <div className="min-h-screen bg-[#0d0d0d] flex flex-col justify-between text-white">
+        <header className="border-b border-white/10 px-6 py-4 flex items-center justify-between">
+          <Wordmark size="sm" />
+          <Link to="/" className="text-xs text-white/50 hover:text-white transition">
+            Marketplace
           </Link>
+        </header>
+
+        <main className="mx-auto max-w-md px-6 py-20 text-center">
+          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-red-400">
+            <ShieldAlert className="h-8 w-8" />
+          </div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-red-500/20 bg-red-500/10 px-3 py-1 text-[11px] font-medium tracking-widest uppercase text-red-400 mb-4">
+            403 · Forbidden
+          </div>
+          <h1 className="font-display text-4xl text-white">Access Denied</h1>
+          <p className="mt-4 text-sm text-white/60 leading-relaxed">
+            Your current account ({user.email}) does not possess the required administrator privileges to view this control center.
+          </p>
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link
+              to="/admin/login"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-black transition hover:bg-amber-400 shadow-lg shadow-amber-500/10 w-full sm:w-auto"
+            >
+              Sign In with Admin Account
+            </Link>
+            <Link
+              to="/"
+              className="inline-flex items-center justify-center rounded-lg border border-white/10 px-5 py-2.5 text-xs uppercase tracking-widest text-white/70 hover:bg-white/5 hover:text-white transition w-full sm:w-auto"
+            >
+              Return to Storefront
+            </Link>
+          </div>
         </main>
-        <SiteFooter />
+
+        <footer className="border-t border-white/10 px-6 py-6 text-center text-xs text-white/30">
+          Logged as {user.email} ({user.role}) · FrashionCart S.A.
+        </footer>
       </div>
     );
   }

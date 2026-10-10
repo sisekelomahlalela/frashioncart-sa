@@ -8,6 +8,7 @@ export const FREE_SHIPPING_THRESHOLD = 1500; // ZAR
 export const FLAT_SHIPPING_FEE = 120; // ZAR
 export const PROMO_COUPON_CODE = "WELCOME10";
 export const PROMO_DISCOUNT_PERCENT = 10; // 10% subtotal discount
+export const PLATFORM_COMMISSION_PERCENT = 10; // 10% standard marketplace commission rate
 
 /**
  * Calculates South African VAT breakdown for a VAT-inclusive amount.
