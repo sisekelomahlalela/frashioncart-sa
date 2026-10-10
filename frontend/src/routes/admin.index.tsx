@@ -53,7 +53,7 @@ import {
   Download,
 } from "lucide-react";
 
-export const Route = createFileRoute("/admin")({
+export const Route = createFileRoute("/admin/")({
   head: () => ({ meta: [{ title: "Admin Control Center — FrashionCart S.A." }] }),
   component: () => (
     <RequireAdmin>

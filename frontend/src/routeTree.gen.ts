@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as R403RouteImport } from './routes/403'
 import { Route as AboutRouteImport } from './routes/about'
-import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BrandsRouteImport } from './routes/brands'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as LoginRouteImport } from './routes/login'
@@ -35,6 +34,7 @@ import { Route as AccountProfileRouteImport } from './routes/account/profile'
 import { Route as AccountReturnsRouteImport } from './routes/account/returns'
 import { Route as AccountReviewsRouteImport } from './routes/account/reviews'
 import { Route as AccountTermsRouteImport } from './routes/account/terms'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as BrandSlugRouteImport } from './routes/brand.$slug'
 import { Route as ProductIdRouteImport } from './routes/product.$id'
@@ -59,11 +59,6 @@ const R403Route = R403RouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminRoute = AdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BrandsRoute = BrandsRouteImport.update({
@@ -176,10 +171,15 @@ const AccountTermsRoute = AccountTermsRouteImport.update({
   path: '/account/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/admin/',
+  path: '/admin/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => AdminRoute,
+  id: '/admin/login',
+  path: '/admin/login',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const BrandSlugRoute = BrandSlugRouteImport.update({
   id: '/brand/$slug',
@@ -233,7 +233,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/403': typeof R403Route
   '/about': typeof AboutRoute
-  '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
@@ -261,6 +260,7 @@ export interface FileRoutesByFullPath {
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
   '/account/': typeof AccountIndexRoute
+  '/admin/': typeof AdminIndexRoute
   '/seller/': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
@@ -271,7 +271,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/403': typeof R403Route
   '/about': typeof AboutRoute
-  '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
@@ -299,6 +298,7 @@ export interface FileRoutesByTo {
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
   '/account': typeof AccountIndexRoute
+  '/admin': typeof AdminIndexRoute
   '/seller': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
@@ -310,7 +310,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/403': typeof R403Route
   '/about': typeof AboutRoute
-  '/admin': typeof AdminRouteWithChildren
   '/brands': typeof BrandsRoute
   '/cart': typeof CartRoute
   '/login': typeof LoginRoute
@@ -338,6 +337,7 @@ export interface FileRoutesById {
   '/seller/application': typeof SellerApplicationRoute
   '/seller/onboarding': typeof SellerOnboardingRoute
   '/account/': typeof AccountIndexRoute
+  '/admin/': typeof AdminIndexRoute
   '/seller/': typeof SellerIndexRoute
   '/account/settings/appearance': typeof AccountSettingsAppearanceRoute
   '/account/settings/notifications': typeof AccountSettingsNotificationsRoute
@@ -350,7 +350,6 @@ export interface FileRouteTypes {
     | '/'
     | '/403'
     | '/about'
-    | '/admin'
     | '/brands'
     | '/cart'
     | '/login'
@@ -378,6 +377,7 @@ export interface FileRouteTypes {
     | '/seller/application'
     | '/seller/onboarding'
     | '/account/'
+    | '/admin/'
     | '/seller/'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
@@ -388,7 +388,6 @@ export interface FileRouteTypes {
     | '/'
     | '/403'
     | '/about'
-    | '/admin'
     | '/brands'
     | '/cart'
     | '/login'
@@ -416,6 +415,7 @@ export interface FileRouteTypes {
     | '/seller/application'
     | '/seller/onboarding'
     | '/account'
+    | '/admin'
     | '/seller'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
@@ -426,7 +426,6 @@ export interface FileRouteTypes {
     | '/'
     | '/403'
     | '/about'
-    | '/admin'
     | '/brands'
     | '/cart'
     | '/login'
@@ -454,6 +453,7 @@ export interface FileRouteTypes {
     | '/seller/application'
     | '/seller/onboarding'
     | '/account/'
+    | '/admin/'
     | '/seller/'
     | '/account/settings/appearance'
     | '/account/settings/notifications'
@@ -465,7 +465,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   R403Route: typeof R403Route
   AboutRoute: typeof AboutRoute
-  AdminRoute: typeof AdminRouteWithChildren
   BrandsRoute: typeof BrandsRoute
   CartRoute: typeof CartRoute
   LoginRoute: typeof LoginRoute
@@ -487,11 +486,13 @@ export interface RootRouteChildren {
   AccountReturnsRoute: typeof AccountReturnsRoute
   AccountReviewsRoute: typeof AccountReviewsRoute
   AccountTermsRoute: typeof AccountTermsRoute
+  AdminLoginRoute: typeof AdminLoginRoute
   BrandSlugRoute: typeof BrandSlugRoute
   ProductIdRoute: typeof ProductIdRoute
   SellerApplicationRoute: typeof SellerApplicationRoute
   SellerOnboardingRoute: typeof SellerOnboardingRoute
   AccountIndexRoute: typeof AccountIndexRoute
+  AdminIndexRoute: typeof AdminIndexRoute
   SellerIndexRoute: typeof SellerIndexRoute
   AccountSettingsAppearanceRoute: typeof AccountSettingsAppearanceRoute
   AccountSettingsNotificationsRoute: typeof AccountSettingsNotificationsRoute
@@ -520,13 +521,6 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/brands': {
@@ -683,12 +677,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountTermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/': {
+      id: '/admin/'
+      path: '/admin'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/login': {
       id: '/admin/login'
-      path: '/login'
+      path: '/admin/login'
       fullPath: '/admin/login'
       preLoaderRoute: typeof AdminLoginRouteImport
-      parentRoute: typeof AdminRoute
+      parentRoute: typeof rootRouteImport
     }
     '/brand/$slug': {
       id: '/brand/$slug'
@@ -756,21 +757,10 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface AdminRouteChildren {
-  AdminLoginRoute: typeof AdminLoginRoute
-}
-
-const AdminRouteChildren: AdminRouteChildren = {
-  AdminLoginRoute: AdminLoginRoute,
-}
-
-const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R403Route: R403Route,
   AboutRoute: AboutRoute,
-  AdminRoute: AdminRouteWithChildren,
   BrandsRoute: BrandsRoute,
   CartRoute: CartRoute,
   LoginRoute: LoginRoute,
@@ -792,11 +782,13 @@ const rootRouteChildren: RootRouteChildren = {
   AccountReturnsRoute: AccountReturnsRoute,
   AccountReviewsRoute: AccountReviewsRoute,
   AccountTermsRoute: AccountTermsRoute,
+  AdminLoginRoute: AdminLoginRoute,
   BrandSlugRoute: BrandSlugRoute,
   ProductIdRoute: ProductIdRoute,
   SellerApplicationRoute: SellerApplicationRoute,
   SellerOnboardingRoute: SellerOnboardingRoute,
   AccountIndexRoute: AccountIndexRoute,
+  AdminIndexRoute: AdminIndexRoute,
   SellerIndexRoute: SellerIndexRoute,
   AccountSettingsAppearanceRoute: AccountSettingsAppearanceRoute,
   AccountSettingsNotificationsRoute: AccountSettingsNotificationsRoute,
