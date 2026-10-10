@@ -201,9 +201,9 @@ export function SiteHeader() {
           scrolled ? "shadow-[0_1px_12px_oklch(0.13_0.012_60_/_0.07)]" : ""
         }`}
       >
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-3 sm:px-6 md:px-10">
+        <div className="mx-auto flex h-14 sm:h-16 max-w-[1440px] items-center justify-between px-2 xs:px-3 sm:px-6 md:px-10">
           {/* Left: hamburger + wordmark + desktop nav */}
-          <div className="flex items-center gap-1.5 sm:gap-4 md:gap-7 min-w-0">
+          <div className="flex items-center gap-1 xs:gap-1.5 sm:gap-4 md:gap-7 min-w-0">
             <button
               className="lg:hidden p-2 -ml-1 rounded-sm text-foreground/70 hover:text-foreground hover:bg-secondary transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
               aria-label="Open menu"
@@ -216,9 +216,9 @@ export function SiteHeader() {
 
             <Link
               to="/"
-              className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 py-1"
+              className="shrink min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 py-1"
             >
-              <Wordmark />
+              <Wordmark size="responsive" />
             </Link>
 
             <nav
