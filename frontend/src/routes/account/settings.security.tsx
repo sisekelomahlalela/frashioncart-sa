@@ -143,10 +143,23 @@ function SecurityPage() {
   };
 
   const handleDeleteAccount = async () => {
-    if (deleteConfirmationText !== "DELETE") return;
+    if (deleteConfirmationText.trim().toUpperCase() !== "DELETE") return;
     setShowDeleteModal(false);
-    await logout();
-    window.location.href = "/";
+    try {
+      localStorage.removeItem("frashioncart.local.user");
+      localStorage.removeItem("frashioncart.local.wishlist");
+      localStorage.removeItem("frashioncart.cart");
+      localStorage.removeItem("frashioncart.user");
+      sessionStorage.clear();
+    } catch (e) {
+      console.error("Error clearing storage", e);
+    }
+    try {
+      await logout();
+    } catch (e) {
+      console.error("Error during logout", e);
+    }
+    window.location.replace("/");
   };
 
   return (
