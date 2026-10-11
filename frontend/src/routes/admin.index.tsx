@@ -51,7 +51,9 @@ import {
   UserX,
   Send,
   Download,
+  Mail,
 } from "lucide-react";
+import { EmailCentre } from "@/components/admin/email-centre/EmailCentre";
 
 export const Route = createFileRoute("/admin/")({
   head: () => ({ meta: [{ title: "Admin Control Center — FrashionCart S.A." }] }),
@@ -72,6 +74,7 @@ type Tab =
   | "customers"
   | "support"
   | "reviews"
+  | "emails"
   | "settings"
   | "staff"
   | "audit";
@@ -249,6 +252,7 @@ function AdminDashboard() {
                   badge: metrics.openTicketsCount > 0 ? metrics.openTicketsCount : undefined,
                 },
                 { key: "reviews", label: "Reviews Moderation", icon: Star },
+                { key: "emails", label: "Email Centre", icon: Mail },
                 { key: "settings", label: "Marketplace Settings", icon: Layers },
                 { key: "staff", label: "Staff & Permissions", icon: ShieldCheck },
                 { key: "audit", label: "Audit Trail", icon: History },
@@ -316,6 +320,7 @@ function AdminDashboard() {
                 {tab === "customers" && "Customer Accounts & POPIA Directory"}
                 {tab === "support" && "Customer Support Concierge"}
                 {tab === "reviews" && "Review Moderation & Compliance"}
+                {tab === "emails" && "Admin Email Centre & Resend Delivery Console"}
                 {tab === "settings" && "Marketplace Configuration & Categories"}
                 {tab === "staff" && "Administrative Staff & RBAC"}
                 {tab === "audit" && "System Audit & Compliance Log"}
@@ -1679,6 +1684,11 @@ function AdminDashboard() {
               </div>
             </div>
           )}
+
+          {/* ========================================================= */}
+          {/* TAB: EMAIL CENTRE */}
+          {/* ========================================================= */}
+          {tab === "emails" && <EmailCentre />}
         </main>
       </div>
 

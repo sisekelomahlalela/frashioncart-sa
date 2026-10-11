@@ -3,6 +3,7 @@
     "frontend/src/**/*.ts",
     "frontend/src/**/*.tsx",
     "shared/**/*.ts",
+    "backend/**/*.ts",
     "vite.config.ts",
     "eslint.config.js"
   ],
@@ -28,7 +29,8 @@
     "noUncheckedSideEffectImports": true,
     "paths": {
       "@/*": ["./frontend/src/*"],
-      "@shared/*": ["./shared/*"]
+      "@shared/*": ["./shared/*"],
+      "@backend/*": ["./backend/*"]
     }
   }
 }

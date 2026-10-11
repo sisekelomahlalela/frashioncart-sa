@@ -17,6 +17,7 @@ import { WishlistProvider } from "@/lib/wishlist-store";
 import { ThemeProvider } from "@/lib/theme-store";
 import { OrdersProvider } from "@/lib/orders-store";
 import { AdminProvider } from "@/lib/admin-store";
+import { EmailCentreProvider } from "@/lib/email-store";
 
 function NotFoundComponent() {
   return (
@@ -138,7 +139,9 @@ function RootComponent() {
               <CartProvider>
                 <OrdersProvider>
                   <AdminProvider>
-                    <Outlet />
+                    <EmailCentreProvider>
+                      <Outlet />
+                    </EmailCentreProvider>
                   </AdminProvider>
                 </OrdersProvider>
               </CartProvider>

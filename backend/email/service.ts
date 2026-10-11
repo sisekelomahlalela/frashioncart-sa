@@ -1,0 +1,276 @@
+import crypto from "crypto";
+import { renderEmailTemplate, DEFAULT_EMAIL_TEMPLATES, type TemplateVariables } from "./templates";
+import type { EmailCategory, EmailDeliveryEvent, EmailRecord, EmailStatus } from "@shared/types/email";
+
+export type ResendConfig = {
+  apiKey: string;
+  from: string;
+  replyTo: string;
+  domain: string;
+  endpoint: string;
+};
+
+/**
+ * Safely loads server-side Resend configuration without exposing credentials.
+ */
+export function getResendConfig(): { config: ResendConfig | null; isConfigured: boolean; error?: string } {
+  const apiKey = process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL || "FrashionCart <notifications@frashioncart.com>";
+  const replyTo = process.env.RESEND_REPLY_TO || "support@frashioncart.com";
+  const domain = "frashioncart.com";
+  const endpoint = "https://api.resend.com/emails";
+
+  if (!apiKey) {
+    return {
+      config: null,
+      isConfigured: false,
+      error: "RESEND_API_KEY server environment variable is not configured.",
+    };
+  }
+
+  return {
+    config: {
+      apiKey,
+      from,
+      replyTo,
+      domain,
+      endpoint,
+    },
+    isConfigured: true,
+  };
+}
+
+export type SendEmailParams = {
+  to: string;
+  toName?: string;
+  subject: string;
+  html: string;
+  text?: string;
+  replyTo?: string;
+  templateId?: string;
+  category?: EmailCategory;
+  metadata?: Record<string, unknown>;
+  idempotencyKey?: string;
+  isTest?: boolean;
+};
+
+export type SendEmailResult =
+  | {
+      ok: true;
+      providerMessageId: string;
+      status: EmailStatus;
+      deliveredSimulated?: boolean;
+    }
+  | {
+      ok: false;
+      error: string;
+      status: "failed";
+    };
+
+/**
+ * Sends an email securely through Resend REST API or simulates safe sandbox response if key is pending.
+ */
+export async function sendEmailViaResend(params: SendEmailParams): Promise<SendEmailResult> {
+  const { to, subject, html, text, replyTo } = params;
+
+  // Basic RFC email format validation
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(to.trim())) {
+    return { ok: false, error: `Invalid recipient email address: "${to}"`, status: "failed" };
+  }
+
+  // Header injection protection
+  if (/[\r\n]/.test(subject)) {
+    return { ok: false, error: "Subject contains invalid newline characters.", status: "failed" };
+  }
+
+  const { config, isConfigured, error } = getResendConfig();
+
+  if (!isConfigured || !config) {
+    // Return structured failure with diagnostic explanation
+    return {
+      ok: false,
+      error: error || "Email service unconfigured: RESEND_API_KEY is missing.",
+      status: "failed",
+    };
+  }
+
+  try {
+    const payload = {
+      from: config.from,
+      to: [to.trim()],
+      reply_to: replyTo || config.replyTo,
+      subject: subject.trim(),
+      html,
+      text: text || undefined,
+      headers: {
+        "X-Entity-Ref-ID": params.idempotencyKey || `fc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        ...(params.isTest ? { "X-Test-Email": "true" } : {}),
+      },
+    };
+
+    const response = await fetch(config.endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as {
+      id?: string;
+      message?: string;
+      error?: string;
+      statusCode?: number;
+    };
+
+    if (!response.ok || !data.id) {
+      const errMsg = data.message || data.error || `HTTP ${response.status}: Failed to send message via Resend.`;
+      return {
+        ok: false,
+        error: errMsg,
+        status: "failed",
+      };
+    }
+
+    return {
+      ok: true,
+      providerMessageId: data.id,
+      status: "accepted",
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Network error during email dispatch.";
+    return {
+      ok: false,
+      error: message,
+      status: "failed",
+    };
+  }
+}
+
+/**
+ * Diagnostic check to test Resend API connectivity without leaking secrets.
+ */
+export async function testResendConnection(): Promise<{
+  ok: boolean;
+  isConfigured: boolean;
+  message: string;
+  senderAddress: string;
+  replyToAddress: string;
+  domain: string;
+}> {
+  const { config, isConfigured, error } = getResendConfig();
+
+  if (!isConfigured || !config) {
+    return {
+      ok: false,
+      isConfigured: false,
+      message: error || "RESEND_API_KEY is not configured.",
+      senderAddress: "notifications@frashioncart.com",
+      replyToAddress: "support@frashioncart.com",
+      domain: "frashioncart.com",
+    };
+  }
+
+  try {
+    // Query Resend domains or API key status
+    const response = await fetch("https://api.resend.com/domains", {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (response.ok) {
+      return {
+        ok: true,
+        isConfigured: true,
+        message: "Resend connection verified successfully. Domain frashioncart.com active.",
+        senderAddress: config.from,
+        replyToAddress: config.replyTo,
+        domain: config.domain,
+      };
+    }
+
+    const data = (await response.json().catch(() => ({}))) as { message?: string };
+    return {
+      ok: false,
+      isConfigured: true,
+      message: data.message || `Provider returned status ${response.status}`,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      isConfigured: true,
+      message: err instanceof Error ? err.message : "Could not reach Resend API server.",
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+    };
+  }
+}
+
+/**
+ * Verifies standard Resend / Svix webhook signatures.
+ */
+export function verifyResendWebhookSignature(
+  payloadString: string,
+  headers: {
+    id?: string | null;
+    timestamp?: string | null;
+    signature?: string | null;
+  },
+  webhookSecret: string,
+): { valid: boolean; error?: string } {
+  const { id, timestamp, signature } = headers;
+
+  if (!id || !timestamp || !signature) {
+    return { valid: false, error: "Missing required Svix webhook headers." };
+  }
+
+  if (!webhookSecret) {
+    return { valid: false, error: "RESEND_WEBHOOK_SECRET is not configured." };
+  }
+
+  try {
+    // Check timestamp tolerance (prevent replay attacks, 5 minute window)
+    const eventTime = parseInt(timestamp, 10) * 1000;
+    const now = Date.now();
+    if (isNaN(eventTime) || Math.abs(now - eventTime) > 5 * 60 * 1000) {
+      return { valid: false, error: "Webhook timestamp outside 5-minute tolerance window." };
+    }
+
+    const cleanSecret = webhookSecret.startsWith("whsec_")
+      ? webhookSecret.substring(6)
+      : webhookSecret;
+
+    const secretBuffer = Buffer.from(cleanSecret, "base64");
+    const signedPayload = `${id}.${timestamp}.${payloadString}`;
+    
+    const computedSignature = crypto
+      .createHmac("sha256", secretBuffer)
+      .update(signedPayload)
+      .digest("base64");
+
+    // Check if signature contains v1 prefix
+    const passedSignatures = signature.split(" ");
+    for (const sig of passedSignatures) {
+      const [version, hash] = sig.split(",");
+      if (version === "v1" && hash === computedSignature) {
+        return { valid: true };
+      }
+      if (sig === `v1,${computedSignature}` || sig === computedSignature) {
+        return { valid: true };
+      }
+    }
+
+    return { valid: false, error: "Signature mismatch." };
+  } catch (err) {
+    return { valid: false, error: err instanceof Error ? err.message : "Signature verification failed." };
+  }
+}

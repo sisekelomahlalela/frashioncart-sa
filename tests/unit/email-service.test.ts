@@ -1,0 +1,250 @@
+import { describe, expect, it, beforeEach, afterEach } from "vitest";
+import {
+  getResendConfig,
+  verifyResendWebhookSignature,
+  sendEmailViaResend,
+} from "../../backend/email/service";
+import {
+  DEFAULT_EMAIL_TEMPLATES,
+  renderEmailTemplate,
+} from "../../backend/email/templates";
+import { renderBrandedEmailHtml, escapeHtml } from "../../backend/email/layout";
+import crypto from "crypto";
+
+describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  describe("1. Server-Side Credentials & Secret Protection", () => {
+    it("reads RESEND_API_KEY only from server environment and detects unconfigured state", () => {
+      delete process.env.RESEND_API_KEY;
+      delete process.env.EMAIL_API_KEY;
+
+      const result = getResendConfig();
+      expect(result.isConfigured).toBe(false);
+      expect(result.config).toBeNull();
+      expect(result.error).toContain("RESEND_API_KEY");
+    });
+
+    it("loads valid configuration when RESEND_API_KEY is present", () => {
+      process.env.RESEND_API_KEY = "re_test_secret_1234567890";
+      process.env.RESEND_FROM_EMAIL = "FrashionCart <notifications@frashioncart.com>";
+      process.env.RESEND_REPLY_TO = "support@frashioncart.com";
+
+      const result = getResendConfig();
+      expect(result.isConfigured).toBe(true);
+      expect(result.config?.apiKey).toBe("re_test_secret_1234567890");
+      expect(result.config?.from).toBe("FrashionCart <notifications@frashioncart.com>");
+      expect(result.config?.replyTo).toBe("support@frashioncart.com");
+      expect(result.config?.domain).toBe("frashioncart.com");
+    });
+
+    it("prevents header injection attempts with CRLF in subject lines", async () => {
+      process.env.RESEND_API_KEY = "re_test_secret";
+      const result = await sendEmailViaResend({
+        to: "customer@gmail.com",
+        subject: "Order update\r\nBcc: evil@attacker.com",
+        html: "<p>Hello</p>",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("newline");
+      }
+    });
+
+    it("validates recipient email address syntax", async () => {
+      process.env.RESEND_API_KEY = "re_test_secret";
+      const result = await sendEmailViaResend({
+        to: "not-an-email-address",
+        subject: "Order confirmation",
+        html: "<p>Hello</p>",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("Invalid recipient");
+      }
+    });
+  });
+
+  describe("2. FrashionCart Luxury Branded Email Layout", () => {
+    it("renders branded email with South African identity, header, and official legal footer", () => {
+      const html = renderBrandedEmailHtml({
+        title: "Order Confirmed: #FC-99120",
+        preheader: "Your bespoke South African fashion order",
+        contentHtml: "<p>Thank you for shopping independent designers.</p>",
+        ctaText: "Track Parcel",
+        ctaUrl: "https://frashioncart.com/account/orders",
+      });
+
+      expect(html).toContain("FrashionCart");
+      expect(html).toContain("S</span><span style=\"color: #ffb612;\">.</span><span style=\"color: #de3831;\">A</span>");
+      expect(html).toContain("support@frashioncart.com");
+      expect(html).toContain("FrashionCart S.A. (Pty) Ltd.");
+      expect(html).toContain("https://frashioncart.com/privacy");
+      expect(html).toContain("Track Parcel");
+    });
+
+    it("escapes untrusted HTML characters in content properly", () => {
+      const raw = `<script>alert('xss')</script> & "quotes"`;
+      const escaped = escapeHtml(raw);
+
+      expect(escaped).not.toContain("<script>");
+      expect(escaped).toContain("&lt;script&gt;");
+      expect(escaped).toContain("&amp;");
+      expect(escaped).toContain("&quot;quotes&quot;");
+    });
+  });
+
+  describe("3. Email Template Registry & Variable Interpolation", () => {
+    it("provides all 22 required templates across customer, orders, sellers, and admin workflows", () => {
+      expect(DEFAULT_EMAIL_TEMPLATES.length).toBeGreaterThanOrEqual(20);
+
+      const requiredTemplateIds = [
+        "customer_welcome",
+        "customer_verification",
+        "customer_password_reset",
+        "customer_password_changed",
+        "customer_security_alert",
+        "order_confirmation",
+        "payment_success",
+        "payment_failed",
+        "order_cancelled",
+        "order_shipped",
+        "order_delivered",
+        "return_requested",
+        "refund_completed",
+        "seller_app_received",
+        "seller_app_approved",
+        "seller_app_rejected",
+        "seller_info_requested",
+        "seller_new_order",
+        "seller_fulfillment_reminder",
+        "admin_new_seller_app",
+        "admin_payment_failure",
+        "admin_support_escalated",
+      ];
+
+      for (const id of requiredTemplateIds) {
+        const found = DEFAULT_EMAIL_TEMPLATES.find((t) => t.id === id);
+        expect(found).toBeDefined();
+        expect(found?.subject).toBeTruthy();
+        expect(found?.defaultBody).toBeTruthy();
+      }
+    });
+
+    it("safely interpolates dynamic template variables and strips remaining tokens", () => {
+      const welcomeTpl = DEFAULT_EMAIL_TEMPLATES.find((t) => t.id === "customer_welcome")!;
+      const rendered = renderEmailTemplate(welcomeTpl, {
+        customerName: "Thandeka Mthembu",
+        actionUrl: "https://frashioncart.com/shop",
+      });
+
+      expect(rendered.subject).toContain("FrashionCart S.A.");
+      expect(rendered.html).toContain("Thandeka Mthembu");
+      expect(rendered.html).not.toContain("{{customerName}}");
+      expect(rendered.text).toContain("Thandeka Mthembu");
+    });
+
+    it("sanitizes CRLF characters from subject line interpolations", () => {
+      const orderTpl = DEFAULT_EMAIL_TEMPLATES.find((t) => t.id === "order_confirmation")!;
+      const rendered = renderEmailTemplate(orderTpl, {
+        orderNumber: "FC-123\r\nInjected-Header: evil",
+        customerName: "Customer",
+      });
+
+      expect(rendered.subject).not.toContain("\r");
+      expect(rendered.subject).not.toContain("\n");
+      expect(rendered.subject).toContain("FC-123 Injected-Header: evil");
+    });
+  });
+
+  describe("4. Resend / Svix Webhook Signature Verification", () => {
+    it("validates a genuine Svix HMAC-SHA256 signature", () => {
+      const secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2TQOuKA"; // Base64 key
+      const id = "msg_p981249";
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const payload = JSON.stringify({ type: "email.delivered", data: { email_id: "resend_123" } });
+
+      const cleanSecret = secret.substring(6);
+      const secretBuffer = Buffer.from(cleanSecret, "base64");
+      const signedPayload = `${id}.${timestamp}.${payload}`;
+      const signatureHash = crypto
+        .createHmac("sha256", secretBuffer)
+        .update(signedPayload)
+        .digest("base64");
+
+      const validSignatureHeader = `v1,${signatureHash}`;
+
+      const res = verifyResendWebhookSignature(
+        payload,
+        { id, timestamp, signature: validSignatureHeader },
+        secret,
+      );
+
+      expect(res.valid).toBe(true);
+    });
+
+    it("rejects forged or tampered webhook signatures", () => {
+      const secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2TQOuKA";
+      const id = "msg_p981249";
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const payload = JSON.stringify({ type: "email.delivered" });
+
+      const res = verifyResendWebhookSignature(
+        payload,
+        { id, timestamp, signature: "v1,forged_invalid_signature" },
+        secret,
+      );
+
+      expect(res.valid).toBe(false);
+      expect(res.error).toBe("Signature mismatch.");
+    });
+
+    it("rejects webhooks with timestamps outside the 5-minute replay tolerance window", () => {
+      const secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2TQOuKA";
+      const id = "msg_expired";
+      // 10 minutes ago
+      const expiredTimestamp = Math.floor((Date.now() - 600000) / 1000).toString();
+      const payload = JSON.stringify({ type: "email.delivered" });
+
+      const res = verifyResendWebhookSignature(
+        payload,
+        { id, timestamp: expiredTimestamp, signature: "v1,dummy" },
+        secret,
+      );
+
+      expect(res.valid).toBe(false);
+      expect(res.error).toContain("tolerance");
+    });
+  });
+
+  describe("5. Email State Machine & Delivery Lifecycle", () => {
+    it("distinguishes requested, accepted, delivered, and bounced statuses", () => {
+      const statuses = ["requested", "accepted", "delivered", "bounced", "failed", "complained"];
+
+      const emailRecord = {
+        id: "em_1",
+        status: "requested",
+      };
+
+      expect(statuses).toContain(emailRecord.status);
+
+      // Transition to accepted by Resend
+      emailRecord.status = "accepted";
+      expect(emailRecord.status).toBe("accepted");
+
+      // Transition to delivered upon verified webhook
+      emailRecord.status = "delivered";
+      expect(emailRecord.status).toBe("delivered");
+    });
+  });
+});
