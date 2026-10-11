@@ -136,3 +136,88 @@ describe("validatePayFastWithHost", () => {
     vi.unstubAllGlobals();
   });
 });
+
+// ─── Payload Creation & ITN Handling ──────────────────────────────────────────
+
+describe("PayFast Checkout Payload & ITN Processing", () => {
+  it("generates correct signature and form payload", async () => {
+    const { createPayFastPaymentPayload, generatePayFastSignature, verifyPayFastSignature } =
+      await import("../../backend/payments/payfast");
+
+    const payload = await createPayFastPaymentPayload({
+      orderId: "ord_test_001",
+      orderNumber: "FC-20261012-TEST01",
+      amount: 1450.0,
+      customer: {
+        firstName: "Nomvula",
+        lastName: "Khumalo",
+        email: "nomvula@example.co.za",
+        phone: "+27821234567",
+      },
+      isSandbox: true,
+      passphrase: "luxury_passphrase",
+    });
+
+    expect(payload.actionUrl).toContain("sandbox.payfast.co.za");
+    expect(payload.fields.merchant_id).toBe("10000100");
+    expect(payload.fields.amount).toBe("1450.00");
+    expect(payload.fields.name_first).toBe("Nomvula");
+    expect(payload.fields.email_address).toBe("nomvula@example.co.za");
+    expect(payload.fields.signature).toBeDefined();
+
+    // Verify generated signature
+    const isValid = await verifyPayFastSignature(payload.fields, "luxury_passphrase");
+    expect(isValid).toBe(true);
+  });
+
+  it("handles valid ITN payment completion", async () => {
+    const { handlePayFastITN, generatePayFastSignature } = await import(
+      "../../backend/payments/payfast"
+    );
+
+    const itnData: Record<string, string> = {
+      m_payment_id: "ord_test_001",
+      pf_payment_id: "pf_987654",
+      payment_status: "COMPLETE",
+      amount_gross: "1450.00",
+      amount_fee: "33.35",
+      amount_net: "1416.65",
+      custom_str1: "ord_test_001",
+      custom_str2: "FC-20261012-TEST01",
+    };
+
+    const signature = await generatePayFastSignature(itnData, "test_secret");
+    itnData.signature = signature;
+
+    const result = await handlePayFastITN(itnData, {
+      passphrase: "test_secret",
+      skipHostValidation: true,
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.orderId).toBe("ord_test_001");
+    expect(result.orderNumber).toBe("FC-20261012-TEST01");
+    expect(result.paymentStatus).toBe("COMPLETE");
+    expect(result.amountGross).toBe(1450.0);
+    expect(result.pfPaymentId).toBe("pf_987654");
+  });
+
+  it("rejects ITN with forged or missing signature", async () => {
+    const { handlePayFastITN } = await import("../../backend/payments/payfast");
+
+    const forgedData = {
+      m_payment_id: "ord_test_001",
+      payment_status: "COMPLETE",
+      amount_gross: "1450.00",
+      signature: "00000000000000000000000000000000",
+    };
+
+    const result = await handlePayFastITN(forgedData, {
+      passphrase: "test_secret",
+      skipHostValidation: true,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.error).toContain("Signature mismatch");
+  });
+});

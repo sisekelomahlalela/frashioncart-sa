@@ -88,6 +88,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "canonical", href: "https://frashioncart.com" },
     ],
   }),
   shellComponent: RootShell,
@@ -97,10 +98,47 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://frashioncart.com/#organization",
+        name: "FrashionCart S.A.",
+        url: "https://frashioncart.com",
+        description:
+          "South African luxury multi-vendor fashion marketplace connecting discerning customers with independent designers and master ateliers.",
+        email: "support@frashioncart.com",
+        address: {
+          "@type": "PostalAddress",
+          addressCountry: "ZA",
+          addressLocality: "Johannesburg",
+          addressRegion: "Gauteng",
+        },
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://frashioncart.com/#website",
+        url: "https://frashioncart.com",
+        name: "FrashionCart S.A.",
+        publisher: { "@id": "https://frashioncart.com/#organization" },
+        potentialAction: {
+          "@type": "SearchAction",
+          target: "https://frashioncart.com/shop?search={search_term_string}",
+          "query-input": "required name=search_term_string",
+        },
+      },
+    ],
+  };
+
   return (
     <html lang="en">
       <head>
         <HeadContent />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){
@@ -134,19 +172,19 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
-          <ProductsProvider>
-            <WishlistProvider>
-              <CartProvider>
-                <OrdersProvider>
-                  <AdminProvider>
-                    <EmailCentreProvider>
+          <EmailCentreProvider>
+            <ProductsProvider>
+              <WishlistProvider>
+                <CartProvider>
+                  <OrdersProvider>
+                    <AdminProvider>
                       <Outlet />
-                    </EmailCentreProvider>
-                  </AdminProvider>
-                </OrdersProvider>
-              </CartProvider>
-            </WishlistProvider>
-          </ProductsProvider>
+                    </AdminProvider>
+                  </OrdersProvider>
+                </CartProvider>
+              </WishlistProvider>
+            </ProductsProvider>
+          </EmailCentreProvider>
         </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>

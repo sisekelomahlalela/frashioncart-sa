@@ -42,8 +42,29 @@ function BrandStore() {
     );
   }
 
+  const brandSchema = {
+    "@context": "https://schema.org",
+    "@type": "Brand",
+    name: brand.name,
+    url: `https://frashioncart.com/brand/${brand.slug}`,
+    description: `${brand.name} — Independent South African fashion designer atelier on FrashionCart.`,
+    ...(brand.rating
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: brand.rating,
+            reviewCount: brand.reviews || 1,
+          },
+        }
+      : {}),
+  };
+
   return (
     <div className="min-h-screen bg-background">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(brandSchema) }}
+      />
       <SiteHeader />
       <div className="mx-auto max-w-[1400px] px-6 py-8 md:px-10">
         <Link

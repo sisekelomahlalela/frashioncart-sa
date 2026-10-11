@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { calculateOrderTotals } from "@shared/constants/pricing";
+import { useEmailCentre } from "@/lib/email-store";
 import type { CartLine } from "@/lib/cart-store";
 import type { Address } from "@/lib/auth-store";
 import type { Product } from "@/lib/mock-data";
@@ -81,6 +82,7 @@ type OrdersContextType = {
     tracking?: { carrier?: string; trackingNumber?: string },
   ) => Promise<void>;
   markCodPaymentCollected: (orderId: string) => Promise<void>;
+  markOrderPaid: (orderId: string, pfPaymentId?: string) => Promise<void>;
   getOrdersByCustomer: (customerId: string) => Order[];
   getOrdersBySeller: (sellerOwnerId: string, brandName?: string | null) => Order[];
   getSellerMetrics: (
@@ -275,6 +277,13 @@ const SEED_ORDERS: Order[] = [
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
+  const emailCentre = (() => {
+    try {
+      return useEmailCentre();
+    } catch {
+      return null;
+    }
+  })();
 
   useEffect(() => {
     try {
@@ -379,21 +388,120 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
 
     const nextOrders = [newOrder, ...orders];
     persist(nextOrders);
+
+    // Trigger transactional notifications
+    if (emailCentre) {
+      // 1. Order confirmation to customer
+      void emailCentre.sendTransactionalEmail({
+        templateId: "order_confirmation",
+        to: input.customerEmail,
+        toName: input.customerName,
+        variables: {
+          customerName: input.customerName,
+          orderNumber,
+          orderDate: new Date().toLocaleDateString("en-ZA"),
+          totalAmount: `R${totalAmount.toLocaleString()}`,
+          paymentMethod: isCod ? "Cash on Delivery (Pending Delivery)" : input.paymentMethod.toUpperCase(),
+          shippingAddress: `${input.shippingAddress.street}, ${input.shippingAddress.city}, ${input.shippingAddress.postalCode}`,
+          itemCount: String(newOrder.items.length),
+        },
+        metadata: { orderId, orderNumber, totalAmount },
+      });
+
+      // 2. New order alert to each unique designer/seller brand
+      const uniqueBrands = Array.from(new Set(newOrder.items.map((i) => i.brandName)));
+      for (const brand of uniqueBrands) {
+        const brandItems = newOrder.items.filter((i) => i.brandName === brand);
+        const sellerEarnings = brandItems.reduce((acc, i) => acc + i.sellerEarning, 0);
+        void emailCentre.sendTransactionalEmail({
+          templateId: "seller_new_order",
+          to: "merchants@frashioncart.com",
+          toName: `${brand} Studio`,
+          variables: {
+            sellerName: brand,
+            brandName: brand,
+            orderNumber,
+            totalAmount: `R${brandItems.reduce((acc, i) => acc + i.lineTotal, 0).toLocaleString()}`,
+            sellerEarnings: `R${sellerEarnings.toLocaleString()}`,
+            itemCount: String(brandItems.length),
+            itemDetails: brandItems
+              .map((i) => `${i.quantity}x ${i.productName} (${i.size || "Standard"})`)
+              .join(", "),
+          },
+          metadata: { orderId, brand, sellerEarnings },
+        });
+      }
+    }
+
     return { ok: true, order: newOrder };
   };
 
   const markCodPaymentCollected: OrdersContextType["markCodPaymentCollected"] = async (
     orderId,
   ) => {
+    let targetOrder: Order | undefined;
     const nextOrders = orders.map((order) => {
       if (order.id !== orderId) return order;
       if (order.paymentMethod !== "cod" || order.paymentStatus === "paid") return order;
-      return {
+      targetOrder = {
         ...order,
         paymentStatus: "paid" as PaymentStatus,
       };
+      return targetOrder;
     });
     persist(nextOrders);
+
+    if (targetOrder && emailCentre) {
+      void emailCentre.sendTransactionalEmail({
+        templateId: "payment_success",
+        to: targetOrder.customerEmail,
+        toName: targetOrder.customerName,
+        variables: {
+          customerName: targetOrder.customerName,
+          orderNumber: targetOrder.orderNumber,
+          amount: `R${targetOrder.totalAmount.toLocaleString()}`,
+          paymentMethod: "Cash on Delivery",
+          timestamp: new Date().toLocaleString("en-ZA"),
+        },
+      });
+    }
+  };
+
+  const markOrderPaid: OrdersContextType["markOrderPaid"] = async (orderId, pfPaymentId) => {
+    let targetOrder: Order | undefined;
+    const nextOrders = orders.map((order) => {
+      if (order.id !== orderId) return order;
+      targetOrder = {
+        ...order,
+        paymentStatus: "paid" as PaymentStatus,
+        status: order.status === "pending" ? ("confirmed" as OrderStatus) : order.status,
+        notes: pfPaymentId
+          ? `${order.notes ? order.notes + " | " : ""}PayFast Ref: ${pfPaymentId}`
+          : order.notes,
+        items: order.items.map((item) => ({
+          ...item,
+          status: item.status === "pending" ? ("confirmed" as OrderStatus) : item.status,
+        })),
+      };
+      return targetOrder;
+    });
+    persist(nextOrders);
+
+    if (targetOrder && emailCentre) {
+      void emailCentre.sendTransactionalEmail({
+        templateId: "payment_success",
+        to: targetOrder.customerEmail,
+        toName: targetOrder.customerName,
+        variables: {
+          customerName: targetOrder.customerName,
+          orderNumber: targetOrder.orderNumber,
+          amount: `R${targetOrder.totalAmount.toLocaleString()}`,
+          paymentMethod: targetOrder.paymentMethod.toUpperCase(),
+          paymentReference: pfPaymentId || `PF_${Date.now()}`,
+          timestamp: new Date().toLocaleString("en-ZA"),
+        },
+      });
+    }
   };
 
   const updateOrderItemStatus: OrdersContextType["updateOrderItemStatus"] = async (
@@ -402,6 +510,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     status,
     tracking,
   ) => {
+    let shippedOrder: Order | undefined;
     const nextOrders = orders.map((order) => {
       if (order.id !== orderId) return order;
 
@@ -425,14 +534,31 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       else if (allStatuses.some((s) => s === "processing" || s === "confirmed"))
         compositeStatus = "processing";
 
-      return {
+      const updatedOrder = {
         ...order,
         status: compositeStatus,
         items: updatedItems,
       };
+      if (status === "shipped") shippedOrder = updatedOrder;
+      return updatedOrder;
     });
 
     persist(nextOrders);
+
+    if (status === "shipped" && shippedOrder && emailCentre) {
+      void emailCentre.sendTransactionalEmail({
+        templateId: "order_shipped",
+        to: shippedOrder.customerEmail,
+        toName: shippedOrder.customerName,
+        variables: {
+          customerName: shippedOrder.customerName,
+          orderNumber: shippedOrder.orderNumber,
+          carrier: tracking?.carrier || "The Courier Guy",
+          trackingNumber: tracking?.trackingNumber || "CG-ZA-PENDING",
+          timestamp: new Date().toLocaleString("en-ZA"),
+        },
+      });
+    }
   };
 
   const getOrdersByCustomer = (customerId: string) => {
@@ -508,6 +634,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         createOrder,
         updateOrderItemStatus,
         markCodPaymentCollected,
+        markOrderPaid,
         getOrdersByCustomer,
         getOrdersBySeller,
         getSellerMetrics,

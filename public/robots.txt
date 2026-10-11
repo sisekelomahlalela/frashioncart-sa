@@ -2,3 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /seller
+Disallow: /api/
+
+Sitemap: https://frashioncart.com/sitemap.xml
+Sitemap: https://frashion-cart-sa.vercel.app/sitemap.xml

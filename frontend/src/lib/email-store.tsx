@@ -43,6 +43,13 @@ export type EmailCentreContextType = {
     templateId: string;
     variables?: TemplateVariables;
   }) => Promise<{ ok: true; id: string; providerMessageId?: string } | { ok: false; error: string }>;
+  sendTransactionalEmail: (params: {
+    to: string;
+    toName?: string;
+    templateId: string;
+    variables: TemplateVariables;
+    metadata?: Record<string, unknown>;
+  }) => Promise<{ ok: true; id: string; providerMessageId?: string } | { ok: false; error: string }>;
   retryEmail: (emailId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   updateTemplate: (
     id: string,
@@ -434,6 +441,26 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  const sendTransactionalEmail: EmailCentreContextType["sendTransactionalEmail"] = async (params) => {
+    const template = templates.find((t) => t.id === params.templateId);
+    if (!template) {
+      return { ok: false, error: `Transactional template "${params.templateId}" not found.` };
+    }
+
+    const rendered = renderEmailTemplate(template, params.variables);
+
+    return sendAdminEmail({
+      to: params.to,
+      toName: params.toName,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+      templateId: template.id,
+      category: template.category,
+      metadata: { ...params.metadata, variables: params.variables },
+    });
+  };
+
   const retryEmail: EmailCentreContextType["retryEmail"] = async (emailId) => {
     const record = emails.find((e) => e.id === emailId);
     if (!record) return { ok: false, error: "Email record not found." };
@@ -567,6 +594,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
         isLoading,
         sendAdminEmail,
         sendTestEmail,
+        sendTransactionalEmail,
         retryEmail,
         updateTemplate,
         resetTemplate,

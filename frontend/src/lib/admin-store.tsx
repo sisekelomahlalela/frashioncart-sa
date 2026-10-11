@@ -9,6 +9,7 @@ import {
   type SellerApplicationStatus,
 } from "./seller-applications";
 import { getProductReviews, type ProductReview } from "./reviews";
+import { useEmailCentre } from "./email-store";
 import type { Product } from "./mock-data";
 
 export type AdminAuditCategory =
@@ -419,6 +420,13 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const { user, refreshUser } = useAuth();
   const { orders } = useOrders();
   const { all: products } = useProducts();
+  const emailCentre = (() => {
+    try {
+      return useEmailCentre();
+    } catch {
+      return null;
+    }
+  })();
 
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
@@ -550,6 +558,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const approveSeller = async (applicationId: string, reviewerNotes?: string) => {
+    const app = sellerApplications.find((a) => a.id === applicationId);
     await updateLocalSellerApplication(applicationId, "approved", reviewerNotes);
     await refreshUser();
     logAdminAction({
@@ -559,9 +568,26 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       details: `Approved seller onboarding application #${applicationId}. Assigned merchant rights.`,
       reason: reviewerNotes,
     });
+
+    if (emailCentre && app) {
+      void emailCentre.sendTransactionalEmail({
+        templateId: "seller_app_approved",
+        to: app.contactEmail,
+        toName: app.businessName,
+        variables: {
+          applicantName: app.businessName,
+          brandName: app.businessName,
+          brandSlug: app.brandSlug || applicationId,
+          actionUrl: "https://frashioncart.com/seller",
+          timestamp: new Date().toLocaleString("en-ZA"),
+        },
+        metadata: { applicationId },
+      });
+    }
   };
 
   const rejectSeller = async (applicationId: string, reason: string) => {
+    const app = sellerApplications.find((a) => a.id === applicationId);
     await updateLocalSellerApplication(applicationId, "rejected", reason);
     await refreshUser();
     logAdminAction({
@@ -571,9 +597,26 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       details: `Rejected seller onboarding application #${applicationId}.`,
       reason,
     });
+
+    if (emailCentre && app) {
+      void emailCentre.sendTransactionalEmail({
+        templateId: "seller_app_rejected",
+        to: app.contactEmail,
+        toName: app.businessName,
+        variables: {
+          applicantName: app.businessName,
+          brandName: app.businessName,
+          actionDetails: reason || "Does not meet current catalog curation criteria",
+          actionUrl: "https://frashioncart.com/seller/application",
+          timestamp: new Date().toLocaleString("en-ZA"),
+        },
+        metadata: { applicationId, reason },
+      });
+    }
   };
 
   const requestSellerChanges = async (applicationId: string, reason: string) => {
+    const app = sellerApplications.find((a) => a.id === applicationId);
     await updateLocalSellerApplication(applicationId, "action_required", reason);
     await refreshUser();
     logAdminAction({
@@ -583,6 +626,22 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       details: `Requested document/info updates for application #${applicationId}.`,
       reason,
     });
+
+    if (emailCentre && app) {
+      void emailCentre.sendTransactionalEmail({
+        templateId: "seller_doc_required",
+        to: app.contactEmail,
+        toName: app.businessName,
+        variables: {
+          applicantName: app.businessName,
+          brandName: app.businessName,
+          actionDetails: reason,
+          actionUrl: "https://frashioncart.com/seller/application",
+          timestamp: new Date().toLocaleString("en-ZA"),
+        },
+        metadata: { applicationId, reason },
+      });
+    }
   };
 
   const setProductModeration: AdminContextType["setProductModeration"] = async (productId, status, reason) => {

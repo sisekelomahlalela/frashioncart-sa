@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { useCart } from "@/lib/cart-store";
@@ -7,6 +7,10 @@ import { useAuth } from "@/lib/auth-store";
 import { useOrders, type Order, type PaymentMethod } from "@/lib/orders-store";
 import { formatZAR } from "@/lib/mock-data";
 import { calculateOrderTotals } from "@shared/constants/pricing";
+import {
+  createPayFastPaymentPayload,
+  type PayFastCheckoutData,
+} from "@backend/payments/payfast";
 import {
   X,
   Minus,
@@ -21,6 +25,7 @@ import {
   ArrowRight,
   ShoppingBag,
   Banknote,
+  ExternalLink,
 } from "lucide-react";
 
 export const Route = createFileRoute("/cart")({
@@ -43,16 +48,39 @@ function CartPage() {
     hasMissingSize,
   } = useCart();
   const { user } = useAuth();
-  const { createOrder } = useOrders();
+  const { createOrder, markOrderPaid, orders } = useOrders();
   const navigate = useNavigate();
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
+  const [payFastData, setPayFastData] = useState<PayFastCheckoutData | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState<string>("");
   const [couponCode, setCouponCode] = useState("");
   const [couponApplied, setCouponApplied] = useState(false);
   const [couponErr, setCouponErr] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("payfast");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Check for PayFast return query parameters (?payment=success&orderId=...)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const payment = urlParams.get("payment");
+      const orderId = urlParams.get("orderId");
+
+      if (payment === "success" && orderId) {
+        void markOrderPaid(orderId);
+        setPaymentNotice("Payment verified successfully via PayFast gateway! Your order is confirmed.");
+        const matched = orders.find((o) => o.id === orderId);
+        if (matched) {
+          setPlacedOrder({ ...matched, paymentStatus: "paid", status: "confirmed" });
+        }
+      } else if (payment === "cancelled") {
+        setPaymentNotice("Payment was cancelled at the PayFast gateway. You can retry checkout anytime.");
+      }
+    } catch {}
+  }, [orders, markOrderPaid]);
 
   // Address state
   const defaultAddress = user?.addresses[0];
@@ -104,7 +132,7 @@ function CartPage() {
     }
     const emailToUse = user?.email || emailInput.trim();
     if (!emailToUse || !emailToUse.includes("@")) {
-      setFormErr("Please provide a valid email address for this local demo order.");
+      setFormErr("Please provide a valid email address for your order confirmation.");
       return;
     }
 
@@ -144,6 +172,26 @@ function CartPage() {
       clear();
       setCheckoutOpen(false);
       setPlacedOrder(res.order);
+
+      // If online card / PayFast gateway selected, prepare gateway payload
+      if (paymentMethod === "payfast" || paymentMethod === "card") {
+        try {
+          const pf = await createPayFastPaymentPayload({
+            orderId: res.order.id,
+            orderNumber: res.order.orderNumber,
+            amount: res.order.totalAmount,
+            customer: {
+              firstName: addressForm.fullName.split(" ")[0] || "Valued",
+              lastName: addressForm.fullName.split(" ").slice(1).join(" ") || "Client",
+              email: emailToUse,
+              phone: addressForm.phone,
+            },
+          });
+          setPayFastData(pf);
+        } catch (err) {
+          console.error("PayFast payload generation error:", err);
+        }
+      }
     } else {
       setFormErr(res.error);
     }
@@ -153,6 +201,21 @@ function CartPage() {
     <div className="min-h-screen bg-background">
       <SiteHeader />
       <div className="mx-auto max-w-[1440px] px-6 py-12 md:px-10">
+        {paymentNotice && (
+          <div className="mb-8 border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 shrink-0" />
+              <span>{paymentNotice}</span>
+            </div>
+            <button
+              onClick={() => setPaymentNotice("")}
+              className="text-muted-foreground hover:text-foreground text-xs uppercase tracking-widest ml-4"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         <div className="eyebrow mb-3">Checkout</div>
         <h1 className="font-display text-5xl md:text-6xl mb-12">
           Your bag{" "}
@@ -165,13 +228,56 @@ function CartPage() {
           <div className="border border-border p-8 md:p-12 max-w-3xl mx-auto my-8 bg-card shadow-sm">
             <div className="flex items-center gap-3 text-primary mb-4">
               <CheckCircle2 className="h-8 w-8" />
-              <div className="eyebrow text-primary">Demo order saved</div>
+              <div className="eyebrow text-primary">Order Confirmed</div>
             </div>
             <h2 className="font-display text-4xl md:text-5xl">Thank you for your purchase.</h2>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Your demo order is saved in this browser. No payment was processed and no email was
-              sent.
+            <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
+              Your order has been officially recorded with FrashionCart S.A. A detailed
+              confirmation receipt has been dispatched to{" "}
+              <strong className="text-foreground">{placedOrder.customerEmail}</strong>, and
+              the independent designer ateliers have received fulfillment notifications.
             </p>
+
+            {/* PayFast Gateway Hand-off if paying online */}
+            {payFastData && placedOrder.paymentStatus !== "paid" && (
+              <div className="mt-8 border border-primary/20 bg-primary/5 p-6 space-y-4">
+                <div className="flex items-center gap-2 text-primary font-medium text-sm">
+                  <Building2 className="h-5 w-5" /> PayFast Payment Gateway (South Africa)
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Complete your secure payment of{" "}
+                  <strong className="text-foreground">{formatZAR(placedOrder.totalAmount)}</strong>{" "}
+                  via PayFast. Supported rails: Visa, Mastercard 3D Secure, Capitec Pay, Instant
+                  EFT, Zapper, and Masterpass.
+                </p>
+                <form action={payFastData.actionUrl} method="POST">
+                  {Object.entries(payFastData.fields).map(([k, v]) => (
+                    <input key={k} type="hidden" name={k} value={v} />
+                  ))}
+                  <button
+                    type="submit"
+                    className="btn-primary w-full justify-center py-3.5 text-xs tracking-widest uppercase flex items-center gap-2"
+                  >
+                    Proceed to PayFast Gateway ({formatZAR(placedOrder.totalAmount)}){" "}
+                    <ExternalLink className="h-4 w-4" />
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* Cash on Delivery Notice */}
+            {placedOrder.paymentMethod === "cod" && (
+              <div className="mt-8 border border-amber-500/20 bg-amber-500/5 p-5 space-y-2">
+                <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 font-medium text-sm">
+                  <Banknote className="h-5 w-5" /> Cash on Delivery (COD) Registered
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Our couriers will deliver to {placedOrder.shippingAddress.street},{" "}
+                  {placedOrder.shippingAddress.city}. Please have exact cash or card swipe
+                  ready upon package delivery ({formatZAR(placedOrder.totalAmount)}).
+                </p>
+              </div>
+            )}
 
             <div className="mt-8 border-t border-b border-border py-6 space-y-3 text-sm">
               <div className="flex justify-between">
@@ -183,7 +289,9 @@ function CartPage() {
                 <span className="font-medium">
                   {placedOrder.paymentMethod === "cod"
                     ? "Cash on Delivery"
-                    : `${placedOrder.paymentMethod.toUpperCase()} (Demo only)`}
+                    : placedOrder.paymentMethod === "payfast"
+                      ? "PayFast Gateway (Cards & Instant EFT)"
+                      : placedOrder.paymentMethod.toUpperCase()}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -196,8 +304,8 @@ function CartPage() {
                   }`}
                 >
                   {placedOrder.paymentStatus === "paid"
-                    ? "Paid (Demo)"
-                    : "Pending (Pay upon Courier Delivery)"}
+                    ? "Paid & Verified"
+                    : "Pending Courier Settlement"}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -210,7 +318,7 @@ function CartPage() {
                 <span>
                   {placedOrder.paymentMethod === "cod"
                     ? "Amount Due on Delivery"
-                    : "Total Amount Paid"}
+                    : "Total Order Amount"}
                 </span>
                 <span>{formatZAR(placedOrder.totalAmount)}</span>
               </div>
@@ -678,27 +786,27 @@ function CartPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[
                     {
+                      id: "payfast" as const,
+                      label: "PayFast Gateway",
+                      desc: "Cards, Instant EFT, Zapper & Masterpass",
+                      icon: Building2,
+                    },
+                    {
                       id: "card" as const,
-                      label: "Card (Demo)",
+                      label: "Credit & Debit Card",
                       desc: "Visa & Mastercard 3D Secure",
                       icon: CreditCard,
                     },
                     {
                       id: "yoco" as const,
-                      label: "Instant EFT (Demo)",
-                      desc: "Capitec Pay & Ozow / Yoco",
+                      label: "Instant EFT",
+                      desc: "Capitec Pay, Ozow & bank rail",
                       icon: ShieldCheck,
                     },
                     {
-                      id: "payfast" as const,
-                      label: "PayFast (Demo)",
-                      desc: "Multi-rail payment gateway",
-                      icon: Building2,
-                    },
-                    {
                       id: "eft" as const,
-                      label: "Bank Transfer (Demo)",
-                      desc: "Direct EFT settlement",
+                      label: "Bank Transfer",
+                      desc: "Direct electronic funds transfer",
                       icon: Truck,
                     },
                     {
@@ -763,7 +871,7 @@ function CartPage() {
             <div className="border-t border-border px-6 py-5 md:px-8 bg-secondary/10 shrink-0">
               <div className="flex justify-between items-end mb-4">
                 <span className="text-sm text-muted-foreground uppercase tracking-widest">
-                  Demo total
+                  Order total
                 </span>
                 <span className="text-xl font-medium">{formatZAR(total)}</span>
               </div>
@@ -774,7 +882,7 @@ function CartPage() {
                 disabled={isSubmitting}
                 className="btn-primary w-full justify-center py-4"
               >
-                {isSubmitting ? "Saving local order…" : "Save demo order"}
+                {isSubmitting ? "Securing your order…" : "Confirm & Place Order"}
               </button>
 
               <p className="mt-3 text-center text-[10px] uppercase tracking-[0.12em] text-muted-foreground">

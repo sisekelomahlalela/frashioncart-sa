@@ -3,10 +3,15 @@ import {
   testResendConnection,
   verifyResendWebhookSignature,
 } from "@backend/email/service";
+import {
+  handlePayFastITN,
+  createPayFastPaymentPayload,
+  type PayFastPayload,
+} from "@backend/payments/payfast";
 
 /**
  * Server API route dispatcher for FrashionCart backend endpoints.
- * Handles Resend Webhooks and protected Administrator Email operations.
+ * Handles Resend Webhooks, PayFast ITN, and protected Administrator Email operations.
  */
 export async function handleServerApiRequest(
   request: Request,
@@ -14,7 +19,118 @@ export async function handleServerApiRequest(
 ): Promise<Response | null> {
   const pathname = url.pathname;
 
-  // 1. Resend Webhooks Endpoint (/api/webhooks/resend)
+  // 1. PayFast ITN Webhook Endpoint (/api/webhooks/payfast)
+  if (pathname === "/api/webhooks/payfast") {
+    if (request.method === "GET") {
+      return new Response(
+        JSON.stringify({
+          status: "active",
+          service: "FrashionCart PayFast ITN Listener",
+          merchant: "FrashionCart S.A.",
+          gateway: "PayFast (South Africa)",
+          timestamp: new Date().toISOString(),
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    }
+
+    if (request.method === "POST") {
+      try {
+        const rawBody = await request.text();
+        const params = new URLSearchParams(rawBody);
+        const payload: PayFastPayload = {};
+        for (const [key, value] of params.entries()) {
+          payload[key] = value;
+        }
+
+        const isSandbox = process.env.PAYFAST_SANDBOX !== "false";
+        const passphrase = process.env.PAYFAST_PASSPHRASE || "";
+
+        const result = await handlePayFastITN(payload, {
+          passphrase: passphrase || undefined,
+          isSandbox,
+          skipHostValidation: isSandbox, // In sandbox, bypass host validation if testing
+        });
+
+        if (!result.valid) {
+          console.warn(`[PayFast ITN Rejected] ${result.error}`);
+          return new Response(
+            JSON.stringify({ error: result.error || "Invalid PayFast ITN notification" }),
+            { status: 400, headers: { "Content-Type": "application/json" } },
+          );
+        }
+
+        console.info(
+          `[PayFast ITN Verified] Order: ${result.orderId} (${result.orderNumber}) | Status: ${result.paymentStatus} | Gross: R${result.amountGross} | PF ID: ${result.pfPaymentId}`,
+        );
+
+        return new Response(
+          JSON.stringify({
+            received: true,
+            orderId: result.orderId,
+            orderNumber: result.orderNumber,
+            paymentStatus: result.paymentStatus,
+            amountGross: result.amountGross,
+            processedAt: new Date().toISOString(),
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      } catch (err) {
+        return new Response(
+          JSON.stringify({
+            error: "Malformed ITN payload",
+            message: err instanceof Error ? err.message : "Error",
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } },
+        );
+      }
+    }
+
+    return new Response("Method Not Allowed", { status: 405 });
+  }
+
+  // 2. PayFast Checkout Payload Generator (/api/payments/payfast/checkout)
+  if (pathname === "/api/payments/payfast/checkout") {
+    if (request.method === "POST") {
+      try {
+        const body = (await request.json()) as {
+          orderId: string;
+          orderNumber: string;
+          amount: number;
+          customer: {
+            firstName: string;
+            lastName: string;
+            email: string;
+            phone?: string;
+          };
+          returnUrl?: string;
+          cancelUrl?: string;
+        };
+
+        const checkoutData = await createPayFastPaymentPayload(body);
+
+        return new Response(JSON.stringify(checkoutData), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      } catch (err) {
+        return new Response(
+          JSON.stringify({
+            error: "Failed to generate PayFast checkout payload",
+            message: err instanceof Error ? err.message : "Error",
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } },
+        );
+      }
+    }
+
+    return new Response("Method Not Allowed", { status: 405 });
+  }
+
+  // 3. Resend Webhooks Endpoint (/api/webhooks/resend)
   if (pathname === "/api/webhooks/resend") {
     if (request.method === "GET") {
       return new Response(
