@@ -27,8 +27,9 @@ export function calculateVatBreakdown(amountInclusive: number) {
 /**
  * Centralized shipping fee calculation.
  */
-export function calculateShippingFee(subtotal: number): number {
+export function calculateShippingFee(subtotal: number, couponCode?: string): number {
   if (subtotal <= 0) return 0;
+  if (couponCode && couponCode.trim().toUpperCase() === "FREESHIP") return 0;
   return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : FLAT_SHIPPING_FEE;
 }
 
@@ -37,8 +38,12 @@ export function calculateShippingFee(subtotal: number): number {
  */
 export function calculateDiscount(subtotal: number, couponCode?: string): number {
   if (!couponCode) return 0;
-  if (couponCode.trim().toUpperCase() === PROMO_COUPON_CODE) {
+  const code = couponCode.trim().toUpperCase();
+  if (code === PROMO_COUPON_CODE) {
     return Math.round(subtotal * (PROMO_DISCOUNT_PERCENT / 100));
+  }
+  if (code === "LUXE200" && subtotal >= 1800) {
+    return 200;
   }
   return 0;
 }
@@ -49,7 +54,7 @@ export function calculateDiscount(subtotal: number, couponCode?: string): number
 export function calculateOrderTotals(subtotal: number, couponCode?: string) {
   const discountAmount = calculateDiscount(subtotal, couponCode);
   const taxableSubtotal = Math.max(0, subtotal - discountAmount);
-  const shippingFee = calculateShippingFee(subtotal);
+  const shippingFee = calculateShippingFee(subtotal, couponCode);
   const totalAmount = taxableSubtotal + shippingFee;
 
   // VAT is 15% inclusive on all taxable fashion goods and shipping in South Africa

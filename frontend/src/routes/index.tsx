@@ -247,7 +247,7 @@ function Landing() {
                 </h2>
               </div>
               <p className="max-w-xs text-sm leading-6 text-muted-foreground">
-                Search the pieces and independent labels bundled with this local demo.
+                Search designer pieces, artisanal garments, and footwear across South Africa.
               </p>
             </div>
 
@@ -264,7 +264,7 @@ function Landing() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <label htmlFor="fashion-search" className="sr-only">
-                    Search the local collection
+                    Search the catalogue
                   </label>
                   <input
                     id="fashion-search"
@@ -276,7 +276,7 @@ function Landing() {
                 </div>
                 <button
                   type="submit"
-                  aria-label="Search the local collection"
+                  aria-label="Search the catalogue"
                   disabled={searchLoading || question.trim().length < 2}
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -309,7 +309,7 @@ function Landing() {
                   ))}
                 </div>
                 <div className="flex items-center gap-2 text-[10px] uppercase tracking-[.16em] text-muted-foreground">
-                  <WandSparkles className="h-3.5 w-3.5 text-primary" /> Local catalogue
+                  <WandSparkles className="h-3.5 w-3.5 text-primary" /> South African catalogue
                 </div>
               </div>
 
@@ -318,7 +318,7 @@ function Landing() {
                   {searchLoading && (
                     <div className="flex items-center gap-2 py-5 text-sm text-muted-foreground">
                       <LoaderCircle className="h-4 w-4 animate-spin text-primary" />
-                      Searching the local catalogue…
+                      Searching the catalogue…
                     </div>
                   )}
                   {!searchLoading && (

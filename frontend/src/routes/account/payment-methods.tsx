@@ -36,18 +36,6 @@ export type SavedPaymentCard = {
 
 const SAVED_CARDS_STORAGE_KEY = "frashioncart.saved_cards";
 
-const SEED_CARDS: SavedPaymentCard[] = [
-  {
-    id: "card_seed_1",
-    brand: "visa",
-    last4: "4242",
-    expMonth: "08",
-    expYear: "28",
-    cardholderName: "L MOLEFE",
-    isDefault: true,
-  },
-];
-
 function PaymentMethodsPage() {
   const { user } = useAuth();
   const [cards, setCards] = useState<SavedPaymentCard[]>([]);
@@ -63,13 +51,24 @@ function PaymentMethodsPage() {
     try {
       const stored = localStorage.getItem(SAVED_CARDS_STORAGE_KEY);
       if (stored) {
-        setCards(JSON.parse(stored));
+        const parsed = JSON.parse(stored) as SavedPaymentCard[];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.filter(
+              (c) =>
+                c &&
+                !c.id.startsWith("card_seed_") &&
+                c.cardholderName !== "L MOLEFE",
+            )
+          : [];
+        setCards(cleaned);
+        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(SAVED_CARDS_STORAGE_KEY, JSON.stringify(cleaned));
+        }
       } else {
-        setCards(SEED_CARDS);
-        localStorage.setItem(SAVED_CARDS_STORAGE_KEY, JSON.stringify(SEED_CARDS));
+        setCards([]);
       }
     } catch {
-      setCards(SEED_CARDS);
+      setCards([]);
     }
   }, []);
 
@@ -196,7 +195,7 @@ function PaymentMethodsPage() {
                 <input
                   value={nameOnCard}
                   onChange={(e) => setNameOnCard(e.target.value)}
-                  placeholder="e.g. L MOLEFE"
+                  placeholder="e.g. FULL LEGAL NAME"
                   className="w-full border-b border-border bg-transparent py-2 text-sm outline-none focus:border-foreground uppercase"
                   required
                 />

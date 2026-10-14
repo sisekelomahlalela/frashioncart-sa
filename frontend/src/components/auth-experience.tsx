@@ -189,7 +189,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                     required
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="e.g. Lerato"
+                    placeholder="First name"
                     className="field-input py-2 text-xs w-full"
                   />
                 </div>
@@ -202,7 +202,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                     required
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    placeholder="e.g. Molefe"
+                    placeholder="Last name"
                     className="field-input py-2 text-xs w-full"
                   />
                 </div>
@@ -219,7 +219,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                   required
                   value={brandName}
                   onChange={(e) => setBrandName(e.target.value)}
-                  placeholder="e.g. Nyeleti Atelier"
+                  placeholder="e.g. Studio Mzansi"
                   className="field-input py-2 text-xs w-full"
                 />
               </div>

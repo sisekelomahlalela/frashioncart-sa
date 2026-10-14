@@ -106,7 +106,7 @@ function GiftVouchersPage() {
             </button>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Tip: Try demo voucher code <strong className="font-mono text-foreground">GIFT500</strong> to test voucher crediting.
+            Official gift voucher codes are issued during seasonal promotions or customer gift orders.
           </p>
         </form>
 

@@ -24,20 +24,8 @@ type CreditTransaction = {
   status: "available" | "pending" | "used";
 };
 
-const SEED_TRANSACTIONS: CreditTransaction[] = [
-  {
-    id: "tx_1",
-    type: "bonus",
-    title: "Welcome Collector Store Credit",
-    reference: "PROMO-WELCOME",
-    amount: 150,
-    date: new Date(Date.now() - 86400000 * 2).toISOString(),
-    status: "available",
-  },
-];
-
 function CreditsPage() {
-  const [transactions] = useState<CreditTransaction[]>(SEED_TRANSACTIONS);
+  const [transactions] = useState<CreditTransaction[]>([]);
   const availableBalance = transactions
     .filter((t) => t.status === "available")
     .reduce((sum, t) => sum + t.amount, 0);

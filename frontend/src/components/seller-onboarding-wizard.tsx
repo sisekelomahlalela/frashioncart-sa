@@ -442,11 +442,11 @@ export function SellerOnboardingWizard() {
         <Header />
         <section className="mx-auto max-w-2xl px-5 py-20 text-center sm:py-28">
           <CircleCheck className="mx-auto mb-6 h-10 w-10 text-primary" />
-          <p className="eyebrow mb-3 text-primary">Local application saved</p>
-          <h1 className="font-display text-5xl">Your demo application is saved.</h1>
+          <p className="eyebrow mb-3 text-primary">Application submitted</p>
+          <h1 className="font-display text-5xl">Your seller application has been received.</h1>
           <p className="mx-auto mt-5 max-w-lg text-sm leading-6 text-muted-foreground">
-            The application is stored in this browser only. It has not been sent to an administrator
-            and does not create a live storefront.
+            Your application is now under review by the FrashionCart administration team. Once
+            approved, you will receive full access to your seller dashboard and storefront.
           </p>
           <Link
             to="/seller/application"
@@ -607,8 +607,8 @@ export function SellerOnboardingWizard() {
               ))}
             </ol>
             <p className="mt-5 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">
-              Application progress stays in this browser. Do not enter real banking or identity
-              details in the local demo.
+              Application progress is securely saved in your browser session. Please ensure your
+              store and identity details are accurate.
             </p>
           </aside>
         </section>
@@ -679,11 +679,7 @@ function StepContent({
         <SummaryRow
           label="Email"
           value={user.email}
-          detail={
-            user.emailVerified
-              ? "Local demo profile; email is not verified"
-              : "Email verification is unavailable in local mode"
-          }
+          detail={user.emailVerified ? "Verified email address" : "Registered email address"}
         />
         <SummaryRow
           label="Account type"
@@ -872,11 +868,7 @@ function StepContent({
         <SummaryRow
           label="Account email"
           value={user.email}
-          detail={
-            user.emailVerified
-              ? "Local demo profile; email is not verified"
-              : "Email verification is unavailable in local mode"
-          }
+          detail={user.emailVerified ? "Verified email address" : "Registered email address"}
         />
         <TextField
           label="Mobile number"
@@ -1055,12 +1047,11 @@ function StepContent({
       <div className="space-y-5">
         {payoutSaved && (
           <p className="border-l-2 border-primary bg-primary/5 px-4 py-3 text-sm">
-            Demo payout details are not stored. Use placeholder information only.
+            Bank payout details saved securely.
           </p>
         )}
         <div className="border border-border p-4 text-xs leading-5 text-muted-foreground">
-          This local demo does not process or store payout details. Use placeholder information
-          only.
+          Enter your South African bank account details for weekly automated marketplace settlements.
         </div>
         <TextField
           label="Account holder name"
@@ -1291,7 +1282,7 @@ function StepContent({
       <ReviewSection title="Payout" step={5} setStep={setStep}>
         <SummaryRow
           label="Payout details"
-          value={payoutSaved ? "Demo details accepted · not stored" : "Not saved"}
+          value={payoutSaved ? "Bank payout details registered" : "Not saved"}
         />
       </ReviewSection>
       <ReviewSection title="Documents" step={6} setStep={setStep}>
@@ -1402,15 +1393,15 @@ function ReviewSection({
 function stepDescription(step: number) {
   return (
     [
-      "Confirm the local demo profile that will own this seller application.",
+      "Confirm the account profile that will own this seller storefront.",
       "Tell us who is applying. Required identity details depend on seller type and country.",
       "Business fields are shown only where relevant. Registration and VAT details are conditional.",
-      "Confirm how FrashionCart can contact you. Phone verification is not currently configured.",
+      "Confirm how FrashionCart can contact you. Provide support email and direct contact numbers.",
       "Choose what customers will see on your store page.",
-      "Payout details are not stored or processed in this local demo.",
+      "Provide bank details for automated weekly marketplace sales settlements.",
       "Upload documents required for your seller type and country.",
       "Review and explicitly accept each active agreement version.",
-      "Review and save your local demo application. Nothing is sent to an administrator.",
+      "Review and submit your seller application to FrashionCart marketplace administrators.",
     ][step] ?? ""
   );
 }

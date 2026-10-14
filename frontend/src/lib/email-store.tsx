@@ -88,7 +88,19 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     try {
       const storedEmails = localStorage.getItem(EMAILS_STORAGE_KEY);
       if (storedEmails) {
-        setEmails(JSON.parse(storedEmails));
+        const parsed = JSON.parse(storedEmails) as EmailRecord[];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.filter(
+              (e) =>
+                e &&
+                !e.id.startsWith("seed-email-") &&
+                !e.id.startsWith("email_seed_"),
+            )
+          : [];
+        setEmails(cleaned);
+        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(EMAILS_STORAGE_KEY, JSON.stringify(cleaned));
+        }
       } else {
         setEmails([]);
       }

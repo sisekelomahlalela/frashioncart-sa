@@ -129,7 +129,22 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     try {
       const stored = localStorage.getItem(ORDERS_STORAGE_KEY);
       if (stored) {
-        setOrders(JSON.parse(stored));
+        const parsed = JSON.parse(stored) as Order[];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.filter(
+              (o) =>
+                o &&
+                !o.id.startsWith("ord_seed_") &&
+                !o.orderNumber?.includes("1F5A4D3E") &&
+                o.customerId !== "cust_seed_3" &&
+                o.customerId !== "cust_seed_1" &&
+                o.customerName !== "Lerato Molefe",
+            )
+          : [];
+        setOrders(cleaned);
+        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(cleaned));
+        }
       } else {
         setOrders([]);
       }

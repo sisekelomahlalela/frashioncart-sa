@@ -160,7 +160,7 @@ function saveLocalDocument(id: string, file: File): Promise<void> {
 
 function getCurrentApplication() {
   const profileId = getProfileId();
-  if (!profileId) throw new Error("Sign in to the local demo before starting an application.");
+  if (!profileId) throw new Error("Please sign in before starting a seller application.");
   const applications = readApplications();
   return { profileId, applications, application: applications[profileId] ?? null };
 }
@@ -330,7 +330,7 @@ export async function listLocalSellerApplications(): Promise<AdminSellerApplicat
     created_at: application.created_at,
     updated_at: application.updated_at,
     submitted_at: application.submitted_at,
-    applicantName: application.personal_details.full_legal_name ?? "Local demo user",
+    applicantName: application.personal_details.full_legal_name ?? "Marketplace Applicant",
     applicantEmail: application.personal_details.email ?? "",
   }));
 }

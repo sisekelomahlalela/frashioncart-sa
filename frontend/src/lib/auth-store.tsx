@@ -365,7 +365,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             firstName: role === "admin" ? "Admin" : "Verified",
             lastName: role === "admin" ? "Staff" : "Customer",
             fullName: role === "admin" ? "Admin Staff" : "Verified Customer",
-            phone: "+27 82 000 0000",
+            phone: null,
             avatarUrl: null,
             isActive: true,
             sellerProfileId: null,

@@ -32,23 +32,6 @@ export type CustomerReviewItem = {
 
 const USER_REVIEWS_STORAGE_KEY = "frashioncart.user_reviews";
 
-const SEED_USER_REVIEWS: CustomerReviewItem[] = [
-  {
-    id: "rev_seed_1",
-    productId: "p1",
-    productName: "Structured Silk Blazer",
-    productImage: "/assets/p1.jpg",
-    brandName: "Nyeleti Studio",
-    customerId: "cust_seed_1",
-    customerName: "Lerato Molefe",
-    rating: 5,
-    title: "Exceptional tailoring and luxurious drape",
-    body: "The silk blend has substantial weight and the cut is razor sharp. Received endless compliments at SA Fashion Week. Proudly South African luxury at its finest.",
-    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
-    verifiedPurchase: true,
-  },
-];
-
 function ReviewsPage() {
   const { user } = useAuth();
   const { orders } = useOrders();
@@ -71,13 +54,25 @@ function ReviewsPage() {
     try {
       const stored = localStorage.getItem(USER_REVIEWS_STORAGE_KEY);
       if (stored) {
-        setReviews(JSON.parse(stored));
+        const parsed = JSON.parse(stored) as CustomerReviewItem[];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.filter(
+              (r) =>
+                r &&
+                !r.id.startsWith("rev_seed_") &&
+                r.customerId !== "cust_seed_1" &&
+                r.customerName !== "Lerato Molefe",
+            )
+          : [];
+        setReviews(cleaned);
+        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(USER_REVIEWS_STORAGE_KEY, JSON.stringify(cleaned));
+        }
       } else {
-        setReviews(SEED_USER_REVIEWS);
-        localStorage.setItem(USER_REVIEWS_STORAGE_KEY, JSON.stringify(SEED_USER_REVIEWS));
+        setReviews([]);
       }
     } catch {
-      setReviews(SEED_USER_REVIEWS);
+      setReviews([]);
     }
   }, []);
 
@@ -92,11 +87,11 @@ function ReviewsPage() {
 
   if (!user) return null;
 
-  // Filter reviews by current user (or demo seed)
-  const myReviews = reviews.filter((r) => r.customerId === user.id || r.customerId === "cust_seed_1");
+  // Filter reviews by current user
+  const myReviews = reviews.filter((r) => r.customerId === user.id);
 
   // Find products purchased by this customer in orders
-  const myOrders = orders.filter((o) => o.customerId === user.id || o.customerId === "cust_seed_1");
+  const myOrders = orders.filter((o) => o.customerId === user.id);
   const allPurchasedItems = myOrders.flatMap((o) => o.items);
 
   // Items awaiting review (purchased but not yet reviewed by this user)

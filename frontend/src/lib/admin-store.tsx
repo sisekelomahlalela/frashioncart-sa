@@ -348,20 +348,44 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
 
       const storedReturns = localStorage.getItem(RETURNS_STORAGE_KEY);
-      if (storedReturns) setReturnRequests(JSON.parse(storedReturns));
-      else {
+      if (storedReturns) {
+        const parsed = JSON.parse(storedReturns) as ReturnRequest[];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.filter((r) => r && !r.id.startsWith("ret-seed-") && !r.id.startsWith("ret_seed_"))
+          : [];
+        setReturnRequests(cleaned);
+        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(cleaned));
+        }
+      } else {
         setReturnRequests([]);
       }
 
       const storedPayouts = localStorage.getItem(PAYOUTS_STORAGE_KEY);
-      if (storedPayouts) setSellerPayouts(JSON.parse(storedPayouts));
-      else {
+      if (storedPayouts) {
+        const parsed = JSON.parse(storedPayouts) as SellerPayout[];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.filter((p) => p && !p.id.startsWith("pay-seed-"))
+          : [];
+        setSellerPayouts(cleaned);
+        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(PAYOUTS_STORAGE_KEY, JSON.stringify(cleaned));
+        }
+      } else {
         setSellerPayouts([]);
       }
 
       const storedTickets = localStorage.getItem(TICKETS_STORAGE_KEY);
-      if (storedTickets) setSupportTickets(JSON.parse(storedTickets));
-      else {
+      if (storedTickets) {
+        const parsed = JSON.parse(storedTickets) as SupportTicket[];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.filter((t) => t && !t.id.startsWith("tkt-seed-"))
+          : [];
+        setSupportTickets(cleaned);
+        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(cleaned));
+        }
+      } else {
         setSupportTickets([]);
       }
 

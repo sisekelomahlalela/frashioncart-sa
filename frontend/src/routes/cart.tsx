@@ -85,18 +85,19 @@ function CartPage() {
   // Address state
   const defaultAddress = user?.addresses[0];
   const [addressForm, setAddressForm] = useState({
-    fullName: user ? `${user.firstName} ${user.lastName}` : "",
-    street: defaultAddress?.street || "",
+    fullName: defaultAddress?.fullName || (user ? `${user.firstName} ${user.lastName}`.trim() : ""),
+    street: defaultAddress?.street || defaultAddress?.line1 || "",
     suburb: defaultAddress?.suburb || "",
-    city: defaultAddress?.city || "Johannesburg",
+    city: defaultAddress?.city || "",
     province: defaultAddress?.province || "Gauteng",
-    postalCode: defaultAddress?.postalCode || "2000",
-    phone: user?.phone || "+27 82 000 0000",
+    postalCode: defaultAddress?.postalCode || "",
+    phone: defaultAddress?.phone || user?.phone || "",
   });
   const [emailInput, setEmailInput] = useState(user?.email || "");
   const [formErr, setFormErr] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
 
-  const totals = calculateOrderTotals(subtotal, couponApplied ? "WELCOME10" : undefined);
+  const totals = calculateOrderTotals(subtotal, appliedCoupon || undefined);
   const shipping = totals.shippingFee;
   const discount = totals.discountAmount;
   const total = totals.totalAmount;
@@ -114,11 +115,13 @@ function CartPage() {
 
   const handleApplyCoupon = (e: React.FormEvent) => {
     e.preventDefault();
-    if (couponCode.trim().toUpperCase() === "WELCOME10") {
+    const code = couponCode.trim().toUpperCase();
+    if (code === "WELCOME10" || code === "FREESHIP" || code === "LUXE200") {
+      setAppliedCoupon(code);
       setCouponApplied(true);
       setCouponErr("");
     } else {
-      setCouponErr("Invalid code. Try 'WELCOME10' for 10% off.");
+      setCouponErr("Invalid code. Try 'WELCOME10' for 10% off or 'FREESHIP' for free delivery.");
     }
   };
 
@@ -163,7 +166,7 @@ function CartPage() {
       cartLines: detailed,
       shippingAddress: shippingAddressObj,
       paymentMethod,
-      couponCode: couponApplied ? "WELCOME10" : undefined,
+      couponCode: appliedCoupon || undefined,
     });
 
     setIsSubmitting(false);

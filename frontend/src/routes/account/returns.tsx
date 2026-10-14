@@ -40,30 +40,6 @@ export type ReturnRequest = {
 
 const RETURNS_STORAGE_KEY = "frashioncart.returns";
 
-const SEED_RETURNS: ReturnRequest[] = [
-  {
-    id: "ret_seed_1",
-    returnNumber: "RET-20260925-A8F1",
-    orderId: "ord_seed_103",
-    orderNumber: "FC-20260923-1F5A4D3E",
-    customerId: "cust_seed_3",
-    productId: "p4",
-    productName: "Pleated Linen Trousers",
-    productImage: "/assets/p4.jpg",
-    brandName: "Fynn & Sons",
-    size: "32",
-    color: "Bone",
-    quantity: 1,
-    reason: "Wrong Size (Too loose around waist)",
-    notes: "Requesting exchange for Size 30 if available, otherwise store credit refund.",
-    status: "approved",
-    refundAmount: 3200,
-    requestedAt: new Date(Date.now() - 86400000).toISOString(),
-    courier: "Courier Guy Return Service",
-    waybillNumber: "RET-CG-449102",
-  },
-];
-
 function ReturnsPage() {
   const { user } = useAuth();
   const { orders } = useOrders();
@@ -80,13 +56,25 @@ function ReturnsPage() {
     try {
       const stored = localStorage.getItem(RETURNS_STORAGE_KEY);
       if (stored) {
-        setReturns(JSON.parse(stored));
+        const parsed = JSON.parse(stored) as ReturnRequest[];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.filter(
+              (r) =>
+                r &&
+                !r.id.startsWith("ret_seed_") &&
+                r.customerId !== "cust_seed_3" &&
+                r.brandName !== "Fynn & Sons",
+            )
+          : [];
+        setReturns(cleaned);
+        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(cleaned));
+        }
       } else {
-        setReturns(SEED_RETURNS);
-        localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(SEED_RETURNS));
+        setReturns([]);
       }
     } catch {
-      setReturns(SEED_RETURNS);
+      setReturns([]);
     }
   }, []);
 
@@ -102,7 +90,7 @@ function ReturnsPage() {
   // Find user's orders and delivered/eligible items for return
   const customerOrders = user ? orders.filter((o) => o.customerId === user.id) : [];
   const userReturns = user
-    ? returns.filter((r) => r.customerId === user.id || r.customerId === "cust_seed_3")
+    ? returns.filter((r) => r.customerId === user.id)
     : [];
 
   const selectedOrder = orders.find((o) => o.id === selectedOrderId);

@@ -215,7 +215,7 @@ function AddressesPage() {
                 value={form.fullName}
                 onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                 error={errors.fullName}
-                placeholder="e.g. Lerato Molefe"
+                placeholder="e.g. Full Legal Name"
                 required
               />
             </div>
