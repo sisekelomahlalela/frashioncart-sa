@@ -106,177 +106,17 @@ type OrdersContextType = {
 const OrdersContext = createContext<OrdersContextType | null>(null);
 const ORDERS_STORAGE_KEY = "frashioncart.orders";
 
-// Seed realistic order history for demo & initial seller/admin visibility
-const SEED_ORDERS: Order[] = [
-  {
-    id: "ord_seed_101",
-    orderNumber: "FC-20260920-8F3A2B1C",
-    customerId: "cust_seed_1",
-    customerName: "Lerato Molefe",
-    customerEmail: "lerato.molefe@example.co.za",
-    shippingAddress: {
-      id: "addr_1",
-      label: "Home",
-      fullName: "Lerato Molefe",
-      street: "142 Jan Smuts Avenue",
-      suburb: "Rosebank",
-      city: "Johannesburg",
-      province: "Gauteng",
-      postalCode: "2196",
-      phone: "+27 82 555 0192",
-    },
-    paymentMethod: "card",
-    paymentStatus: "pending",
-    status: "processing",
-    subtotal: 5730,
-    shippingFee: 0,
-    discountAmount: 0,
-    totalAmount: 5730,
-    placedAt: new Date(Date.now() - 86400000 * 2).toISOString(), // 2 days ago
-    items: [
-      {
-        id: "item_101_1",
-        orderId: "ord_seed_101",
-        sellerId: "brand_nyeleti",
-        brandName: "Nyeleti Studio",
-        brandSlug: "nyeleti-studio",
-        productId: "p1",
-        productName: "Structured Silk Blazer",
-        productImage: p1,
-        size: "M",
-        color: "Cream",
-        unitPrice: 5730,
-        quantity: 1,
-        lineTotal: 5730,
-        commissionRate: 10,
-        commissionAmount: 573,
-        sellerEarning: 5157,
-        status: "processing",
-      },
-    ],
-  },
-  {
-    id: "ord_seed_102",
-    orderNumber: "FC-20260922-9E4B3C2D",
-    customerId: "cust_seed_2",
-    customerName: "Nadia Mbatha",
-    customerEmail: "nadia.mbatha@example.co.za",
-    shippingAddress: {
-      id: "addr_2",
-      label: "Office",
-      fullName: "Nadia Mbatha",
-      street: "88 Kloof Street",
-      suburb: "Gardens",
-      city: "Cape Town",
-      province: "Western Cape",
-      postalCode: "8001",
-      phone: "+27 71 888 4410",
-    },
-    paymentMethod: "yoco",
-    paymentStatus: "paid",
-    status: "shipped",
-    subtotal: 2890,
-    shippingFee: 120,
-    discountAmount: 0,
-    totalAmount: 3010,
-    placedAt: new Date(Date.now() - 86400000).toISOString(), // 1 day ago
-    items: [
-      {
-        id: "item_102_1",
-        orderId: "ord_seed_102",
-        sellerId: "brand_karoo",
-        brandName: "Karoo Boot Co.",
-        brandSlug: "karoo-boot-co",
-        productId: "p2",
-        productName: "Handcrafted Chelsea Boots",
-        productImage: p2,
-        size: "42",
-        color: "Caramel",
-        unitPrice: 2890,
-        quantity: 1,
-        lineTotal: 2890,
-        commissionRate: 10,
-        commissionAmount: 289,
-        sellerEarning: 2601,
-        status: "shipped",
-        carrier: "Courier Guy",
-        trackingNumber: "CG-ZA-9920148",
-        shippedAt: new Date(Date.now() - 43200000).toISOString(),
-      },
-    ],
-  },
-  {
-    id: "ord_seed_103",
-    orderNumber: "FC-20260923-1F5A4D3E",
-    customerId: "cust_seed_3",
-    customerName: "Sipho Adams",
-    customerEmail: "sipho.adams@example.co.za",
-    shippingAddress: {
-      id: "addr_3",
-      label: "Home",
-      fullName: "Sipho Adams",
-      street: "12 Florida Road",
-      suburb: "Morningside",
-      city: "Durban",
-      province: "KwaZulu-Natal",
-      postalCode: "4001",
-      phone: "+27 83 222 9011",
-    },
-    paymentMethod: "payfast",
-    paymentStatus: "paid",
-    status: "delivered",
-    subtotal: 8940,
-    shippingFee: 0,
-    discountAmount: 0,
-    totalAmount: 8940,
-    placedAt: new Date(Date.now() - 3600000 * 5).toISOString(), // 5 hours ago
-    items: [
-      {
-        id: "item_103_1",
-        orderId: "ord_seed_103",
-        sellerId: "brand_fynn",
-        brandName: "Fynn & Sons",
-        brandSlug: "fynn-sons",
-        productId: "p4",
-        productName: "Pleated Linen Trousers",
-        productImage: p4,
-        size: "32",
-        color: "Bone",
-        unitPrice: 3200,
-        quantity: 2,
-        lineTotal: 6400,
-        commissionRate: 10,
-        commissionAmount: 640,
-        sellerEarning: 5760,
-        status: "delivered",
-        deliveredAt: new Date(Date.now() - 1800000).toISOString(),
-      },
-      {
-        id: "item_103_2",
-        orderId: "ord_seed_103",
-        sellerId: "brand_nyeleti",
-        brandName: "Nyeleti Studio",
-        brandSlug: "nyeleti-studio",
-        productId: "p6",
-        productName: "Minimalist Ribbed Vest",
-        productImage: p6,
-        size: "L",
-        color: "Black",
-        unitPrice: 2540,
-        quantity: 1,
-        lineTotal: 2540,
-        commissionRate: 10,
-        commissionAmount: 254,
-        sellerEarning: 2286,
-        status: "delivered",
-        deliveredAt: new Date(Date.now() - 1800000).toISOString(),
-      },
-    ],
-  },
-];
+import { useProducts } from "@/lib/products-store";
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
+  const { decrementStock } = (() => {
+    try {
+      return useProducts();
+    } catch {
+      return { decrementStock: () => {} };
+    }
+  })();
   const emailCentre = (() => {
     try {
       return useEmailCentre();
@@ -291,11 +131,10 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       if (stored) {
         setOrders(JSON.parse(stored));
       } else {
-        setOrders(SEED_ORDERS);
-        localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(SEED_ORDERS));
+        setOrders([]);
       }
     } catch {
-      setOrders(SEED_ORDERS);
+      setOrders([]);
     }
   }, []);
 
@@ -311,6 +150,15 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
   const createOrder: OrdersContextType["createOrder"] = async (input) => {
     if (!input.cartLines.length) {
       return { ok: false, error: "Your bag is empty." };
+    }
+
+    for (const line of input.cartLines) {
+      if (line.product.stock !== undefined && line.qty > line.product.stock) {
+        return {
+          ok: false,
+          error: `Insufficient stock for ${line.product.name}. (Available: ${line.product.stock}, requested: ${line.qty})`,
+        };
+      }
     }
 
     const subtotal = input.cartLines.reduce((s, line) => {
@@ -388,6 +236,11 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
 
     const nextOrders = [newOrder, ...orders];
     persist(nextOrders);
+
+    // Decrement stock in catalog for ordered items
+    for (const line of input.cartLines) {
+      decrementStock(line.product.id, line.qty);
+    }
 
     // Trigger transactional notifications
     if (emailCentre) {

@@ -11,16 +11,19 @@ type ProductsContextType = {
   addProduct: (p: Omit<Product, "id" | "createdAt" | "isNew"> & { ownerId: string }) => Product;
   updateProduct: (id: string, patch: Partial<Product>) => void;
   removeProduct: (id: string) => void;
+  decrementStock: (id: string, quantity: number) => void;
 };
 
 type StoredProduct = Product & { ownerId: string };
 
 const ProductsContext = createContext<ProductsContextType | null>(null);
 const KEY = "frashioncart.products";
+const OVERRIDES_KEY = "frashioncart.stock_overrides";
 const FALLBACK_IMAGE = fallbackImage;
 
 export function ProductsProvider({ children }: { children: ReactNode }) {
   const [userProducts, setUserProducts] = useState<StoredProduct[]>([]);
+  const [stockOverrides, setStockOverrides] = useState<Record<string, number>>({});
 
   useEffect(() => {
     try {
@@ -28,6 +31,12 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
       if (raw) setUserProducts(JSON.parse(raw));
     } catch {
       // Stored seller products are optional; continue with the catalog seed data.
+    }
+    try {
+      const stored = localStorage.getItem(OVERRIDES_KEY);
+      if (stored) setStockOverrides(JSON.parse(stored));
+    } catch {
+      // Stock overrides fallback
     }
   }, []);
 
@@ -78,10 +87,33 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     persist(userProducts.filter((p) => p.id !== id));
   };
 
+  const decrementStock: ProductsContextType["decrementStock"] = (id, quantity) => {
+    const isUserProduct = userProducts.some((p) => p.id === id);
+    if (isUserProduct) {
+      persist(
+        userProducts.map((p) =>
+          p.id === id ? { ...p, stock: Math.max(0, p.stock - quantity) } : p,
+        ),
+      );
+    } else {
+      setStockOverrides((prev) => {
+        const currentStock = prev[id] ?? (PRODUCTS.find((p) => p.id === id)?.stock ?? 10);
+        const next = { ...prev, [id]: Math.max(0, currentStock - quantity) };
+        try {
+          localStorage.setItem(OVERRIDES_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+  };
+
   const all: Product[] = useMemo(() => {
-    const merged = [...userProducts, ...PRODUCTS];
+    const adjustedProducts = PRODUCTS.map((p) =>
+      stockOverrides[p.id] !== undefined ? { ...p, stock: stockOverrides[p.id] } : p,
+    );
+    const merged = [...userProducts, ...adjustedProducts];
     return merged.slice().sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
-  }, [userProducts]);
+  }, [userProducts, stockOverrides]);
 
   const byBrandOwner = (ownerId: string) => userProducts.filter((p) => p.ownerId === ownerId);
   const byBrandSlug = (slug: string) => all.filter((p) => p.brandSlug === slug);
@@ -96,6 +128,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
         addProduct,
         updateProduct,
         removeProduct,
+        decrementStock,
       }}
     >
       {children}

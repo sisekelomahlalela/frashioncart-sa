@@ -216,137 +216,9 @@ const SEED_CATEGORIES: MarketplaceCategory[] = [
   { id: "cat-6", name: "Fine Jewelry & Accessories", slug: "jewelry", gender: "Accessories", description: "Precious metals and artisanal accessories", isActive: true },
 ];
 
-const SEED_RETURNS: ReturnRequest[] = [
-  {
-    id: "ret-1001",
-    orderId: "ord-seed-1",
-    orderNumber: "FC-84920",
-    customerId: "cust-thandeka",
-    customerName: "Thandeka Mthembu",
-    customerEmail: "thandeka.mthembu@gmail.com",
-    itemId: "item-1",
-    productId: "p1",
-    productName: "Structured Silk Blazer",
-    brandName: "Rich Mnisi Atelier",
-    quantity: 1,
-    refundAmount: 4850,
-    reason: "Sizing fit is slightly too large at shoulders",
-    customerNotes: "Blazer is unworn with original designer tags intact in garment bag.",
-    status: "requested",
-    requestedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    id: "ret-1002",
-    orderId: "ord-seed-2",
-    orderNumber: "FC-84918",
-    customerId: "cust-lerato",
-    customerName: "Lerato Khumalo",
-    customerEmail: "lerato.khumalo@icloud.com",
-    itemId: "item-2",
-    productId: "p4",
-    productName: "Sculptural Ochre Tote",
-    brandName: "Maxhosa Africa",
-    quantity: 1,
-    refundAmount: 3400,
-    reason: "Incorrect colorway received (ordered Ochre, received Mustard)",
-    customerNotes: "Box unopened and pristine.",
-    status: "approved",
-    adminNotes: "Complimentary RAM courier collection scheduled for pickup.",
-    requestedAt: new Date(Date.now() - 86400000 * 4).toISOString(),
-    resolvedAt: new Date(Date.now() - 86400000 * 1).toISOString(),
-    resolvedBy: "Chief Operations Executive",
-  },
-];
-
-const SEED_TICKETS: SupportTicket[] = [
-  {
-    id: "tkt-201",
-    ticketNumber: "TKT-8901",
-    customerName: "Sipho Dlamini",
-    customerEmail: "sipho.dlamini@investec.co.za",
-    subject: "Delivery timeline for custom tailored trousers (Joburg Metro)",
-    category: "delivery",
-    priority: "medium",
-    status: "in_progress",
-    assignedTo: "Chief Operations Executive",
-    orderNumber: "FC-84925",
-    messages: [
-      {
-        id: "msg-1",
-        sender: "customer",
-        senderName: "Sipho Dlamini",
-        text: "Good day, I ordered the bespoke trousers for an event this Friday in Sandton. Could you please confirm if RAM Couriers has dispatched the parcel?",
-        timestamp: new Date(Date.now() - 86400000 * 1).toISOString(),
-      },
-      {
-        id: "msg-2",
-        sender: "admin",
-        senderName: "Chief Operations Executive",
-        text: "Good day Sipho, we have verified with the designer atelier. Your trousers have completed final hand-pressing and the waybill RAM-ZA-992819 will be collected today by 15:00 for next-day morning delivery.",
-        timestamp: new Date(Date.now() - 3600000 * 12).toISOString(),
-      },
-    ],
-    internalNotes: ["Checked with designer studio manager. Waybill generated."],
-    createdAt: new Date(Date.now() - 86400000 * 1).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-  },
-  {
-    id: "tkt-202",
-    ticketNumber: "TKT-8902",
-    customerName: "Anri van der Merwe",
-    customerEmail: "anri.vdm@sun.ac.za",
-    subject: "Designer fabric swatch request for wedding ensemble",
-    category: "seller_inquiry",
-    priority: "low",
-    status: "open",
-    messages: [
-      {
-        id: "msg-3",
-        sender: "customer",
-        senderName: "Anri van der Merwe",
-        text: "Hello FrashionCart team, is it possible to receive physical silk/linen fabric swatches for the Thebe Magugu tiered gown before placing our bridal order?",
-        timestamp: new Date(Date.now() - 3600000 * 5).toISOString(),
-      },
-    ],
-    createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-  },
-];
-
-const SEED_PAYOUTS: SellerPayout[] = [
-  {
-    id: "pay-101",
-    payoutNumber: "PAY-2026-0012",
-    sellerId: "seller_rich_mnisi",
-    brandName: "Rich Mnisi Atelier",
-    amount: 34560,
-    ordersCount: 8,
-    paymentMethod: "eft",
-    referenceNumber: "FC-EFT-991823-RM",
-    bankName: "Standard Bank South Africa",
-    accountNumberMasked: "••••••••4819",
-    status: "completed",
-    processedAt: new Date(Date.now() - 86400000 * 6).toISOString(),
-    processedBy: "Marketplace Settlement Officer",
-    notes: "Bi-weekly seller settlement for completed deliveries.",
-  },
-  {
-    id: "pay-102",
-    payoutNumber: "PAY-2026-0013",
-    sellerId: "seller_maxhosa",
-    brandName: "Maxhosa Africa",
-    amount: 49800,
-    ordersCount: 11,
-    paymentMethod: "eft",
-    referenceNumber: "FC-EFT-991824-MX",
-    bankName: "First National Bank (FNB)",
-    accountNumberMasked: "••••••••9021",
-    status: "completed",
-    processedAt: new Date(Date.now() - 86400000 * 6).toISOString(),
-    processedBy: "Marketplace Settlement Officer",
-    notes: "Settlement for Delivered Orders batch #14.",
-  },
-];
+const SEED_RETURNS: ReturnRequest[] = [];
+const SEED_TICKETS: SupportTicket[] = [];
+const SEED_PAYOUTS: SellerPayout[] = [];
 
 const DEFAULT_SETTINGS: MarketplaceSettings = {
   platformCommissionRate: 10,
@@ -369,6 +241,8 @@ type AdminContextType = {
   staffMembers: StaffMember[];
   categories: MarketplaceCategory[];
   settings: MarketplaceSettings;
+  sellerApplications: AdminSellerApplication[];
+  loadSellerApplications: () => Promise<void>;
   productModeration: Record<string, { status: ModerationStatus; reason?: string; at: string; by: string }>;
   logAdminAction: (params: {
     category: AdminAuditCategory;
@@ -435,12 +309,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
   const [settings, setSettings] = useState<MarketplaceSettings>(DEFAULT_SETTINGS);
+  const [sellerApplications, setSellerApplications] = useState<AdminSellerApplication[]>([]);
   const [productModeration, setProductModerationState] = useState<
     Record<string, { status: ModerationStatus; reason?: string; at: string; by: string }>
   >({});
 
+  const loadSellerApplications = async () => {
+    try {
+      const apps = await listLocalSellerApplications();
+      setSellerApplications(apps);
+    } catch (e) {
+      console.error("Could not load seller applications in admin store", e);
+    }
+  };
+
   // Initialize from storage or seeds
   useEffect(() => {
+    void loadSellerApplications();
     try {
       const storedAudit = localStorage.getItem(AUDIT_STORAGE_KEY);
       if (storedAudit) setAuditLogs(JSON.parse(storedAudit));
@@ -448,7 +333,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         const seedAudit: AdminAuditLog[] = [
           {
             id: "aud-001",
-            timestamp: new Date(Date.now() - 86400000 * 5).toISOString(),
+            timestamp: new Date().toISOString(),
             actorId: "staff-super-admin",
             actorEmail: "support@frashioncart.co.za",
             actorName: "Chief Operations Executive",
@@ -456,19 +341,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
             category: "auth",
             action: "ADMIN_PROVISIONING",
             details: "Official marketplace root administrator provisioned with full governance privileges.",
-          },
-          {
-            id: "aud-002",
-            timestamp: new Date(Date.now() - 86400000 * 4).toISOString(),
-            actorId: "staff-super-admin",
-            actorEmail: "support@frashioncart.co.za",
-            actorName: "Chief Operations Executive",
-            actorRole: "super_admin",
-            category: "seller",
-            action: "SELLER_APPROVAL",
-            targetId: "app_rich_mnisi",
-            targetName: "Rich Mnisi Atelier",
-            details: "Verified CIPC registration, SARS Tax Pin, and certified ID. Approved storefront on marketplace.",
           },
         ];
         setAuditLogs(seedAudit);
@@ -478,22 +350,19 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       const storedReturns = localStorage.getItem(RETURNS_STORAGE_KEY);
       if (storedReturns) setReturnRequests(JSON.parse(storedReturns));
       else {
-        setReturnRequests(SEED_RETURNS);
-        localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(SEED_RETURNS));
+        setReturnRequests([]);
       }
 
       const storedPayouts = localStorage.getItem(PAYOUTS_STORAGE_KEY);
       if (storedPayouts) setSellerPayouts(JSON.parse(storedPayouts));
       else {
-        setSellerPayouts(SEED_PAYOUTS);
-        localStorage.setItem(PAYOUTS_STORAGE_KEY, JSON.stringify(SEED_PAYOUTS));
+        setSellerPayouts([]);
       }
 
       const storedTickets = localStorage.getItem(TICKETS_STORAGE_KEY);
       if (storedTickets) setSupportTickets(JSON.parse(storedTickets));
       else {
-        setSupportTickets(SEED_TICKETS);
-        localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(SEED_TICKETS));
+        setSupportTickets([]);
       }
 
       const storedStaff = localStorage.getItem(STAFF_STORAGE_KEY);
@@ -558,8 +427,41 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const approveSeller = async (applicationId: string, reviewerNotes?: string) => {
-    const app = sellerApplications.find((a) => a.id === applicationId);
+    const apps = await listLocalSellerApplications();
+    const app = apps.find((a) => a.id === applicationId);
     await updateLocalSellerApplication(applicationId, "approved", reviewerNotes);
+
+    if (app) {
+      try {
+        const rawAccounts = localStorage.getItem("frashioncart.accounts");
+        if (rawAccounts) {
+          const accounts = JSON.parse(rawAccounts) as StoredAccount[];
+          const updated = accounts.map((acc) => {
+            if (
+              acc.id === app.profile_id ||
+              (app.applicantEmail && acc.email.toLowerCase() === app.applicantEmail.toLowerCase())
+            ) {
+              const storeName = (app.store_details?.store_name as string) || acc.storeName || "My Store";
+              return {
+                ...acc,
+                role: "seller" as Role,
+                sellerStatus: "approved",
+                brandStatus: "approved" as BrandStatus,
+                storeName,
+                brandName: storeName,
+                sellerApplicationStatus: "approved",
+              };
+            }
+            return acc;
+          });
+          localStorage.setItem("frashioncart.accounts", JSON.stringify(updated));
+        }
+      } catch (err) {
+        console.error("Could not update seller account role", err);
+      }
+    }
+
+    await loadSellerApplications();
     await refreshUser();
     logAdminAction({
       category: "seller",
@@ -572,12 +474,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     if (emailCentre && app) {
       void emailCentre.sendTransactionalEmail({
         templateId: "seller_app_approved",
-        to: app.contactEmail,
-        toName: app.businessName,
+        to: app.applicantEmail || "support@frashioncart.com",
+        toName: (app.store_details?.store_name as string) || app.applicantName,
         variables: {
-          applicantName: app.businessName,
-          brandName: app.businessName,
-          brandSlug: app.brandSlug || applicationId,
+          applicantName: app.applicantName,
+          brandName: (app.store_details?.store_name as string) || app.applicantName,
+          brandSlug: (app.store_details?.brand_slug as string) || applicationId,
           actionUrl: "https://frashioncart.com/seller",
           timestamp: new Date().toLocaleString("en-ZA"),
         },
@@ -587,8 +489,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const rejectSeller = async (applicationId: string, reason: string) => {
-    const app = sellerApplications.find((a) => a.id === applicationId);
+    const apps = await listLocalSellerApplications();
+    const app = apps.find((a) => a.id === applicationId);
     await updateLocalSellerApplication(applicationId, "rejected", reason);
+    await loadSellerApplications();
     await refreshUser();
     logAdminAction({
       category: "seller",
@@ -601,11 +505,11 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     if (emailCentre && app) {
       void emailCentre.sendTransactionalEmail({
         templateId: "seller_app_rejected",
-        to: app.contactEmail,
-        toName: app.businessName,
+        to: app.applicantEmail || "support@frashioncart.com",
+        toName: (app.store_details?.store_name as string) || app.applicantName,
         variables: {
-          applicantName: app.businessName,
-          brandName: app.businessName,
+          applicantName: app.applicantName,
+          brandName: (app.store_details?.store_name as string) || app.applicantName,
           actionDetails: reason || "Does not meet current catalog curation criteria",
           actionUrl: "https://frashioncart.com/seller/application",
           timestamp: new Date().toLocaleString("en-ZA"),
@@ -616,8 +520,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const requestSellerChanges = async (applicationId: string, reason: string) => {
-    const app = sellerApplications.find((a) => a.id === applicationId);
+    const apps = await listLocalSellerApplications();
+    const app = apps.find((a) => a.id === applicationId);
     await updateLocalSellerApplication(applicationId, "action_required", reason);
+    await loadSellerApplications();
     await refreshUser();
     logAdminAction({
       category: "seller",
@@ -630,11 +536,11 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     if (emailCentre && app) {
       void emailCentre.sendTransactionalEmail({
         templateId: "seller_doc_required",
-        to: app.contactEmail,
-        toName: app.businessName,
+        to: app.applicantEmail || "support@frashioncart.com",
+        toName: (app.store_details?.store_name as string) || app.applicantName,
         variables: {
-          applicantName: app.businessName,
-          brandName: app.businessName,
+          applicantName: app.applicantName,
+          brandName: (app.store_details?.store_name as string) || app.applicantName,
           actionDetails: reason,
           actionUrl: "https://frashioncart.com/seller/application",
           timestamp: new Date().toLocaleString("en-ZA"),
@@ -1001,6 +907,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         staffMembers,
         categories,
         settings,
+        sellerApplications,
+        loadSellerApplications,
         productModeration,
         logAdminAction,
         approveSeller,

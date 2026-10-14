@@ -29,6 +29,7 @@ export type Product = {
   rating?: number;
   createdAt: string;
   description: string;
+  isSampleCurated?: boolean;
 };
 
 export const CATEGORIES = ["Womenswear", "Menswear", "Footwear", "Sports Kits"] as const;
@@ -95,6 +96,7 @@ export const PRODUCTS: Product[] = [
     trending: true,
     rating: 4.8,
     createdAt: iso(2),
+    isSampleCurated: true,
     description:
       "A weightless ribbed cashmere sweater cut for an oversized silhouette. Woven in a small mill outside Cape Town.",
   },
@@ -112,6 +114,7 @@ export const PRODUCTS: Product[] = [
     stock: 6,
     rating: 4.9,
     createdAt: iso(6),
+    isSampleCurated: true,
     description:
       "Two-piece single-breasted wool suit. Half-canvas construction, unstructured shoulder.",
   },
@@ -129,6 +132,7 @@ export const PRODUCTS: Product[] = [
     stock: 15,
     rating: 4.6,
     createdAt: iso(9),
+    isSampleCurated: true,
     description: "Fine hand-pleated silk crepe in bone. Grosgrain waistband.",
   },
   {
@@ -147,6 +151,7 @@ export const PRODUCTS: Product[] = [
     discountPct: 10,
     rating: 4.7,
     createdAt: iso(12),
+    isSampleCurated: true,
     description: "Low-profile court sneaker in cream nappa leather. Rubber cup sole.",
   },
 ];

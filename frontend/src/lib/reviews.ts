@@ -1,9 +1,23 @@
+import type { Product } from "./mock-data";
+
 export type ProductReview = {
   id: string;
   rating: number;
   title: string | null;
   body: string | null;
   created_at: string;
+};
+
+export type AdminReviewItem = {
+  id: string;
+  productId: string;
+  productName: string;
+  brandName: string;
+  author: string;
+  rating: number;
+  text: string;
+  date: string;
+  status: "published" | "pending_review";
 };
 
 const STORAGE_KEY = "frashioncart.local.reviews";
@@ -21,13 +35,38 @@ export async function getProductReviews(productId: string): Promise<ProductRevie
   return readReviews()[productId] ?? [];
 }
 
+export function listAllProductReviews(products: Product[]): AdminReviewItem[] {
+  if (typeof window === "undefined") return [];
+  const allMap = readReviews();
+  const productLookup = new Map(products.map((p) => [p.id, p]));
+  const results: AdminReviewItem[] = [];
+
+  for (const [productId, reviews] of Object.entries(allMap)) {
+    const product = productLookup.get(productId);
+    for (const r of reviews) {
+      results.push({
+        id: r.id,
+        productId,
+        productName: product?.name || `Product #${productId}`,
+        brandName: product?.brand || "Marketplace Brand",
+        author: "Verified Customer",
+        rating: r.rating,
+        text: r.body || "(No comment provided)",
+        date: r.created_at ? new Date(r.created_at).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+        status: "published",
+      });
+    }
+  }
+  return results.sort((a, b) => b.date.localeCompare(a.date));
+}
+
 export async function submitProductReview(input: {
   productId: string;
   customerId: string;
   rating: number;
   body: string | null;
 }): Promise<ProductReview> {
-  if (!input.customerId) throw new Error("Sign in to the local demo before leaving a review.");
+  if (!input.customerId) throw new Error("Please sign in to your account before leaving a review.");
   const review: ProductReview = {
     id: crypto.randomUUID(),
     rating: input.rating,
@@ -40,8 +79,8 @@ export async function submitProductReview(input: {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(reviews));
   } catch (error) {
-    console.error("Could not save local product review", error);
-    throw new Error("Your review could not be saved in this browser.");
+    console.error("Could not save product review", error);
+    throw new Error("Your review could not be saved at this time.");
   }
   return review;
 }

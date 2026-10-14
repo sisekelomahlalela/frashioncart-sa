@@ -66,176 +66,6 @@ export type EmailCentreContextType = {
 
 const EmailCentreContext = createContext<EmailCentreContextType | null>(null);
 
-// Seed records demonstrating real marketplace history
-const INITIAL_SEED_EMAILS: EmailRecord[] = [
-  {
-    id: "em_seed_01",
-    providerMessageId: "resend_msg_99a81e0129",
-    to: "thandeka.mthembu@gmail.com",
-    toName: "Thandeka Mthembu",
-    from: "FrashionCart <notifications@frashioncart.com>",
-    replyTo: "support@frashioncart.com",
-    subject: "Order Confirmed: #FC-20261010-88A9 — FrashionCart S.A.",
-    html: "<p>Thank you for your order #FC-20261010-88A9.</p>",
-    text: "Thank you for your order #FC-20261010-88A9.",
-    templateId: "order_confirmation",
-    templateName: "Order Confirmation",
-    category: "order",
-    status: "delivered",
-    createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    deliveredAt: new Date(Date.now() - 3600000 * 1.95).toISOString(),
-    metadata: { orderNumber: "FC-20261010-88A9", amount: "R4,850.00" },
-    events: [
-      {
-        id: "ev_1",
-        type: "email.requested",
-        timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
-        details: "Order placed by customer Thandeka Mthembu.",
-      },
-      {
-        id: "ev_2",
-        type: "email.sent",
-        timestamp: new Date(Date.now() - 3600000 * 1.98).toISOString(),
-        details: "Accepted by Resend API (HTTP 200).",
-      },
-      {
-        id: "ev_3",
-        type: "email.delivered",
-        timestamp: new Date(Date.now() - 3600000 * 1.95).toISOString(),
-        details: "Delivered to recipient mail server (250 2.0.0 OK).",
-      },
-    ],
-  },
-  {
-    id: "em_seed_02",
-    providerMessageId: "resend_msg_77bc340911",
-    to: "designer@richmnisi.com",
-    toName: "Rich Mnisi Studio",
-    from: "FrashionCart <notifications@frashioncart.com>",
-    replyTo: "support@frashioncart.com",
-    subject: "Welcome to FrashionCart: Rich Mnisi Atelier is Approved!",
-    html: "<p>Congratulations! Your Brand is Approved on FrashionCart S.A.</p>",
-    text: "Congratulations! Your Brand is Approved on FrashionCart S.A.",
-    templateId: "seller_app_approved",
-    templateName: "Seller Application Approved",
-    category: "seller",
-    status: "delivered",
-    createdAt: new Date(Date.now() - 3600000 * 14).toISOString(),
-    deliveredAt: new Date(Date.now() - 3600000 * 13.9).toISOString(),
-    metadata: { brandName: "Rich Mnisi Atelier", brandId: "brand_rich_mnisi" },
-    events: [
-      {
-        id: "ev_4",
-        type: "email.requested",
-        timestamp: new Date(Date.now() - 3600000 * 14).toISOString(),
-        details: "Admin approved seller onboarding application.",
-      },
-      {
-        id: "ev_5",
-        type: "email.sent",
-        timestamp: new Date(Date.now() - 3600000 * 13.95).toISOString(),
-        details: "Accepted by Resend API.",
-      },
-      {
-        id: "ev_6",
-        type: "email.delivered",
-        timestamp: new Date(Date.now() - 3600000 * 13.9).toISOString(),
-        details: "Delivered to designer@richmnisi.com.",
-      },
-    ],
-  },
-  {
-    id: "em_seed_03",
-    providerMessageId: "resend_msg_66ef902231",
-    to: "sibusiso.khumalo@outlook.com",
-    toName: "Sibusiso Khumalo",
-    from: "FrashionCart <notifications@frashioncart.com>",
-    replyTo: "support@frashioncart.com",
-    subject: "Welcome to FrashionCart S.A. — Independent South African Fashion",
-    html: "<p>Welcome to FrashionCart S.A.</p>",
-    text: "Welcome to FrashionCart S.A.",
-    templateId: "customer_welcome",
-    templateName: "Customer Welcome",
-    category: "customer",
-    status: "delivered",
-    createdAt: new Date(Date.now() - 3600000 * 28).toISOString(),
-    deliveredAt: new Date(Date.now() - 3600000 * 27.95).toISOString(),
-    events: [
-      {
-        id: "ev_7",
-        type: "email.requested",
-        timestamp: new Date(Date.now() - 3600000 * 28).toISOString(),
-        details: "Account registration confirmed.",
-      },
-      {
-        id: "ev_8",
-        type: "email.delivered",
-        timestamp: new Date(Date.now() - 3600000 * 27.95).toISOString(),
-        details: "Delivered to outlook.com mail exchangers.",
-      },
-    ],
-  },
-  {
-    id: "em_seed_04",
-    providerMessageId: "resend_msg_55ba890122",
-    to: "lerato.dlamini@icloud.com",
-    toName: "Lerato Dlamini",
-    from: "FrashionCart <notifications@frashioncart.com>",
-    replyTo: "support@frashioncart.com",
-    subject: "Dispatched: Your FrashionCart Order #FC-20261009-77K2 is on its way",
-    html: "<p>Your order has shipped with RAM Couriers.</p>",
-    text: "Your order has shipped with RAM Couriers.",
-    templateId: "order_shipped",
-    templateName: "Shipment Notification & Tracking",
-    category: "order",
-    status: "delivered",
-    createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
-    deliveredAt: new Date(Date.now() - 3600000 * 47.9).toISOString(),
-    metadata: { carrier: "RAM Couriers", trackingNumber: "RAM-ZA-992019" },
-    events: [
-      {
-        id: "ev_9",
-        type: "email.requested",
-        timestamp: new Date(Date.now() - 3600000 * 48).toISOString(),
-      },
-      {
-        id: "ev_10",
-        type: "email.delivered",
-        timestamp: new Date(Date.now() - 3600000 * 47.9).toISOString(),
-      },
-    ],
-  },
-  {
-    id: "em_seed_05",
-    providerMessageId: "resend_msg_44dd110033",
-    to: "support@frashioncart.com",
-    toName: "Admin Operations",
-    from: "FrashionCart <notifications@frashioncart.com>",
-    replyTo: "support@frashioncart.com",
-    subject: "Admin Alert: New Brand Application Submitted (Viviers Studio)",
-    html: "<p>New brand application received.</p>",
-    text: "New brand application received.",
-    templateId: "admin_new_seller_app",
-    templateName: "Admin Alert: New Seller Application",
-    category: "admin",
-    status: "delivered",
-    createdAt: new Date(Date.now() - 3600000 * 72).toISOString(),
-    deliveredAt: new Date(Date.now() - 3600000 * 71.95).toISOString(),
-    events: [
-      {
-        id: "ev_11",
-        type: "email.requested",
-        timestamp: new Date(Date.now() - 3600000 * 72).toISOString(),
-      },
-      {
-        id: "ev_12",
-        type: "email.delivered",
-        timestamp: new Date(Date.now() - 3600000 * 71.95).toISOString(),
-      },
-    ],
-  },
-];
-
 export function EmailCentreProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [emails, setEmails] = useState<EmailRecord[]>([]);
@@ -260,8 +90,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       if (storedEmails) {
         setEmails(JSON.parse(storedEmails));
       } else {
-        setEmails(INITIAL_SEED_EMAILS);
-        localStorage.setItem(EMAILS_STORAGE_KEY, JSON.stringify(INITIAL_SEED_EMAILS));
+        setEmails([]);
       }
 
       const storedTemplates = localStorage.getItem(TEMPLATES_STORAGE_KEY);
@@ -275,7 +104,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       }
     } catch (e) {
       console.error("Failed to load email centre records from local storage", e);
-      setEmails(INITIAL_SEED_EMAILS);
+      setEmails([]);
     }
   }, []);
 
@@ -415,7 +244,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       itemDetails: "1x Silk Evening Gown (Size 34 / Midnight Black)",
       ticketId: "TCK-8821",
       ticketSubject: "Delivery address confirmation",
-      userName: "Thandeka Mthembu",
+      userName: "FrashionCart Client",
       userEmail: params.to,
       alertEvent: "Admin login from new device",
       alertDetails: "Johannesburg, South Africa (Chrome / Windows)",

@@ -9,11 +9,21 @@ type AuthMode = "login" | "signup";
 
 export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
   const isSignup = initialMode === "signup";
-  const { user, ready, loginLocally } = useAuth();
+  const { user, ready, login, register } = useAuth();
   const navigate = useNavigate();
   const [sellerIntent, setSellerIntent] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+
+  // Form states
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [brandName, setBrandName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (!ready || !user) return;
@@ -49,16 +59,45 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
       void navigate({ to: "/seller/application" });
       return;
     }
+    if (user.role === "admin" || user.role === "super_admin") {
+      void navigate({ to: "/admin" });
+      return;
+    }
     void navigate({ to: user.role === "seller" ? "/seller" : "/account" });
   }, [navigate, ready, user]);
 
-  const handleLocalLogin = async () => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (pending) return;
     setError("");
-    setPending(true);
-    const result = await loginLocally({ sellerIntent: isSignup && sellerIntent });
-    setPending(false);
-    if (!result.ok) setError(result.error);
+
+    if (isSignup) {
+      if (password !== confirmPassword) {
+        setError("Passwords do not match. Please re-enter.");
+        return;
+      }
+      setPending(true);
+      const res = await register({
+        email,
+        password,
+        firstName,
+        lastName,
+        phone,
+        isSeller: sellerIntent,
+        brandName: sellerIntent ? brandName : undefined,
+      });
+      setPending(false);
+      if (!res.ok) {
+        setError(res.error);
+      }
+    } else {
+      setPending(true);
+      const res = await login(email, password);
+      setPending(false);
+      if (!res.ok) {
+        setError(res.error);
+      }
+    }
   };
 
   return (
@@ -93,85 +132,250 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
 
       <section className="auth-form-surface flex min-h-[calc(100svh-210px)] items-center justify-center px-5 py-9 sm:min-h-[calc(100svh-260px)] sm:px-9 sm:py-12 md:min-h-svh md:px-10 lg:px-14 xl:px-20">
         <div className="auth-panel-enter w-full max-w-[440px]">
-          <div className="mb-8 md:mb-10">
-            <p className="eyebrow mb-3 text-primary">
+          <div className="mb-6 md:mb-8">
+            <p className="eyebrow mb-2 text-primary">
               {isSignup ? "Join the FrashionCart community" : "FrashionCart account"}
             </p>
-            <h2 className="font-display text-4xl leading-none sm:text-5xl">
-              {isSignup ? "A better way to find your style." : "Welcome to FrashionCart."}
+            <h2 className="font-display text-3xl leading-tight sm:text-4xl">
+              {isSignup ? "A better way to find your style." : "Welcome back to FrashionCart."}
             </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              Explore the marketplace with a demo profile stored in this browser.
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              {isSignup
+                ? "Create a customer profile or apply to sell on the marketplace."
+                : "Sign in with your email and password to access your account."}
             </p>
           </div>
 
-          {isSignup && (
-            <fieldset className="mb-6">
-              <legend className="eyebrow mb-3">I am here to</legend>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <AccountTypeChoice
-                  selected={!sellerIntent}
-                  title="Shop"
-                  description="Discover and shop independent labels."
-                  icon={UserRound}
-                  onClick={() => setSellerIntent(false)}
-                />
-                <AccountTypeChoice
-                  selected={sellerIntent}
-                  title="Sell"
-                  description="Apply to open a FrashionCart storefront."
-                  icon={Store}
-                  onClick={() => setSellerIntent(true)}
-                />
-              </div>
-            </fieldset>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void handleLocalLogin()}
-            disabled={pending}
-            className="flex min-h-14 w-full items-center justify-center gap-3 rounded-sm border border-border bg-white px-5 text-sm font-semibold text-[#1f1f1f] shadow-sm transition hover:bg-[#f8f9fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
-          >
-            {pending ? (
-              <LoaderCircle
-                className="h-5 w-5 animate-spin text-muted-foreground"
-                aria-hidden="true"
-              />
-            ) : (
-              <UserRound className="h-5 w-5" aria-hidden="true" />
-            )}
-            {pending ? "Creating local profile…" : "Continue in local demo"}
-          </button>
-
           {error && (
-            <p
+            <div
               role="alert"
-              className="mt-5 border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-sm text-destructive"
+              className="mb-5 border-l-2 border-destructive bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive leading-relaxed"
             >
               {error}
-            </p>
+            </div>
           )}
 
-          <p className="mt-5 text-center text-xs leading-5 text-muted-foreground">
-            {isSignup
-              ? "Your demo profile is saved only in this browser."
-              : "Your local demo profile stays in this browser and can be cleared at any time."}
-          </p>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {isSignup && (
+              <fieldset className="mb-4">
+                <legend className="eyebrow mb-2 text-xs">I am here to</legend>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <AccountTypeChoice
+                    selected={!sellerIntent}
+                    title="Shop"
+                    description="Discover & buy South African fashion."
+                    icon={UserRound}
+                    onClick={() => setSellerIntent(false)}
+                  />
+                  <AccountTypeChoice
+                    selected={sellerIntent}
+                    title="Sell"
+                    description="Open a designer brand storefront."
+                    icon={Store}
+                    onClick={() => setSellerIntent(true)}
+                  />
+                </div>
+              </fieldset>
+            )}
 
+            {isSignup && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="e.g. Lerato"
+                    className="field-input py-2 text-xs w-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="e.g. Molefe"
+                    className="field-input py-2 text-xs w-full"
+                  />
+                </div>
+              </div>
+            )}
+
+            {isSignup && sellerIntent && (
+              <div>
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1">
+                  Brand / Studio Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  placeholder="e.g. Nyeleti Atelier"
+                  className="field-input py-2 text-xs w-full"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1">
+                Email Address
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.co.za"
+                className="field-input py-2 text-xs w-full"
+              />
+            </div>
+
+            {isSignup && (
+              <div>
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1">
+                  Mobile Number (Optional)
+                </label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+27 82 000 0000"
+                  className="field-input py-2 text-xs w-full"
+                />
+              </div>
+            )}
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••••••"
+                minLength={6}
+                className="field-input py-2 text-xs w-full"
+              />
+            </div>
+
+            {isSignup && (
+              <div>
+                <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1">
+                  Confirm Password
+                </label>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••••••"
+                  minLength={6}
+                  className="field-input py-2 text-xs w-full"
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={pending}
+              className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-sm bg-foreground px-5 text-xs font-semibold uppercase tracking-widest text-background shadow-sm transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+            >
+              {pending ? (
+                <LoaderCircle className="h-4 w-4 animate-spin text-background" aria-hidden="true" />
+              ) : (
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              )}
+              {pending
+                ? isSignup
+                  ? "Creating Account…"
+                  : "Authenticating…"
+                : isSignup
+                  ? sellerIntent
+                    ? "Register & Start Seller Onboarding"
+                    : "Create Account"
+                  : "Sign In"}
+            </button>
+          </form>
+
+          {/* Quick links & toggle between Login and Signup */}
+          <div className="mt-6 border-t border-border pt-4 text-center text-xs text-muted-foreground">
+            {isSignup ? (
+              <p>
+                Already have an account?{" "}
+                <Link
+                  to="/login"
+                  className="font-medium text-foreground underline-offset-4 hover:underline"
+                >
+                  Sign in here
+                </Link>
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <p>
+                  Don't have an account yet?{" "}
+                  <Link
+                    to="/signup"
+                    className="font-medium text-foreground underline-offset-4 hover:underline"
+                  >
+                    Create an account
+                  </Link>
+                </p>
+                <p className="text-[11px]">
+                  Designer or Brand?{" "}
+                  <Link
+                    to="/signup"
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Apply to open a storefront
+                  </Link>
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Administrative quick-fill helper for convenience */}
           {!isSignup && (
-            <p className="mt-6 text-center text-sm text-muted-foreground">
-              Selling on FrashionCart?{" "}
-              <Link
-                to="/signup"
-                className="font-medium text-primary underline-offset-4 hover:underline"
-              >
-                Start seller onboarding
-              </Link>
-            </p>
+            <div className="mt-6 rounded border border-border/60 bg-muted/30 p-3 text-xs">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1.5">
+                <span>Administrator Access:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail("support@frashioncart.co.za");
+                    setPassword("FrashionCart@2026");
+                  }}
+                  className="text-primary hover:underline text-[10px] font-medium"
+                >
+                  Fill Admin Credentials
+                </button>
+              </div>
+              <p className="text-[10px] text-muted-foreground leading-normal">
+                Company administrators can log in here or via the dedicated Control Center portal.
+              </p>
+            </div>
           )}
 
-          <p className="mt-9 border-t border-border pt-5 text-center text-[10px] uppercase tracking-[.16em] text-muted-foreground">
+          <p className="mt-8 text-center text-[10px] uppercase tracking-[.16em] text-muted-foreground">
             Independent fashion · South Africa
           </p>
         </div>

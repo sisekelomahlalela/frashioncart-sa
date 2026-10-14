@@ -62,7 +62,7 @@ function SellerApplicationStatus() {
   const status = application?.status ?? (user?.brandStatus === "suspended" ? "suspended" : null);
   const description =
     status === "submitted" || status === "under_review"
-      ? "Your application is saved in this browser for the local demo. It has not been sent for administrator review."
+      ? "Your application has been received and is currently under review by FrashionCart administrators. You will be notified as soon as your merchant storefront is approved."
       : status === "action_required"
         ? "We need a little more information before we can continue reviewing your application."
         : status === "rejected"

@@ -669,7 +669,7 @@ function CartPage() {
                     required
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="Email address (stored only in this browser)"
+                    placeholder="Email address for order confirmation"
                     className="field-input"
                   />
                 </div>

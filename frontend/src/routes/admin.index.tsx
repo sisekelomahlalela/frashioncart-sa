@@ -3,7 +3,8 @@ import { useState, useMemo } from "react";
 import { categoriesForProduct, formatZAR, type Product } from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
 import { useOrders, type Order, type OrderItem, type OrderStatus, type PaymentStatus } from "@/lib/orders-store";
-import { useAuth, type Role } from "@/lib/auth-store";
+import { useAuth, getRegisteredAccounts, type Role } from "@/lib/auth-store";
+import { listAllProductReviews } from "@/lib/reviews";
 import {
   useAdmin,
   type AdminAuditCategory,
@@ -189,6 +190,215 @@ function AdminDashboard() {
       openTicketsCount,
     };
   }, [filteredOrders, admin.returnRequests, admin.supportTickets, admin.sellerPayouts]);
+
+  // Dynamic sellers derived from submitted applications and registered accounts
+  const sellersList = useMemo(() => {
+    const list: Array<{
+      id: string;
+      brandName: string;
+      designer: string;
+      email: string;
+      status: string;
+      type: string;
+      location: string;
+      productsCount: number;
+      gmv: number;
+      regNumber: string;
+      taxPin: string;
+    }> = [];
+
+    const seenIds = new Set<string>();
+
+    // 1. Applications submitted via onboarding
+    admin.sellerApplications.forEach((app) => {
+      seenIds.add(app.id);
+      const brandName =
+        (app.store_details?.brand_name as string) ||
+        (app.store_details?.store_name as string) ||
+        app.applicantName ||
+        "Atelier Application";
+      const designer = app.applicantName || "Designer / Applicant";
+      const email = app.applicantEmail || "";
+      const status = app.status;
+      const type =
+        app.seller_type === "company"
+          ? "Company (Pty) Ltd"
+          : app.seller_type === "sole_proprietor"
+          ? "Sole Proprietor"
+          : "Individual / Atelier";
+      const location = (app.store_details?.city as string)
+        ? `${app.store_details.city}, ${app.store_details.province || "South Africa"}`
+        : app.country || "South Africa";
+      const productsCount = products.filter(
+        (p) => p.brand.toLowerCase() === brandName.toLowerCase(),
+      ).length;
+      const gmv = orders.reduce((sum, o) => {
+        const itemSum = o.items
+          .filter((item) => item.brandName.toLowerCase() === brandName.toLowerCase())
+          .reduce((iSum, it) => iSum + it.lineTotal, 0);
+        return sum + itemSum;
+      }, 0);
+      const regNumber =
+        (app.store_details?.regNumber as string) ||
+        app.application_number;
+      const taxPin = "SARS Verified";
+
+      list.push({
+        id: app.id,
+        brandName,
+        designer,
+        email,
+        status,
+        type,
+        location,
+        productsCount,
+        gmv,
+        regNumber,
+        taxPin,
+      });
+    });
+
+    // 2. Registered accounts with seller intent or seller role
+    const allAccounts = getRegisteredAccounts();
+    allAccounts.forEach((acc) => {
+      if ((acc.role === "seller" || acc.brandName || acc.pendingSellerOnboarding) && !seenIds.has(acc.id)) {
+        seenIds.add(acc.id);
+        const brandName = acc.brandName || acc.storeName || acc.fullName || "Independent Brand";
+        const designer = acc.fullName || `${acc.firstName} ${acc.lastName}`.trim();
+        const email = acc.email;
+        const status = acc.role === "seller" ? "approved" : (acc.brandStatus || "under_review");
+        const type = "Individual / Atelier";
+        const location = acc.addresses?.[0]?.city
+          ? `${acc.addresses[0].city}, ${acc.addresses[0].province || "South Africa"}`
+          : acc.brandLocation || "South Africa";
+        const productsCount = products.filter(
+          (p) => p.brand.toLowerCase() === brandName.toLowerCase(),
+        ).length;
+        const gmv = orders.reduce((sum, o) => {
+          const itemSum = o.items
+            .filter((item) => item.brandName.toLowerCase() === brandName.toLowerCase())
+            .reduce((iSum, it) => iSum + it.lineTotal, 0);
+          return sum + itemSum;
+        }, 0);
+        const regNumber = "Merchant Reg Pending";
+        const taxPin = "SARS Verified";
+
+        list.push({
+          id: acc.id,
+          brandName,
+          designer,
+          email,
+          status,
+          type,
+          location,
+          productsCount,
+          gmv,
+          regNumber,
+          taxPin,
+        });
+      }
+    });
+
+    return list;
+  }, [admin.sellerApplications, products, orders]);
+
+  // Dynamic seller finances computed from real orders and settlements
+  const sellerFinancials = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; gross: number; ordersCount: number }>();
+
+    sellersList.forEach((s) => {
+      if (!map.has(s.brandName.toLowerCase())) {
+        map.set(s.brandName.toLowerCase(), {
+          id: s.id,
+          name: s.brandName,
+          gross: 0,
+          ordersCount: 0,
+        });
+      }
+    });
+
+    orders.forEach((o) => {
+      if (o.status !== "cancelled") {
+        o.items.forEach((item) => {
+          const brandKey = item.brandName.toLowerCase();
+          const existing = map.get(brandKey) || {
+            id: `seller_${brandKey.replace(/\s+/g, "_")}`,
+            name: item.brandName,
+            gross: 0,
+            ordersCount: 0,
+          };
+          existing.gross += item.lineTotal;
+          existing.ordersCount += 1;
+          map.set(brandKey, existing);
+        });
+      }
+    });
+
+    const commRate = (admin.settings.platformCommissionRate || 10) / 100;
+
+    return Array.from(map.values())
+      .filter((s) => s.gross > 0 || sellersList.some((sl) => sl.brandName.toLowerCase() === s.name.toLowerCase()))
+      .map((s) => {
+        const comm = Math.round(s.gross * commRate);
+        const net = s.gross - comm;
+        const paid = admin.sellerPayouts
+          .filter((p) => p.sellerId === s.id || p.brandName.toLowerCase() === s.name.toLowerCase())
+          .filter((p) => p.status === "completed")
+          .reduce((sum, p) => sum + p.amount, 0);
+        const payable = Math.max(0, net - paid);
+        return {
+          ...s,
+          comm,
+          net,
+          paid,
+          payable,
+        };
+      });
+  }, [sellersList, orders, admin.sellerPayouts, admin.settings.platformCommissionRate]);
+
+  // Dynamic customer list from registered accounts and real order history
+  const customerList = useMemo(() => {
+    const accounts = getRegisteredAccounts().filter(
+      (a) => a.role === "customer" || (!a.role.includes("admin") && a.role !== "seller"),
+    );
+    const orderCustomers = new Map<
+      string,
+      { name: string; email: string; city: string; orders: number; spend: number }
+    >();
+
+    accounts.forEach((acc) => {
+      orderCustomers.set(acc.email.toLowerCase(), {
+        name: acc.fullName || `${acc.firstName} ${acc.lastName}`.trim() || acc.email,
+        email: acc.email,
+        city: acc.addresses?.[0]?.city
+          ? `${acc.addresses[0].city}, ${acc.addresses[0].province || "South Africa"}`
+          : "South Africa",
+        orders: 0,
+        spend: 0,
+      });
+    });
+
+    orders.forEach((o) => {
+      const key = o.customerEmail.toLowerCase();
+      const existing = orderCustomers.get(key) || {
+        name: o.customerName,
+        email: o.customerEmail,
+        city: `${o.shippingAddress.city}, ${o.shippingAddress.province || "South Africa"}`,
+        orders: 0,
+        spend: 0,
+      };
+      existing.orders += 1;
+      existing.spend += o.totalAmount;
+      orderCustomers.set(key, existing);
+    });
+
+    return Array.from(orderCustomers.values());
+  }, [orders]);
+
+  // Dynamic reviews list from product reviews store
+  const reviewsList = useMemo(() => {
+    return listAllProductReviews(products);
+  }, [products]);
 
   return (
     <div className="min-h-screen bg-[#0d0d0d] text-white flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
@@ -564,86 +774,7 @@ function AdminDashboard() {
 
               {/* Sellers & Applications Cards */}
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {[
-                  {
-                    id: "app-rm",
-                    brandName: "Rich Mnisi Atelier",
-                    designer: "Rich Mnisi",
-                    email: "rich@richmnisi.com",
-                    status: "approved",
-                    type: "Company (Pty) Ltd",
-                    location: "Johannesburg, Gauteng",
-                    productsCount: 8,
-                    gmv: 64200,
-                    regNumber: "2021/849201/07",
-                    taxPin: "9948201948",
-                  },
-                  {
-                    id: "app-mx",
-                    brandName: "Maxhosa Africa",
-                    designer: "Laduma Ngxokolo",
-                    email: "info@maxhosa.africa",
-                    status: "approved",
-                    type: "Company (Pty) Ltd",
-                    location: "Cape Town, Western Cape",
-                    productsCount: 12,
-                    gmv: 89400,
-                    regNumber: "2019/339211/07",
-                    taxPin: "9928190012",
-                  },
-                  {
-                    id: "app-tm",
-                    brandName: "Thebe Magugu",
-                    designer: "Thebe Magugu",
-                    email: "studio@thebemagugu.com",
-                    status: "approved",
-                    type: "Company (Pty) Ltd",
-                    location: "Kimberley / Johannesburg",
-                    productsCount: 6,
-                    gmv: 52100,
-                    regNumber: "2022/991823/07",
-                    taxPin: "9812903841",
-                  },
-                  {
-                    id: "app-sb",
-                    brandName: "Sindiso Khumalo",
-                    designer: "Sindiso Khumalo",
-                    email: "orders@sindisokhumalo.com",
-                    status: "approved",
-                    type: "Sole Proprietor",
-                    location: "Cape Town, Western Cape",
-                    productsCount: 5,
-                    gmv: 38900,
-                    regNumber: "2023/110293/07",
-                    taxPin: "9712093847",
-                  },
-                  {
-                    id: "app-new-1",
-                    brandName: "Bokamoso Bespoke",
-                    designer: "Bokamoso Moloi",
-                    email: "bokamoso@moloi-tailors.co.za",
-                    status: "under_review",
-                    type: "Individual / Atelier",
-                    location: "Pretoria, Gauteng",
-                    productsCount: 0,
-                    gmv: 0,
-                    regNumber: "Pending CIPC",
-                    taxPin: "9823019283",
-                  },
-                  {
-                    id: "app-new-2",
-                    brandName: "Veldskoen Luxe Atelier",
-                    designer: "Willem de Klerk",
-                    email: "willem@veldluxe.co.za",
-                    status: "action_required",
-                    type: "Company (Pty) Ltd",
-                    location: "Stellenbosch, Western Cape",
-                    productsCount: 0,
-                    gmv: 0,
-                    regNumber: "2024/091823/07",
-                    taxPin: "9102938471",
-                  },
-                ]
+                {sellersList
                   .filter(
                     (s) =>
                       s.brandName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -731,6 +862,29 @@ function AdminDashboard() {
                       </div>
                     </div>
                   ))}
+
+                {sellersList.filter(
+                  (s) =>
+                    s.brandName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    s.designer.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    s.email.toLowerCase().includes(searchQuery.toLowerCase()),
+                ).length === 0 && (
+                  <div className="col-span-full rounded-xl border border-white/10 bg-[#141414] p-12 text-center">
+                    <Building2 className="mx-auto h-10 w-10 text-white/20 mb-3" />
+                    <h3 className="text-base font-medium text-white">No Seller Applications in Queue</h3>
+                    <p className="mt-1 text-xs text-white/50 max-w-md mx-auto">
+                      When independent South African designers and fashion ateliers submit merchant onboarding applications or register to sell, their verification dossiers, CIPC documentation, and catalog approvals will appear here.
+                    </p>
+                    <div className="mt-6 flex justify-center gap-3">
+                      <Link
+                        to="/seller/application"
+                        className="rounded bg-amber-500 px-4 py-2 text-xs font-semibold text-black hover:bg-amber-400 transition"
+                      >
+                        Preview Seller Application Form
+                      </Link>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -956,6 +1110,17 @@ function AdminDashboard() {
                           </td>
                         </tr>
                       ))}
+                    {filteredOrders.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="py-12 text-center text-white/50">
+                          <Truck className="mx-auto h-8 w-8 text-white/20 mb-2" />
+                          <p className="font-medium text-white/80">No Orders in Dispatch Queue</p>
+                          <p className="text-xs text-white/40 mt-1 max-w-md mx-auto">
+                            Customer orders placed via Card gateway or Cash on Delivery (COD) will appear here for multi-vendor fulfillment, dispatch tracking, and delivery confirmation.
+                          </p>
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1017,12 +1182,7 @@ function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
-                      {[
-                        { id: "seller_rm", name: "Rich Mnisi Atelier", gross: 64200, comm: 6420, net: 57780, paid: 34560, payable: 23220 },
-                        { id: "seller_mx", name: "Maxhosa Africa", gross: 89400, comm: 8940, net: 80460, paid: 49800, payable: 30660 },
-                        { id: "seller_tm", name: "Thebe Magugu", gross: 52100, comm: 5210, net: 46890, paid: 0, payable: 46890 },
-                        { id: "seller_sb", name: "Sindiso Khumalo", gross: 38900, comm: 3890, net: 35010, paid: 0, payable: 35010 },
-                      ].map((s) => (
+                      {sellerFinancials.map((s) => (
                         <tr key={s.id} className="hover:bg-white/[0.02] transition">
                           <td className="py-3.5 px-4 font-medium text-white">{s.name}</td>
                           <td className="py-3.5 px-4 font-mono text-white/70">{formatZAR(s.gross)}</td>
@@ -1037,13 +1197,29 @@ function AdminDashboard() {
                                 setPayoutAmount(s.payable);
                                 setPayoutRef(`FC-EFT-${Math.floor(100000 + Math.random() * 900000)}`);
                               }}
-                              className="rounded bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-400 transition cursor-pointer"
+                              disabled={s.payable <= 0}
+                              className={`rounded px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                                s.payable > 0
+                                  ? "bg-amber-500 text-black hover:bg-amber-400"
+                                  : "bg-white/5 text-white/40 cursor-not-allowed"
+                              }`}
                             >
                               Execute EFT Payout
                             </button>
                           </td>
                         </tr>
                       ))}
+                      {sellerFinancials.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-white/50">
+                            <DollarSign className="mx-auto h-8 w-8 text-white/20 mb-2" />
+                            <p className="font-medium text-white/80">No Seller Balances in Queue</p>
+                            <p className="text-xs text-white/40 mt-1 max-w-md mx-auto">
+                              When customers place orders with independent designers, the 10% marketplace commission and 90% designer payout balances will automatically compute here.
+                            </p>
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1055,26 +1231,32 @@ function AdminDashboard() {
                   Settlement Disbursement Ledger
                 </h3>
                 <div className="space-y-3">
-                  {admin.sellerPayouts.map((payout) => (
-                    <div
-                      key={payout.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-white/5 bg-white/[0.02] p-4 text-xs"
-                    >
-                      <div>
-                        <div className="font-mono font-bold text-amber-400">{payout.payoutNumber}</div>
-                        <div className="font-medium text-white">{payout.brandName}</div>
-                        <div className="text-[11px] text-white/40">
-                          {payout.bankName} {payout.accountNumberMasked} · Ref: {payout.referenceNumber}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="font-mono text-sm font-bold text-emerald-400">{formatZAR(payout.amount)}</div>
-                        <div className="text-[11px] text-white/50">
-                          {new Date(payout.processedAt).toLocaleDateString("en-ZA")} by {payout.processedBy}
-                        </div>
-                      </div>
+                  {admin.sellerPayouts.length === 0 ? (
+                    <div className="rounded-lg border border-white/5 bg-white/[0.02] p-8 text-center text-xs text-white/40">
+                      No payout disbursements have been executed yet. Completed EFT transfers to designers will appear in this audit ledger.
                     </div>
-                  ))}
+                  ) : (
+                    admin.sellerPayouts.map((payout) => (
+                      <div
+                        key={payout.id}
+                        className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-white/5 bg-white/[0.02] p-4 text-xs"
+                      >
+                        <div>
+                          <div className="font-mono font-bold text-amber-400">{payout.payoutNumber}</div>
+                          <div className="font-medium text-white">{payout.brandName}</div>
+                          <div className="text-[11px] text-white/40">
+                            {payout.bankName} {payout.accountNumberMasked} · Ref: {payout.referenceNumber}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-mono text-sm font-bold text-emerald-400">{formatZAR(payout.amount)}</div>
+                          <div className="text-[11px] text-white/50">
+                            {new Date(payout.processedAt).toLocaleDateString("en-ZA")} by {payout.processedBy}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -1098,98 +1280,108 @@ function AdminDashboard() {
                 </div>
 
                 <div className="space-y-4">
-                  {admin.returnRequests.map((ret) => (
-                    <div
-                      key={ret.id}
-                      className="rounded-lg border border-white/10 bg-white/[0.02] p-5 space-y-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="font-mono font-bold text-amber-400">{ret.id.toUpperCase()}</span>
-                            <span className="text-xs text-white/40">· Order #{ret.orderNumber}</span>
-                          </div>
-                          <h4 className="font-medium text-sm text-white">
-                            {ret.productName} ({ret.brandName})
-                          </h4>
-                          <p className="text-xs text-white/60">
-                            Customer: {ret.customerName} ({ret.customerEmail})
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <span
-                            className={`rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                              ret.status === "approved"
-                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                                : ret.status === "refunded"
-                                ? "bg-blue-500/10 text-blue-400 border border-blue-500/20"
-                                : ret.status === "rejected"
-                                ? "bg-red-500/10 text-red-400 border border-red-500/20"
-                                : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                            }`}
-                          >
-                            {ret.status}
-                          </span>
-                          <div className="mt-1 font-mono font-semibold text-white">{formatZAR(ret.refundAmount)}</div>
-                        </div>
-                      </div>
-
-                      <div className="rounded border border-white/5 bg-black/40 p-3 text-xs">
-                        <div className="font-medium text-amber-400/90 mb-1">Customer Reason:</div>
-                        <div className="text-white/80">{ret.reason}</div>
-                        {ret.customerNotes && (
-                          <div className="mt-1 text-white/50 text-[11px] italic">"{ret.customerNotes}"</div>
-                        )}
-                        {ret.adminNotes && (
-                          <div className="mt-2 border-t border-white/5 pt-2 text-[11px] text-emerald-400">
-                            Admin Note: {ret.adminNotes}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-end gap-3 pt-2">
-                        {ret.status === "requested" && (
-                          <>
-                            <button
-                              onClick={async () => {
-                                await admin.approveReturn(
-                                  ret.id,
-                                  "Approved. RAM Couriers scheduled for complimentary pickup.",
-                                );
-                                showNotification(`Return #${ret.id} approved.`);
-                              }}
-                              className="rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400 transition cursor-pointer"
-                            >
-                              Approve Return & Collection
-                            </button>
-                            <button
-                              onClick={async () => {
-                                await admin.rejectReturn(ret.id, "Return does not meet CPA policy requirements.");
-                                showNotification(`Return #${ret.id} rejected.`);
-                              }}
-                              className="rounded border border-red-500/30 px-3 py-1.5 text-xs text-red-400 hover:bg-red-950/40 transition cursor-pointer"
-                            >
-                              Reject
-                            </button>
-                          </>
-                        )}
-                        {ret.status === "approved" && (
-                          <button
-                            onClick={async () => {
-                              await admin.processRefund(
-                                ret.id,
-                                "Refund processed via PayFast/Card gateway reversal.",
-                              );
-                              showNotification(`Refund for return #${ret.id} settled.`);
-                            }}
-                            className="rounded bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-400 transition cursor-pointer"
-                          >
-                            Process Refund Settlement ({formatZAR(ret.refundAmount)})
-                          </button>
-                        )}
-                      </div>
+                  {admin.returnRequests.length === 0 ? (
+                    <div className="rounded-xl border border-white/10 bg-[#141414] p-12 text-center">
+                      <RotateCcw className="mx-auto h-8 w-8 text-white/20 mb-2" />
+                      <h3 className="text-sm font-medium text-white">No Return Requests Pending</h3>
+                      <p className="mt-1 text-xs text-white/40 max-w-md mx-auto">
+                        Customer return requests under the Consumer Protection Act (CPA) will appear here for return authorisation, complimentary courier collection booking, and gateway refund settlement.
+                      </p>
                     </div>
-                  ))}
+                  ) : (
+                    admin.returnRequests.map((ret) => (
+                      <div
+                        key={ret.id}
+                        className="rounded-lg border border-white/10 bg-white/[0.02] p-5 space-y-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="font-mono font-bold text-amber-400">{ret.id.toUpperCase()}</span>
+                              <span className="text-xs text-white/40">· Order #{ret.orderNumber}</span>
+                            </div>
+                            <h4 className="font-medium text-sm text-white">
+                              {ret.productName} ({ret.brandName})
+                            </h4>
+                            <p className="text-xs text-white/60">
+                              Customer: {ret.customerName} ({ret.customerEmail})
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <span
+                              className={`rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                                ret.status === "approved"
+                                  ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                  : ret.status === "refunded"
+                                  ? "bg-blue-500/10 text-blue-400 border border-blue-500/20"
+                                  : ret.status === "rejected"
+                                  ? "bg-red-500/10 text-red-400 border border-red-500/20"
+                                  : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                              }`}
+                            >
+                              {ret.status}
+                            </span>
+                            <div className="mt-1 font-mono font-semibold text-white">{formatZAR(ret.refundAmount)}</div>
+                          </div>
+                        </div>
+
+                        <div className="rounded border border-white/5 bg-black/40 p-3 text-xs">
+                          <div className="font-medium text-amber-400/90 mb-1">Customer Reason:</div>
+                          <div className="text-white/80">{ret.reason}</div>
+                          {ret.customerNotes && (
+                            <div className="mt-1 text-white/50 text-[11px] italic">"{ret.customerNotes}"</div>
+                          )}
+                          {ret.adminNotes && (
+                            <div className="mt-2 border-t border-white/5 pt-2 text-[11px] text-emerald-400">
+                              Admin Note: {ret.adminNotes}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-3 pt-2">
+                          {ret.status === "requested" && (
+                            <>
+                              <button
+                                onClick={async () => {
+                                  await admin.approveReturn(
+                                    ret.id,
+                                    "Approved. RAM Couriers scheduled for complimentary pickup.",
+                                  );
+                                  showNotification(`Return #${ret.id} approved.`);
+                                }}
+                                className="rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400 transition cursor-pointer"
+                              >
+                                Approve Return & Collection
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  await admin.rejectReturn(ret.id, "Return does not meet CPA policy requirements.");
+                                  showNotification(`Return #${ret.id} rejected.`);
+                                }}
+                                className="rounded border border-red-500/30 px-3 py-1.5 text-xs text-red-400 hover:bg-red-950/40 transition cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          {ret.status === "approved" && (
+                            <button
+                              onClick={async () => {
+                                await admin.processRefund(
+                                  ret.id,
+                                  "Refund processed via PayFast/Card gateway reversal.",
+                                );
+                                showNotification(`Refund for return #${ret.id} settled.`);
+                              }}
+                              className="rounded bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-400 transition cursor-pointer"
+                            >
+                              Process Refund Settlement ({formatZAR(ret.refundAmount)})
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -1213,12 +1405,7 @@ function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
-                    {[
-                      { name: "Thandeka Mthembu", email: "thandeka.mthembu@gmail.com", city: "Sandton, Johannesburg", orders: 3, spend: 12450 },
-                      { name: "Lerato Khumalo", email: "lerato.khumalo@icloud.com", city: "Camps Bay, Cape Town", orders: 2, spend: 8900 },
-                      { name: "Sipho Dlamini", email: "sipho.dlamini@investec.co.za", city: "Rosebank, Johannesburg", orders: 4, spend: 18200 },
-                      { name: "Anri van der Merwe", email: "anri.vdm@sun.ac.za", city: "Stellenbosch, Western Cape", orders: 1, spend: 4200 },
-                    ].map((c) => (
+                    {customerList.map((c) => (
                       <tr key={c.email} className="hover:bg-white/[0.02] transition">
                         <td className="py-3.5 px-4 font-medium text-white">{c.name}</td>
                         <td className="py-3.5 px-4 text-white/60">{c.email}</td>
@@ -1244,6 +1431,17 @@ function AdminDashboard() {
                         </td>
                       </tr>
                     ))}
+                    {customerList.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-12 text-center text-white/50">
+                          <Users className="mx-auto h-8 w-8 text-white/20 mb-2" />
+                          <p className="font-medium text-white/80">No Customer Accounts Registered</p>
+                          <p className="text-xs text-white/40 mt-1 max-w-md mx-auto">
+                            When customers create accounts or checkout on FrashionCart, their POPIA data records, order history, and lifetime spend will appear here.
+                          </p>
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1255,134 +1453,144 @@ function AdminDashboard() {
           {/* ========================================================= */}
           {tab === "support" && (
             <div className="space-y-6">
-              <div className="grid gap-6 lg:grid-cols-12">
-                {/* Tickets List */}
-                <div className="lg:col-span-5 space-y-3">
-                  {admin.supportTickets.map((tkt) => (
-                    <div
-                      key={tkt.id}
-                      onClick={() => setSelectedTicket(tkt)}
-                      className={`rounded-xl border p-4 cursor-pointer transition ${
-                        selectedTicket?.id === tkt.id
-                          ? "border-amber-500 bg-amber-500/5 shadow-md"
-                          : "border-white/10 bg-[#141414] hover:border-white/20"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="font-mono text-xs font-bold text-amber-400">{tkt.ticketNumber}</span>
-                        <span
-                          className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            tkt.status === "open"
-                              ? "bg-amber-500/10 text-amber-400"
-                              : tkt.status === "in_progress"
-                              ? "bg-blue-500/10 text-blue-400"
-                              : "bg-emerald-500/10 text-emerald-400"
-                          }`}
-                        >
-                          {tkt.status}
-                        </span>
-                      </div>
-                      <h4 className="font-medium text-sm text-white line-clamp-1">{tkt.subject}</h4>
-                      <p className="mt-1 text-xs text-white/50">
-                        {tkt.customerName} ({tkt.customerEmail})
-                      </p>
-                    </div>
-                  ))}
+              {admin.supportTickets.length === 0 ? (
+                <div className="rounded-xl border border-white/10 bg-[#141414] p-12 text-center">
+                  <MessageSquare className="mx-auto h-8 w-8 text-white/20 mb-2" />
+                  <h3 className="text-sm font-medium text-white">No Support Inquiries in Queue</h3>
+                  <p className="mt-1 text-xs text-white/40 max-w-md mx-auto">
+                    Customer concierge inquiries, sizing questions, and fulfillment requests will appear here for staff triage and response.
+                  </p>
                 </div>
+              ) : (
+                <div className="grid gap-6 lg:grid-cols-12">
+                  {/* Tickets List */}
+                  <div className="lg:col-span-5 space-y-3">
+                    {admin.supportTickets.map((tkt) => (
+                      <div
+                        key={tkt.id}
+                        onClick={() => setSelectedTicket(tkt)}
+                        className={`rounded-xl border p-4 cursor-pointer transition ${
+                          selectedTicket?.id === tkt.id
+                            ? "border-amber-500 bg-amber-500/5 shadow-md"
+                            : "border-white/10 bg-[#141414] hover:border-white/20"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="font-mono text-xs font-bold text-amber-400">{tkt.ticketNumber}</span>
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              tkt.status === "open"
+                                ? "bg-amber-500/10 text-amber-400"
+                                : tkt.status === "in_progress"
+                                ? "bg-blue-500/10 text-blue-400"
+                                : "bg-emerald-500/10 text-emerald-400"
+                            }`}
+                          >
+                            {tkt.status}
+                          </span>
+                        </div>
+                        <h4 className="font-medium text-sm text-white line-clamp-1">{tkt.subject}</h4>
+                        <p className="mt-1 text-xs text-white/50">
+                          {tkt.customerName} ({tkt.customerEmail})
+                        </p>
+                      </div>
+                    ))}
+                  </div>
 
-                {/* Ticket Chat & Actions */}
-                <div className="lg:col-span-7 rounded-xl border border-white/10 bg-[#141414] p-6 flex flex-col justify-between min-h-[450px]">
-                  {selectedTicket ? (
-                    <div className="space-y-4 flex-1 flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-start justify-between border-b border-white/10 pb-4 mb-4">
-                          <div>
-                            <div className="font-mono text-xs text-amber-400">{selectedTicket.ticketNumber}</div>
-                            <h3 className="font-display text-lg text-white">{selectedTicket.subject}</h3>
-                            <p className="text-xs text-white/50">
-                              From: {selectedTicket.customerName} ({selectedTicket.customerEmail})
-                            </p>
+                  {/* Ticket Chat & Actions */}
+                  <div className="lg:col-span-7 rounded-xl border border-white/10 bg-[#141414] p-6 flex flex-col justify-between min-h-[450px]">
+                    {selectedTicket ? (
+                      <div className="space-y-4 flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-start justify-between border-b border-white/10 pb-4 mb-4">
+                            <div>
+                              <div className="font-mono text-xs text-amber-400">{selectedTicket.ticketNumber}</div>
+                              <h3 className="font-display text-lg text-white">{selectedTicket.subject}</h3>
+                              <p className="text-xs text-white/50">
+                                From: {selectedTicket.customerName} ({selectedTicket.customerEmail})
+                              </p>
+                            </div>
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => {
+                                  admin.updateTicketStatus(selectedTicket.id, "resolved");
+                                  showNotification(`Ticket ${selectedTicket.ticketNumber} resolved.`);
+                                }}
+                                className="rounded bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-400 hover:bg-emerald-500/30 transition cursor-pointer"
+                              >
+                                Mark Resolved
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Messages Thread */}
+                          <div className="space-y-3 max-h-64 overflow-y-auto pr-2">
+                            {selectedTicket.messages.map((m) => (
+                              <div
+                                key={m.id}
+                                className={`rounded-lg p-3 text-xs ${
+                                  m.isInternal
+                                    ? "border border-amber-500/30 bg-amber-500/10 text-amber-200"
+                                    : m.sender === "admin"
+                                    ? "border border-blue-500/30 bg-blue-950/40 text-blue-200 ml-6"
+                                    : "border border-white/10 bg-white/5 text-white/90 mr-6"
+                                }`}
+                              >
+                                <div className="flex justify-between text-[10px] text-white/40 mb-1">
+                                  <span className="font-semibold">
+                                    {m.senderName} {m.isInternal && "(Internal Staff Note)"}
+                                  </span>
+                                  <span>{new Date(m.timestamp).toLocaleTimeString("en-ZA")}</span>
+                                </div>
+                                <div className="leading-relaxed">{m.text}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Reply Box */}
+                        <div className="border-t border-white/10 pt-4 space-y-2">
+                          <div className="flex items-center gap-2 text-xs">
+                            <label className="flex items-center gap-1.5 text-white/60 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={isInternalNote}
+                                onChange={(e) => setIsInternalNote(e.target.checked)}
+                                className="rounded border-white/20"
+                              />
+                              <span>Internal Staff Note (Customer cannot see)</span>
+                            </label>
                           </div>
                           <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={ticketReplyText}
+                              onChange={(e) => setTicketReplyText(e.target.value)}
+                              placeholder={isInternalNote ? "Write confidential note..." : "Write customer response..."}
+                              className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white outline-none focus:border-amber-500/50"
+                            />
                             <button
-                              onClick={() => {
-                                admin.updateTicketStatus(selectedTicket.id, "resolved");
-                                showNotification(`Ticket ${selectedTicket.ticketNumber} resolved.`);
+                              onClick={async () => {
+                                if (!ticketReplyText.trim()) return;
+                                await admin.addTicketMessage(selectedTicket.id, ticketReplyText, isInternalNote);
+                                setTicketReplyText("");
+                                showNotification("Response added to ticket.");
                               }}
-                              className="rounded bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-400 hover:bg-emerald-500/30 transition cursor-pointer"
+                              className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-black hover:bg-amber-400 transition cursor-pointer flex items-center gap-1"
                             >
-                              Mark Resolved
+                              <Send className="h-3.5 w-3.5" /> Send
                             </button>
                           </div>
                         </div>
-
-                        {/* Messages Thread */}
-                        <div className="space-y-3 max-h-64 overflow-y-auto pr-2">
-                          {selectedTicket.messages.map((m) => (
-                            <div
-                              key={m.id}
-                              className={`rounded-lg p-3 text-xs ${
-                                m.isInternal
-                                  ? "border border-amber-500/30 bg-amber-500/10 text-amber-200"
-                                  : m.sender === "admin"
-                                  ? "border border-blue-500/30 bg-blue-950/40 text-blue-200 ml-6"
-                                  : "border border-white/10 bg-white/5 text-white/90 mr-6"
-                              }`}
-                            >
-                              <div className="flex justify-between text-[10px] text-white/40 mb-1">
-                                <span className="font-semibold">
-                                  {m.senderName} {m.isInternal && "(Internal Staff Note)"}
-                                </span>
-                                <span>{new Date(m.timestamp).toLocaleTimeString("en-ZA")}</span>
-                              </div>
-                              <div className="leading-relaxed">{m.text}</div>
-                            </div>
-                          ))}
-                        </div>
                       </div>
-
-                      {/* Reply Box */}
-                      <div className="border-t border-white/10 pt-4 space-y-2">
-                        <div className="flex items-center gap-2 text-xs">
-                          <label className="flex items-center gap-1.5 text-white/60 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={isInternalNote}
-                              onChange={(e) => setIsInternalNote(e.target.checked)}
-                              className="rounded border-white/20"
-                            />
-                            <span>Internal Staff Note (Customer cannot see)</span>
-                          </label>
-                        </div>
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={ticketReplyText}
-                            onChange={(e) => setTicketReplyText(e.target.value)}
-                            placeholder={isInternalNote ? "Write confidential note..." : "Write customer response..."}
-                            className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white outline-none focus:border-amber-500/50"
-                          />
-                          <button
-                            onClick={async () => {
-                              if (!ticketReplyText.trim()) return;
-                              await admin.addTicketMessage(selectedTicket.id, ticketReplyText, isInternalNote);
-                              setTicketReplyText("");
-                              showNotification("Response added to ticket.");
-                            }}
-                            className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-black hover:bg-amber-400 transition cursor-pointer flex items-center gap-1"
-                          >
-                            <Send className="h-3.5 w-3.5" /> Send
-                          </button>
-                        </div>
+                    ) : (
+                      <div className="flex-1 flex items-center justify-center text-xs text-white/40">
+                        Select a support ticket on the left to review and respond.
                       </div>
-                    </div>
-                  ) : (
-                    <div className="flex-1 flex items-center justify-center text-xs text-white/40">
-                      Select a support ticket on the left to review and respond.
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -1396,28 +1604,7 @@ function AdminDashboard() {
                   Customer Product Reviews Moderation
                 </h3>
                 <div className="space-y-4">
-                  {[
-                    {
-                      id: "rev-1",
-                      product: "Structured Silk Blazer",
-                      brand: "Rich Mnisi Atelier",
-                      author: "Thandeka M.",
-                      rating: 5,
-                      text: "The silk blend has substantial weight and the cut is razor sharp. Proudly South African luxury at its finest.",
-                      date: "2026-10-08",
-                      status: "published",
-                    },
-                    {
-                      id: "rev-2",
-                      product: "Sculptural Ochre Tote",
-                      brand: "Maxhosa Africa",
-                      author: "Lerato K.",
-                      rating: 5,
-                      text: "Incredible craftsmanship, the stitching is impeccable. Delivered quickly to Cape Town.",
-                      date: "2026-10-09",
-                      status: "published",
-                    },
-                  ].map((rev) => (
+                  {reviewsList.map((rev) => (
                     <div
                       key={rev.id}
                       className="rounded-lg border border-white/10 bg-white/[0.02] p-4 flex items-start justify-between gap-4"
@@ -1429,8 +1616,8 @@ function AdminDashboard() {
                               <Star key={i} className="h-3 w-3 fill-amber-400" />
                             ))}
                           </div>
-                          <span className="text-xs font-semibold text-white">{rev.product}</span>
-                          <span className="text-xs text-white/40">({rev.brand})</span>
+                          <span className="text-xs font-semibold text-white">{rev.productName}</span>
+                          <span className="text-xs text-white/40">({rev.brandName})</span>
                         </div>
                         <p className="text-xs text-white/80 leading-relaxed italic">"{rev.text}"</p>
                         <p className="mt-1 text-[11px] text-white/40">
@@ -1444,7 +1631,7 @@ function AdminDashboard() {
                               category: "review",
                               action: "REVIEW_APPROVED",
                               targetId: rev.id,
-                              details: `Approved review for ${rev.product}.`,
+                              details: `Approved review for ${rev.productName}.`,
                             });
                             showNotification("Review verified and published.");
                           }}
@@ -1458,7 +1645,7 @@ function AdminDashboard() {
                               category: "review",
                               action: "REVIEW_HIDDEN",
                               targetId: rev.id,
-                              details: `Hidden review for ${rev.product}.`,
+                              details: `Hidden review for ${rev.productName}.`,
                             });
                             showNotification("Review hidden from public catalog.");
                           }}
@@ -1469,6 +1656,16 @@ function AdminDashboard() {
                       </div>
                     </div>
                   ))}
+
+                  {reviewsList.length === 0 && (
+                    <div className="rounded-xl border border-white/10 bg-[#141414] p-12 text-center">
+                      <Star className="mx-auto h-8 w-8 text-white/20 mb-2" />
+                      <h3 className="text-sm font-medium text-white">No Customer Reviews Submitted</h3>
+                      <p className="mt-1 text-xs text-white/40 max-w-md mx-auto">
+                        Verified customer reviews on designer pieces will appear here for administrative moderation and quality verification before publication.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

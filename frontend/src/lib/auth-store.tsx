@@ -49,10 +49,24 @@ export type User = {
   createdAt: string;
 };
 
+export type StoredAccount = User & {
+  password?: string;
+};
+
 type AuthResult = { ok: true } | { ok: false; error: string };
 type AuthContextType = {
   user: User | null;
   ready: boolean;
+  login: (email: string, password: string) => Promise<AuthResult>;
+  register: (data: {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    phone?: string;
+    isSeller?: boolean;
+    brandName?: string;
+  }) => Promise<AuthResult>;
   loginLocally: (options?: { sellerIntent?: boolean; role?: Role }) => Promise<AuthResult>;
   loginAdmin: (email: string, password: string) => Promise<AuthResult>;
   refreshUser: () => Promise<void>;
@@ -73,7 +87,102 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 const USER_STORAGE_KEY = "frashioncart.local.user";
+const ACCOUNTS_STORAGE_KEY = "frashioncart.accounts";
 const SELLER_APPLICATIONS_KEY = "frashioncart.local.seller-applications";
+
+function getSeedAccounts(): StoredAccount[] {
+  return [
+    {
+      id: "admin-root",
+      email: "support@frashioncart.co.za",
+      emailVerified: true,
+      role: "super_admin",
+      firstName: "Chief Operations",
+      lastName: "Executive",
+      fullName: "Chief Operations Executive",
+      phone: "+27 11 000 0000",
+      avatarUrl: null,
+      isActive: true,
+      sellerProfileId: null,
+      sellerStatus: null,
+      brandStatus: null,
+      storeName: null,
+      brandPublicId: null,
+      sellerApplicationId: null,
+      sellerApplicationStatus: null,
+      sellerApplicationNumber: null,
+      sellerApplicationActionReason: null,
+      sellerApplicationRejectionReason: null,
+      brandId: null,
+      brandName: null,
+      brandLocation: null,
+      brandTagline: null,
+      pendingSellerOnboarding: false,
+      addresses: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      password: "FrashionCart@2026",
+    },
+    {
+      id: "admin-finance",
+      email: "finance@frashioncart.co.za",
+      emailVerified: true,
+      role: "admin",
+      firstName: "Marketplace Settlement",
+      lastName: "Officer",
+      fullName: "Marketplace Settlement Officer",
+      phone: "+27 11 000 0001",
+      avatarUrl: null,
+      isActive: true,
+      sellerProfileId: null,
+      sellerStatus: null,
+      brandStatus: null,
+      storeName: null,
+      brandPublicId: null,
+      sellerApplicationId: null,
+      sellerApplicationStatus: null,
+      sellerApplicationNumber: null,
+      sellerApplicationActionReason: null,
+      sellerApplicationRejectionReason: null,
+      brandId: null,
+      brandName: null,
+      brandLocation: null,
+      brandTagline: null,
+      pendingSellerOnboarding: false,
+      addresses: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      password: "Finance@2026",
+    },
+  ];
+}
+
+function readStoredAccounts(): StoredAccount[] {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+    const seeds = getSeedAccounts();
+    localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(seeds));
+    return seeds;
+  } catch (error) {
+    console.error("Could not read stored accounts", error);
+    return getSeedAccounts();
+  }
+}
+
+export function getRegisteredAccounts(): StoredAccount[] {
+  if (typeof window === "undefined") return [];
+  return readStoredAccounts();
+}
+
+function persistAccounts(accounts: StoredAccount[]) {
+  try {
+    localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
+  } catch (error) {
+    console.error("Could not save accounts store", error);
+  }
+}
 
 function readStoredUser(): User | null {
   try {
@@ -95,6 +204,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    // Ensure accounts store initialized
+    readStoredAccounts();
     setUser(readStoredUser());
     setReady(true);
   }, []);
@@ -107,6 +218,131 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  const register = async (data: {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    phone?: string;
+    isSeller?: boolean;
+    brandName?: string;
+  }): Promise<AuthResult> => {
+    try {
+      const cleanEmail = data.email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes("@") || !cleanEmail.includes(".")) {
+        return { ok: false, error: "Please enter a valid email address." };
+      }
+      if (!data.password || data.password.length < 6) {
+        return { ok: false, error: "Password must be at least 6 characters long." };
+      }
+      if (!data.firstName.trim() || !data.lastName.trim()) {
+        return { ok: false, error: "Please provide both first and last name." };
+      }
+      if (data.isSeller && !data.brandName?.trim()) {
+        return { ok: false, error: "Please provide your designer brand or atelier name." };
+      }
+
+      const existingAccounts = readStoredAccounts();
+      const existing = existingAccounts.find((a) => a.email.toLowerCase() === cleanEmail);
+      if (existing) {
+        return {
+          ok: false,
+          error: "An account with this email address already exists. Please sign in instead.",
+        };
+      }
+
+      const id = `usr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const fullName = `${data.firstName.trim()} ${data.lastName.trim()}`.trim();
+      const brandName = data.brandName?.trim() || null;
+
+      const newAccount: StoredAccount = {
+        id,
+        email: cleanEmail,
+        emailVerified: true,
+        role: "customer", // Promoted to seller once onboarding is approved
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+        fullName,
+        phone: data.phone?.trim() || null,
+        avatarUrl: null,
+        isActive: true,
+        sellerProfileId: null,
+        sellerStatus: null,
+        brandStatus: data.isSeller ? "pending" : null,
+        storeName: brandName,
+        brandPublicId: null,
+        sellerApplicationId: null,
+        sellerApplicationStatus: null,
+        sellerApplicationNumber: null,
+        sellerApplicationActionReason: null,
+        sellerApplicationRejectionReason: null,
+        brandId: null,
+        brandName,
+        brandLocation: null,
+        brandTagline: null,
+        pendingSellerOnboarding: Boolean(data.isSeller),
+        addresses: [],
+        createdAt: new Date().toISOString(),
+        password: data.password,
+      };
+
+      persistAccounts([...existingAccounts, newAccount]);
+
+      const { password: _, ...sessionUser } = newAccount;
+      persistUser(sessionUser);
+      setUser(sessionUser);
+
+      return { ok: true };
+    } catch (error) {
+      console.error("Registration error", error);
+      return { ok: false, error: "Failed to create account. Please try again." };
+    }
+  };
+
+  const login = async (email: string, password: string): Promise<AuthResult> => {
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !password) {
+        return { ok: false, error: "Please provide both an email address and password." };
+      }
+
+      // Check if admin email
+      if (
+        cleanEmail === "support@frashioncart.co.za" ||
+        cleanEmail === "finance@frashioncart.co.za" ||
+        cleanEmail === "admin@frashioncart.co.za" ||
+        cleanEmail.endsWith("@frashioncart.co.za")
+      ) {
+        return loginAdmin(cleanEmail, password);
+      }
+
+      const accounts = readStoredAccounts();
+      const account = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
+
+      if (!account) {
+        return {
+          ok: false,
+          error: "No account found with this email address. Please create an account to continue.",
+        };
+      }
+
+      if (account.password && account.password !== password) {
+        return {
+          ok: false,
+          error: "Incorrect password. Please verify your credentials and try again.",
+        };
+      }
+
+      const { password: _, ...sessionUser } = account;
+      persistUser(sessionUser);
+      setUser(sessionUser);
+      return { ok: true };
+    } catch (error) {
+      console.error("Login error", error);
+      return { ok: false, error: "Authentication failed. Please try again." };
+    }
+  };
 
   const loginLocally = async (
     options: { sellerIntent?: boolean; role?: Role } = {},
@@ -122,14 +358,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             pendingSellerOnboarding: Boolean(options.sellerIntent) && !current.sellerApplicationId,
           }
         : {
-            id: "local-demo-user",
-            email: role === "admin" ? "admin@frashioncart.local" : "demo@frashioncart.local",
-            emailVerified: false,
+            id: `usr_${Date.now().toString(36)}`,
+            email: role === "admin" ? "admin@frashioncart.co.za" : "shopper@frashioncart.co.za",
+            emailVerified: true,
             role,
-            firstName: role === "admin" ? "Local" : "Demo",
-            lastName: role === "admin" ? "Admin" : "Customer",
-            fullName: role === "admin" ? "Local Admin" : "Demo Customer",
-            phone: null,
+            firstName: role === "admin" ? "Admin" : "Verified",
+            lastName: role === "admin" ? "Staff" : "Customer",
+            fullName: role === "admin" ? "Admin Staff" : "Verified Customer",
+            phone: "+27 82 000 0000",
             avatarUrl: null,
             isActive: true,
             sellerProfileId: null,
@@ -154,8 +390,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(next);
       return { ok: true };
     } catch (error) {
-      console.error("Could not create the local demo profile", error);
-      return { ok: false, error: "The local profile could not be saved in this browser." };
+      console.error("Could not sign in", error);
+      return { ok: false, error: "Session could not be initialized in this browser." };
     }
   };
 
@@ -275,10 +511,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           status: string;
           action_required_reason?: string | null;
           rejection_reason?: string | null;
+          store_details?: { store_name?: string };
         }
       >;
       const application = applications[current.id];
-      const next = application
+      const isApproved = application?.status === "approved";
+      const next: User = application
         ? {
             ...current,
             sellerApplicationId: application.id,
@@ -287,10 +525,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             sellerApplicationActionReason: application.action_required_reason ?? null,
             sellerApplicationRejectionReason: application.rejection_reason ?? null,
             pendingSellerOnboarding: false,
+            ...(isApproved
+              ? {
+                  role: "seller" as Role,
+                  sellerStatus: "approved",
+                  brandStatus: "approved" as BrandStatus,
+                  storeName: application.store_details?.store_name || current.storeName || "My Atelier",
+                }
+              : {}),
           }
         : current;
       persistUser(next);
       setUser(next);
+
+      // Sync with accounts store
+      try {
+        const accounts = readStoredAccounts();
+        const updatedAccounts = accounts.map((acc) =>
+          acc.id === next.id ? { ...acc, ...next } : acc,
+        );
+        persistAccounts(updatedAccounts);
+      } catch {}
     } catch (error) {
       console.error("Could not refresh local profile data", error);
       throw error;
@@ -356,6 +611,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         ready,
+        login,
+        register,
         loginLocally,
         loginAdmin,
         refreshUser,
