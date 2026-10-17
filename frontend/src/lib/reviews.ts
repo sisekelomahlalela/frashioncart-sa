@@ -1,4 +1,5 @@
 import type { Product } from "./mock-data";
+import { fetchRemoteReviews, insertRemoteReview } from "./supabase/service";
 
 export type ProductReview = {
   id: string;
@@ -32,7 +33,27 @@ function readReviews(): Record<string, ProductReview[]> {
 }
 
 export async function getProductReviews(productId: string): Promise<ProductReview[]> {
-  return readReviews()[productId] ?? [];
+  const local = readReviews()[productId] ?? [];
+  try {
+    const remote = await fetchRemoteReviews(productId);
+    if (remote && remote.length > 0) {
+      const map = new Map<string, ProductReview>();
+      for (const r of remote) {
+        map.set(r.id, {
+          id: r.id,
+          rating: r.rating,
+          title: r.title || null,
+          body: r.body || null,
+          created_at: r.created_at,
+        });
+      }
+      for (const r of local) {
+        if (!map.has(r.id)) map.set(r.id, r);
+      }
+      return Array.from(map.values());
+    }
+  } catch {}
+  return local;
 }
 
 export function listAllProductReviews(products: Product[]): AdminReviewItem[] {
@@ -82,5 +103,22 @@ export async function submitProductReview(input: {
     console.error("Could not save product review", error);
     throw new Error("Your review could not be saved at this time.");
   }
+
+  // Persist to Supabase cloud database
+  void insertRemoteReview({
+    id: review.id,
+    productId: input.productId,
+    productName: "",
+    productImage: "",
+    brandName: "",
+    customerId: input.customerId,
+    customerName: "Verified Customer",
+    rating: input.rating,
+    title: "",
+    body: input.body || "",
+    created_at: review.created_at,
+    verifiedPurchase: true,
+  });
+
   return review;
 }

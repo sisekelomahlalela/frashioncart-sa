@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-store";
 import { formatZAR } from "@/lib/mock-data";
 import { RotateCcw, Package, Clock, CheckCircle2, AlertCircle, Truck, Plus, ChevronRight } from "lucide-react";
 import { useState, useEffect } from "react";
+import { fetchRemoteReturns, insertRemoteReturn } from "@/lib/supabase/service";
 
 export const Route = createFileRoute("/account/returns")({
   head: () => ({ meta: [{ title: "Returns & Exchanges — FrashionCart S.A" }] }),
@@ -76,6 +77,22 @@ function ReturnsPage() {
     } catch {
       setReturns([]);
     }
+
+    // Connect to Supabase when configured
+    void fetchRemoteReturns().then((remote) => {
+      if (remote && remote.length > 0) {
+        setReturns((prev) => {
+          const map = new Map<string, ReturnRequest>();
+          for (const r of remote) map.set(r.id, r);
+          for (const r of prev) if (!map.has(r.id)) map.set(r.id, r);
+          const merged = Array.from(map.values());
+          try {
+            localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+      }
+    });
   }, []);
 
   const persistReturns = (next: ReturnRequest[]) => {
@@ -127,6 +144,7 @@ function ReturnsPage() {
 
     const next = [newReturn, ...returns];
     persistReturns(next);
+    void insertRemoteReturn(newReturn);
     setSaving(false);
     setShowCreateModal(false);
     setSelectedOrderId("");

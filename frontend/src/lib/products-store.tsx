@@ -2,6 +2,11 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { PRODUCTS, type Product } from "./mock-data";
 import { sanitizeImageUrl } from "@shared/validation";
 import fallbackImage from "@/assets/p1.jpg";
+import {
+  fetchRemoteProducts,
+  insertRemoteProduct,
+  updateRemoteProductStock,
+} from "./supabase/service";
 
 type ProductsContextType = {
   all: Product[];
@@ -38,6 +43,26 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     } catch {
       // Stock overrides fallback
     }
+
+    // Connect to Supabase when configured
+    void fetchRemoteProducts().then((remote) => {
+      if (remote && remote.length > 0) {
+        setUserProducts((prev) => {
+          const map = new Map<string, StoredProduct>();
+          for (const p of remote) {
+            map.set(p.id, p as StoredProduct);
+          }
+          for (const p of prev) {
+            if (!map.has(p.id)) map.set(p.id, p);
+          }
+          const merged = Array.from(map.values());
+          try {
+            localStorage.setItem(KEY, JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+      }
+    });
   }, []);
 
   const persist = (next: StoredProduct[]) => {
@@ -73,6 +98,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
       ownerId: p.ownerId,
     };
     persist([product, ...userProducts]);
+    void insertRemoteProduct(product);
     return product;
   };
 
@@ -90,11 +116,14 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
   const decrementStock: ProductsContextType["decrementStock"] = (id, quantity) => {
     const isUserProduct = userProducts.some((p) => p.id === id);
     if (isUserProduct) {
+      const target = userProducts.find((p) => p.id === id);
+      const nextStock = target ? Math.max(0, target.stock - quantity) : 0;
       persist(
         userProducts.map((p) =>
-          p.id === id ? { ...p, stock: Math.max(0, p.stock - quantity) } : p,
+          p.id === id ? { ...p, stock: nextStock } : p,
         ),
       );
+      void updateRemoteProductStock(id, nextStock);
     } else {
       setStockOverrides((prev) => {
         const currentStock = prev[id] ?? (PRODUCTS.find((p) => p.id === id)?.stock ?? 10);

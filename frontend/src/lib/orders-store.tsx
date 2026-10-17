@@ -8,6 +8,12 @@ import p1 from "@/assets/p1.jpg";
 import p2 from "@/assets/p2.jpg";
 import p4 from "@/assets/p4.jpg";
 import p6 from "@/assets/p6.jpg";
+import {
+  fetchRemoteOrders,
+  insertRemoteOrder,
+  updateRemoteOrderItemStatus,
+  updateRemoteOrderStatus,
+} from "./supabase/service";
 
 export type OrderStatus =
   "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "refunded";
@@ -151,6 +157,26 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     } catch {
       setOrders([]);
     }
+
+    // Connect to Supabase when configured
+    void fetchRemoteOrders().then((remote) => {
+      if (remote && remote.length > 0) {
+        setOrders((prev) => {
+          const map = new Map<string, Order>();
+          for (const o of remote) {
+            map.set(o.id, o);
+          }
+          for (const o of prev) {
+            if (!map.has(o.id)) map.set(o.id, o);
+          }
+          const merged = Array.from(map.values());
+          try {
+            localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+      }
+    });
   }, []);
 
   const persist = (next: Order[]) => {
@@ -251,6 +277,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
 
     const nextOrders = [newOrder, ...orders];
     persist(nextOrders);
+    void insertRemoteOrder(newOrder);
 
     // Decrement stock in catalog for ordered items
     for (const line of input.cartLines) {
@@ -319,6 +346,13 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     });
     persist(nextOrders);
 
+    if (targetOrder) {
+      void updateRemoteOrderStatus(orderId, {
+        status: targetOrder.status,
+        paymentStatus: "paid",
+      });
+    }
+
     if (targetOrder && emailCentre) {
       void emailCentre.sendTransactionalEmail({
         templateId: "payment_success",
@@ -354,6 +388,17 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       return targetOrder;
     });
     persist(nextOrders);
+
+    if (targetOrder) {
+      void updateRemoteOrderStatus(orderId, {
+        status: targetOrder.status,
+        paymentStatus: "paid",
+        notes: targetOrder.notes,
+      });
+      for (const item of targetOrder.items) {
+        void updateRemoteOrderItemStatus(orderId, item.id, item.status);
+      }
+    }
 
     if (targetOrder && emailCentre) {
       void emailCentre.sendTransactionalEmail({
@@ -412,6 +457,11 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     });
 
     persist(nextOrders);
+    void updateRemoteOrderItemStatus(orderId, itemId, status, tracking);
+    const updatedTarget = nextOrders.find((o) => o.id === orderId);
+    if (updatedTarget) {
+      void updateRemoteOrderStatus(orderId, { status: updatedTarget.status });
+    }
 
     if (status === "shipped" && shippedOrder && emailCentre) {
       void emailCentre.sendTransactionalEmail({

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { fetchRemoteProfiles, upsertRemoteProfile } from "./supabase/service";
 
 export type Role = "customer" | "seller" | "brand" | "admin" | "super_admin";
 export type BrandStatus = "pending" | "under_review" | "approved" | "rejected" | "suspended";
@@ -293,6 +294,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       persistUser(sessionUser);
       setUser(sessionUser);
 
+      // Sync profile with Supabase cloud database
+      void upsertRemoteProfile(sessionUser);
+
       return { ok: true };
     } catch (error) {
       console.error("Registration error", error);
@@ -321,6 +325,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const account = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
 
       if (!account) {
+        // Fallback: check if profile exists in Supabase cloud database
+        const remoteProfiles = await fetchRemoteProfiles();
+        const remoteUser = remoteProfiles?.find((p) => p.email.toLowerCase() === cleanEmail);
+        if (remoteUser) {
+          persistUser(remoteUser);
+          setUser(remoteUser);
+          return { ok: true };
+        }
+
         return {
           ok: false,
           error: "No account found with this email address. Please create an account to continue.",
@@ -546,6 +559,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         );
         persistAccounts(updatedAccounts);
       } catch {}
+
+      // Sync updated state to Supabase
+      void upsertRemoteProfile(next);
     } catch (error) {
       console.error("Could not refresh local profile data", error);
       throw error;
@@ -602,6 +618,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     updateUser((current) => {
       const next = { ...current, ...patch };
       next.fullName = `${next.firstName} ${next.lastName}`.trim();
+      void upsertRemoteProfile(next);
       return next;
     });
   };

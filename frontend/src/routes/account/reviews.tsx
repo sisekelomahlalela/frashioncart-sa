@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth-store";
 import { useOrders } from "@/lib/orders-store";
 import { Star, Sparkles, Trash2, CheckCircle2, MessageSquarePlus, ExternalLink } from "lucide-react";
 import { useState, useEffect } from "react";
+import { fetchRemoteReviews, insertRemoteReview } from "@/lib/supabase/service";
 
 export const Route = createFileRoute("/account/reviews")({
   head: () => ({ meta: [{ title: "Product Reviews — FrashionCart S.A" }] }),
@@ -74,6 +75,22 @@ function ReviewsPage() {
     } catch {
       setReviews([]);
     }
+
+    // Connect to Supabase when configured
+    void fetchRemoteReviews().then((remote) => {
+      if (remote && remote.length > 0) {
+        setReviews((prev) => {
+          const map = new Map<string, CustomerReviewItem>();
+          for (const r of remote) map.set(r.id, r);
+          for (const r of prev) if (!map.has(r.id)) map.set(r.id, r);
+          const merged = Array.from(map.values());
+          try {
+            localStorage.setItem(USER_REVIEWS_STORAGE_KEY, JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+      }
+    });
   }, []);
 
   const persistReviews = (next: CustomerReviewItem[]) => {
@@ -143,6 +160,7 @@ function ReviewsPage() {
 
     const next = [newRev, ...reviews];
     persistReviews(next);
+    void insertRemoteReview(newRev);
     setSaving(false);
     setWritingProduct(null);
     setActiveTab("submitted");
