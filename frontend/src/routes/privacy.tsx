@@ -6,7 +6,19 @@ import { SiteFooter } from "@/components/site-footer";
 import { ShieldCheck, Lock, Truck, CreditCard, Server, Mail, UserCheck, AlertCircle } from "lucide-react";
 
 export const Route = createFileRoute("/privacy")({
-  head: () => ({ meta: [{ title: "Privacy Policy & POPIA Notice — FrashionCart S.A" }] }),
+  head: () => ({
+    meta: [
+      { title: "Privacy Policy & POPIA Notice — FrashionCart S.A" },
+      {
+        name: "description",
+        content:
+          "Official Privacy Policy and Protection of Personal Information Act (POPIA) compliance statement for FrashionCart S.A.",
+      },
+      { property: "og:title", content: "Privacy Policy & POPIA Notice — FrashionCart S.A" },
+      { property: "og:url", content: "https://frashioncart.com/privacy" },
+    ],
+    links: [{ rel: "canonical", href: "https://frashioncart.com/privacy" }],
+  }),
   component: PrivacyPolicy,
 });
 

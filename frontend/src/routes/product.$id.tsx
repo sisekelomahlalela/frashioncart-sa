@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
-import { categoriesForProduct, formatZAR, priceAfterDiscount } from "@/lib/mock-data";
+import { categoriesForProduct, formatZAR, priceAfterDiscount, PRODUCTS } from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
@@ -12,6 +12,47 @@ import { getProductReviews, submitProductReview, type ProductReview } from "@/li
 import { useAuth } from "@/lib/auth-store";
 
 export const Route = createFileRoute("/product/$id")({
+  head: ({ params }) => {
+    const product = PRODUCTS.find((p) => p.id === params.id);
+    const title = product
+      ? `${product.name} by ${product.brand} — FrashionCart S.A.`
+      : "Luxury Designer Piece — FrashionCart S.A.";
+    const desc = product
+      ? `${product.description} Handcrafted luxury fashion from South African atelier ${product.brand}. Available on FrashionCart S.A. for R${product.price} with secure delivery across South Africa.`
+      : "Discover independent South African fashion designers on FrashionCart S.A.";
+    const img = product?.image?.startsWith("http")
+      ? product.image
+      : `https://frashioncart.com${product?.image || "/images/brand-logo-full.jpg"}`;
+
+    return {
+      meta: [
+        { title },
+        { name: "description", content: desc },
+        { property: "og:title", content: title },
+        { property: "og:description", content: desc },
+        { property: "og:type", content: "product" },
+        { property: "og:url", content: `https://frashioncart.com/product/${params.id}` },
+        { property: "og:image", content: img },
+        { property: "og:locale", content: "en_ZA" },
+        ...(product
+          ? [
+              { property: "product:price:amount", content: String(product.price) },
+              { property: "product:price:currency", content: "ZAR" },
+              { property: "product:brand", content: product.brand },
+              { property: "product:availability", content: "in stock" },
+              { property: "product:condition", content: "new" },
+            ]
+          : []),
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: desc },
+        { name: "twitter:image", content: img },
+      ],
+      links: [
+        { rel: "canonical", href: `https://frashioncart.com/product/${params.id}` },
+      ],
+    };
+  },
   component: ProductDetail,
 });
 

@@ -7,15 +7,20 @@ import brand1 from "@/assets/brand1.jpg";
 export const Route = createFileRoute("/sell")({
   head: () => ({
     meta: [
-      { title: "Sell on FrashionCart — Open your storefront" },
+      { title: "Sell on FrashionCart S.A. — Launch Your Designer Storefront" },
       {
         name: "description",
         content:
-          "Open a FrashionCart storefront and reach South Africa's most considered fashion shoppers. Keep 90% of every sale.",
+          "Open an official storefront on FrashionCart S.A. Reach South Africa's premier fashion patrons and keep 90% of every sale with automated Courier Guy collection.",
       },
-      { property: "og:title", content: "Sell on FrashionCart" },
-      { property: "og:description", content: "Open a storefront and keep 90% of every sale." },
+      { property: "og:title", content: "Sell on FrashionCart S.A. — Launch Your Designer Storefront" },
+      { property: "og:description", content: "Open a storefront and keep 90% of every sale. Nationwide South African distribution." },
+      { property: "og:url", content: "https://frashioncart.com/sell" },
+      { property: "og:type", content: "website" },
+      { property: "og:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+      { property: "og:locale", content: "en_ZA" },
     ],
+    links: [{ rel: "canonical", href: "https://frashioncart.com/sell" }],
   }),
   component: Sell,
 });

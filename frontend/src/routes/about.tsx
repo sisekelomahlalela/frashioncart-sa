@@ -4,7 +4,27 @@ import { SiteFooter } from "@/components/site-footer";
 import { ArrowRight, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
 
 export const Route = createFileRoute("/about")({
-  head: () => ({ meta: [{ title: "About — FrashionCart S.A" }] }),
+  head: () => ({
+    meta: [
+      { title: "About FrashionCart S.A. — Elevating South African Independent Fashion" },
+      {
+        name: "description",
+        content:
+          "Learn about FrashionCart S.A., South Africa's premier multi-vendor fashion house connecting discerning shoppers with independent designers, makers, and master ateliers.",
+      },
+      { property: "og:title", content: "About FrashionCart S.A. — Elevating South African Independent Fashion" },
+      {
+        property: "og:description",
+        content:
+          "Connecting discerning fashion patrons with independent South African designers and master ateliers.",
+      },
+      { property: "og:url", content: "https://frashioncart.com/about" },
+      { property: "og:type", content: "website" },
+      { property: "og:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+      { property: "og:locale", content: "en_ZA" },
+    ],
+    links: [{ rel: "canonical", href: "https://frashioncart.com/about" }],
+  }),
   component: About,
 });
 

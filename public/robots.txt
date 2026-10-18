@@ -1,8 +1,49 @@
+# ==============================================================================
+# FRASHIONCART S.A. — ROBOTS.TXT
+# https://frashioncart.com
+# ==============================================================================
+
 User-agent: *
 Allow: /
+Allow: /shop
+Allow: /brands
+Allow: /brand/
+Allow: /product/
+Allow: /about
+Allow: /sell
+Allow: /privacy
+Allow: /terms
+
+# Disallow private user sessions, internal APIs, and administration
 Disallow: /admin
-Disallow: /seller
+Disallow: /admin/
+Disallow: /seller/
+Disallow: /account
+Disallow: /account/
+Disallow: /cart
 Disallow: /api/
 
+# Explicit search bot access
+User-agent: Googlebot
+Allow: /
+Disallow: /admin/
+Disallow: /seller/
+Disallow: /account/
+Disallow: /cart
+Disallow: /api/
+
+User-agent: Googlebot-Image
+Allow: /
+Allow: /images/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin/
+Disallow: /seller/
+Disallow: /account/
+Disallow: /cart
+Disallow: /api/
+
+# Sitemaps
 Sitemap: https://frashioncart.com/sitemap.xml
 Sitemap: https://frashion-cart-sa.vercel.app/sitemap.xml

@@ -4,90 +4,110 @@
   <!-- Core Storefront & Navigation -->
   <url>
     <loc>https://frashioncart.com/</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://frashioncart.com/shop</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.9</priority>
+    <priority>0.95</priority>
   </url>
   <url>
     <loc>https://frashioncart.com/brands</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://frashioncart.com/sell</loc>
+    <lastmod>2026-10-18</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://frashioncart.com/about</loc>
-    <lastmod>2026-10-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://frashioncart.com/sell</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://frashioncart.com/privacy</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
     <loc>https://frashioncart.com/terms</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
 
-  <!-- Curated Designer Brands -->
+  <!-- Curated Designer Ateliers -->
   <url>
     <loc>https://frashioncart.com/brand/maison-noir</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.85</priority>
   </url>
   <url>
     <loc>https://frashioncart.com/brand/isilo-atelier</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.85</priority>
   </url>
   <url>
     <loc>https://frashioncart.com/brand/north-south</loc>
-    <lastmod>2026-10-12</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-
-  <!-- Luxury Product Catalog -->
-  <url>
-    <loc>https://frashioncart.com/product/1</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
+  </url>
+
+  <!-- Luxury Product Catalog with Google Image Tags -->
+  <url>
+    <loc>https://frashioncart.com/product/1</loc>
+    <lastmod>2026-10-18</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://frashioncart.com/images/brand-logo-full.jpg</image:loc>
+      <image:title>Ivory Ribbed Cashmere Knit by Maison Noir</image:title>
+      <image:caption>Handcrafted weightless cashmere knit woven near Cape Town, South Africa.</image:caption>
+    </image:image>
   </url>
   <url>
     <loc>https://frashioncart.com/product/2</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://frashioncart.com/images/brand-logo-full.jpg</image:loc>
+      <image:title>The Black Wool Suit by Maison Noir</image:title>
+      <image:caption>Two-piece single-breasted wool suit tailored in South Africa.</image:caption>
+    </image:image>
   </url>
   <url>
     <loc>https://frashioncart.com/product/4</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://frashioncart.com/images/brand-logo-full.jpg</image:loc>
+      <image:title>Pleated Silk Midi Skirt by Isilo Atelier</image:title>
+      <image:caption>Fine hand-pleated silk crepe skirt by South African atelier Isilo.</image:caption>
+    </image:image>
   </url>
   <url>
     <loc>https://frashioncart.com/product/6</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-10-18</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://frashioncart.com/images/brand-logo-full.jpg</image:loc>
+      <image:title>Court Sneakers Cream by North / South</image:title>
+      <image:caption>Low-profile court sneakers in cream nappa leather from North / South.</image:caption>
+    </image:image>
   </url>
 </urlset>

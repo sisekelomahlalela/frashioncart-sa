@@ -67,30 +67,94 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "FrashionCart S.A — Independent fashion brands, curated in South Africa" },
-      {
-        name: "description",
-        content: "A multi-vendor marketplace for independent South African fashion brands.",
-      },
-      { name: "author", content: "FrashionCart S.A" },
-      { property: "og:title", content: "FrashionCart S.A — Independent fashion brands, curated" },
-      {
-        property: "og:description",
-        content: "A multi-vendor marketplace for independent South African fashion brands.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [
-      { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
-      { rel: "canonical", href: "https://frashioncart.com" },
-    ],
-  }),
+  head: () => {
+    const googleVerification =
+      typeof process !== "undefined" && process.env?.GOOGLE_SITE_VERIFICATION
+        ? process.env.GOOGLE_SITE_VERIFICATION
+        : undefined;
+
+    return {
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        { title: "FrashionCart S.A — Independent South African Fashion Brands, Curated" },
+        {
+          name: "description",
+          content:
+            "South Africa's premier multi-vendor fashion marketplace. Discover independent designers and master ateliers across womenswear, menswear, kidswear, footwear, and sports kits.",
+        },
+        {
+          name: "keywords",
+          content:
+            "South African fashion, designer marketplace, luxury fashion South Africa, Johannesburg fashion designers, Cape Town clothing brands, local streetwear ZA, independent fashion designers, buy South African fashion online, ZAR clothing store, The Courier Guy fashion delivery",
+        },
+        { name: "author", content: "FrashionCart S.A" },
+        { name: "application-name", content: "FrashionCart S.A." },
+        { name: "apple-mobile-web-app-title", content: "FrashionCart" },
+        { name: "theme-color", content: "#0a0a0a" },
+        { name: "format-detection", content: "telephone=yes" },
+        // South Africa Geographic Targeting
+        { name: "geo.region", content: "ZA-GT" },
+        { name: "geo.placename", content: "Johannesburg, South Africa" },
+        { name: "geo.position", content: "-26.2041;28.0473" },
+        { name: "ICBM", content: "-26.2041, 28.0473" },
+        { name: "language", content: "English" },
+        { httpEquiv: "content-language", content: "en-ZA" },
+        // Search Engine Robots & Crawling
+        {
+          name: "robots",
+          content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+        },
+        {
+          name: "googlebot",
+          content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+        },
+        // Google Search Console Verification (when configured)
+        ...(googleVerification
+          ? [{ name: "google-site-verification", content: googleVerification }]
+          : []),
+        // OpenGraph / Facebook / WhatsApp / LinkedIn
+        { property: "og:site_name", content: "FrashionCart S.A." },
+        { property: "og:type", content: "website" },
+        { property: "og:locale", content: "en_ZA" },
+        { property: "og:url", content: "https://frashioncart.com" },
+        {
+          property: "og:title",
+          content: "FrashionCart S.A — Independent South African Fashion Brands, Curated",
+        },
+        {
+          property: "og:description",
+          content:
+            "South Africa's premier multi-vendor fashion marketplace. Discover independent designers across womenswear, menswear, footwear, and sports kits.",
+        },
+        { property: "og:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+        { property: "og:image:width", content: "1200" },
+        { property: "og:image:height", content: "630" },
+        { property: "og:image:alt", content: "FrashionCart S.A. Luxury Fashion Marketplace" },
+        // Twitter Cards
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:site", content: "@frashioncart" },
+        { name: "twitter:creator", content: "@frashioncart" },
+        {
+          name: "twitter:title",
+          content: "FrashionCart S.A — Independent South African Fashion Brands, Curated",
+        },
+        {
+          name: "twitter:description",
+          content:
+            "South Africa's premier multi-vendor fashion marketplace. Discover independent designers across womenswear, menswear, footwear, and sports kits.",
+        },
+        { name: "twitter:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+      ],
+      links: [
+        { rel: "stylesheet", href: appCss },
+        { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+        { rel: "canonical", href: "https://frashioncart.com" },
+        { rel: "alternate", hrefLang: "en-za", href: "https://frashioncart.com" },
+        { rel: "alternate", hrefLang: "x-default", href: "https://frashioncart.com" },
+      ],
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -106,15 +170,27 @@ function RootShell({ children }: { children: ReactNode }) {
         "@id": "https://frashioncart.com/#organization",
         name: "FrashionCart S.A.",
         url: "https://frashioncart.com",
+        logo: "https://frashioncart.com/images/brand-logo-full.png",
         description:
           "South African luxury multi-vendor fashion marketplace connecting discerning customers with independent designers and master ateliers.",
         email: "support@frashioncart.com",
+        telephone: "+27-11-000-0000",
         address: {
           "@type": "PostalAddress",
           addressCountry: "ZA",
           addressLocality: "Johannesburg",
           addressRegion: "Gauteng",
         },
+        contactPoint: [
+          {
+            "@type": "ContactPoint",
+            telephone: "+27-11-000-0000",
+            contactType: "customer service",
+            email: "support@frashioncart.com",
+            areaServed: "ZA",
+            availableLanguage: ["English"],
+          },
+        ],
       },
       {
         "@type": "WebSite",
@@ -124,7 +200,7 @@ function RootShell({ children }: { children: ReactNode }) {
         publisher: { "@id": "https://frashioncart.com/#organization" },
         potentialAction: {
           "@type": "SearchAction",
-          target: "https://frashioncart.com/shop?search={search_term_string}",
+          target: "https://frashioncart.com/shop?q={search_term_string}",
           "query-input": "required name=search_term_string",
         },
       },
@@ -132,7 +208,7 @@ function RootShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <html lang="en">
+    <html lang="en-ZA">
       <head>
         <HeadContent />
         <script

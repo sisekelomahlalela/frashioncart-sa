@@ -18,7 +18,31 @@ export const Route = createFileRoute("/shop")({
   validateSearch: (search: Record<string, unknown>) => ({
     q: typeof search.q === "string" ? search.q : typeof search.search === "string" ? search.search : undefined,
   }),
-  head: () => ({ meta: [{ title: "Shop — FrashionCart S.A" }] }),
+  head: () => ({
+    meta: [
+      { title: "Shop Designer Collections & South African Fashion — FrashionCart S.A." },
+      {
+        name: "description",
+        content:
+          "Browse curated luxury womenswear, menswear, kidswear, footwear, and sports kits from independent South African designers. Fast, insured courier delivery across South Africa.",
+      },
+      { property: "og:title", content: "Shop Designer Collections & South African Fashion — FrashionCart S.A." },
+      {
+        property: "og:description",
+        content:
+          "Discover luxury womenswear, menswear, kidswear, and footwear from South Africa's finest independent designers.",
+      },
+      { property: "og:url", content: "https://frashioncart.com/shop" },
+      { property: "og:type", content: "website" },
+      { property: "og:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+      { property: "og:locale", content: "en_ZA" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "Shop Designer Collections & South African Fashion — FrashionCart S.A." },
+      { name: "twitter:description", content: "Discover luxury fashion from independent South African designers." },
+      { name: "twitter:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+    ],
+    links: [{ rel: "canonical", href: "https://frashioncart.com/shop" }],
+  }),
   component: Shop,
 });
 

@@ -8,6 +8,33 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, Star, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/brand/$slug")({
+  head: ({ params }) => {
+    const slugName = params.slug
+      .split("-")
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ");
+    const title = `${slugName} — South African Designer Atelier | FrashionCart S.A.`;
+    const desc = `Explore the official collection from independent South African designer ${slugName} on FrashionCart S.A. Handcrafted pieces, authentic luxury fashion, and nationwide delivery across South Africa.`;
+    const canonical = `https://frashioncart.com/brand/${params.slug}`;
+
+    return {
+      meta: [
+        { title },
+        { name: "description", content: desc },
+        { property: "og:title", content: title },
+        { property: "og:description", content: desc },
+        { property: "og:type", content: "profile" },
+        { property: "og:url", content: canonical },
+        { property: "og:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+        { property: "og:locale", content: "en_ZA" },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: desc },
+        { name: "twitter:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+      ],
+      links: [{ rel: "canonical", href: canonical }],
+    };
+  },
   component: BrandStore,
 });
 

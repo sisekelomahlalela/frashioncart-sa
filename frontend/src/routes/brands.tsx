@@ -7,7 +7,31 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, ArrowRight, Star, Store } from "lucide-react";
 
 export const Route = createFileRoute("/brands")({
-  head: () => ({ meta: [{ title: "Brands — FrashionCart S.A" }] }),
+  head: () => ({
+    meta: [
+      { title: "Independent South African Fashion Designers & Ateliers — FrashionCart S.A." },
+      {
+        name: "description",
+        content:
+          "Explore South Africa's premier directory of verified independent fashion designers, luxury labels, and streetwear ateliers across Johannesburg, Cape Town, and Durban.",
+      },
+      { property: "og:title", content: "Independent South African Fashion Designers & Ateliers — FrashionCart S.A." },
+      {
+        property: "og:description",
+        content:
+          "Directory of verified independent fashion designers and luxury ateliers in South Africa. Shop authentic local collections.",
+      },
+      { property: "og:url", content: "https://frashioncart.com/brands" },
+      { property: "og:type", content: "website" },
+      { property: "og:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+      { property: "og:locale", content: "en_ZA" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "Independent South African Fashion Designers & Ateliers — FrashionCart S.A." },
+      { name: "twitter:description", content: "Discover South Africa's finest fashion designers and independent ateliers." },
+      { name: "twitter:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+    ],
+    links: [{ rel: "canonical", href: "https://frashioncart.com/brands" }],
+  }),
   component: BrandsPage,
 });
 

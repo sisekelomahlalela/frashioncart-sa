@@ -5,7 +5,19 @@ import { SiteFooter } from "@/components/site-footer";
 const LAST_UPDATED = "3 October 2026";
 
 export const Route = createFileRoute("/terms")({
-  head: () => ({ meta: [{ title: "Terms & Conditions — FrashionCart S.A" }] }),
+  head: () => ({
+    meta: [
+      { title: "Terms & Conditions — FrashionCart S.A" },
+      {
+        name: "description",
+        content:
+          "Terms and Conditions of use and sale for FrashionCart S.A., including consumer rights under the South African Consumer Protection Act (CPA).",
+      },
+      { property: "og:title", content: "Terms & Conditions — FrashionCart S.A" },
+      { property: "og:url", content: "https://frashioncart.com/terms" },
+    ],
+    links: [{ rel: "canonical", href: "https://frashioncart.com/terms" }],
+  }),
   component: TermsAndConditions,
 });
 

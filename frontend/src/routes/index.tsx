@@ -25,12 +25,29 @@ import {
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "FrashionCart S.A — Independent South African fashion brands" },
+      { title: "FrashionCart S.A — Independent South African Fashion Brands, Curated" },
       {
         name: "description",
         content:
-          "Discover independent South African designers across womenswear, menswear, kidswear, sports kits, and footwear.",
+          "South Africa's premier luxury multi-vendor marketplace. Discover independent South African designers across womenswear, menswear, kidswear, sports kits, and footwear.",
       },
+      { property: "og:title", content: "FrashionCart S.A — Independent South African Fashion Brands, Curated" },
+      {
+        property: "og:description",
+        content:
+          "Discover independent South African fashion designers across womenswear, menswear, footwear, and sports kits.",
+      },
+      { property: "og:url", content: "https://frashioncart.com" },
+      { property: "og:type", content: "website" },
+      { property: "og:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+      { property: "og:locale", content: "en_ZA" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "FrashionCart S.A — Independent South African Fashion Brands, Curated" },
+      { name: "twitter:description", content: "Curated multi-vendor fashion marketplace connecting independent South African designers." },
+      { name: "twitter:image", content: "https://frashioncart.com/images/brand-logo-full.jpg" },
+    ],
+    links: [
+      { rel: "canonical", href: "https://frashioncart.com" },
     ],
   }),
   component: Landing,
