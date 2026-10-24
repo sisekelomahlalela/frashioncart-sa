@@ -20,7 +20,11 @@ import {
   Sparkles,
   Star,
   WandSparkles,
+  Clock,
+  X,
+  BookOpen,
 } from "lucide-react";
+import { useBrandStories, type BrandStory } from "@/lib/brand-stories-store";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -100,6 +104,8 @@ function useReveal() {
 
 function Landing() {
   const { all } = useProducts();
+  const { publishedStories } = useBrandStories();
+  const [activeStory, setActiveStory] = useState<BrandStory | null>(null);
   const [promptIndex, setPromptIndex] = useState(0);
   const [question, setQuestion] = useState("");
   const [searchProducts, setSearchProducts] = useState<Product[]>([]);
@@ -565,29 +571,151 @@ function Landing() {
           )}
         </section>
 
-        {/* ── STYLE STORIES ── */}
+        {/* ── STYLE STORIES / BRAND STORIES ── */}
         <section className="mx-auto max-w-[1540px] px-4 py-20 md:px-8 md:py-28">
-          <div className="mb-9 reveal">
-            <div className="eyebrow mb-3">Style stories</div>
-            <h2 className="font-display text-5xl md:text-6xl">A slower way to scroll.</h2>
+          <div className="mb-9 reveal flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <div className="eyebrow mb-3">Atelier &amp; Brand Stories</div>
+              <h2 className="font-display text-5xl md:text-6xl">A slower way to scroll.</h2>
+              <p className="mt-2 text-sm text-muted-foreground max-w-lg">
+                Behind every piece is an artisan process, a designer's journey, and South African heritage.
+              </p>
+            </div>
+            {publishedStories.length > 0 && (
+              <div className="text-xs text-muted-foreground font-mono">
+                {publishedStories.length} {publishedStories.length === 1 ? "story" : "stories"} published
+              </div>
+            )}
           </div>
-          <div className="grid gap-px bg-border md:grid-cols-3">
-            <Story
-              title="The Edit"
-              copy="A considered guide to silhouettes that work beyond one occasion."
-              image={p4}
-            />
-            <Story
-              title="How to wear it"
-              copy="An exercise in contrast: soft structure, sharp detail, and ease."
-              image={p2}
-            />
-            <Story
-              title="From the atelier"
-              copy="The makers, materials and moments behind a new local language of dress."
-              image={brand1}
-            />
-          </div>
+
+          {publishedStories.length > 0 ? (
+            <div className="grid gap-6 md:grid-cols-3">
+              {publishedStories.slice(0, 6).map((story) => (
+                <article
+                  key={story.id}
+                  onClick={() => setActiveStory(story)}
+                  className="group relative min-h-[420px] overflow-hidden rounded-lg bg-secondary p-6 md:min-h-[500px] md:p-8 cursor-pointer border border-border shadow-sm hover:shadow-md transition duration-300"
+                >
+                  <img
+                    src={story.coverImage}
+                    alt={story.title}
+                    className="absolute inset-0 h-full w-full object-cover transition-all duration-700 ease-out group-hover:scale-[1.05]"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20 group-hover:from-black/95 transition-all duration-500" />
+
+                  <div className="relative z-10 flex h-full flex-col justify-between text-white">
+                    <div className="flex items-center justify-between">
+                      <span className="rounded bg-white/20 backdrop-blur px-2.5 py-1 text-[10px] uppercase tracking-wider font-semibold">
+                        {story.brandName}
+                      </span>
+                      <span className="text-[10px] uppercase tracking-wider font-mono text-white/70">
+                        {story.category}
+                      </span>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-2 text-[10px] text-white/60 mb-2">
+                        <Clock className="h-3 w-3" />
+                        <span>{story.readTimeMinutes} min read</span>
+                        <span>·</span>
+                        <span>{story.authorName}</span>
+                      </div>
+                      <h3 className="font-display text-2xl sm:text-3xl leading-snug text-white group-hover:text-amber-200 transition">
+                        {story.title}
+                      </h3>
+                      <p className="mt-2 text-xs leading-relaxed text-white/80 line-clamp-3">
+                        {story.excerpt}
+                      </p>
+                      <span className="mt-4 inline-flex items-center gap-2 text-[10px] uppercase tracking-[.16em] text-white font-semibold underline underline-offset-4 group-hover:translate-x-1 transition-transform">
+                        Read story <ArrowRight className="h-3 w-3" />
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="grid gap-px bg-border md:grid-cols-3">
+              <Story
+                category="Atelier Journal"
+                title="The Edit"
+                copy="A considered guide to silhouettes that work beyond one occasion."
+                image={p4}
+                onRead={() =>
+                  setActiveStory({
+                    id: "editorial-1",
+                    brandId: "frashioncart",
+                    brandName: "FrashionCart Curated",
+                    brandSlug: "frashioncart",
+                    category: "Atelier & Craft",
+                    title: "The Edit: Considered Silhouettes",
+                    subtitle: "A seasonal reflection on South African garment architecture",
+                    excerpt: "A considered guide to silhouettes that work beyond one occasion.",
+                    content:
+                      "In an era of hyper-accelerated fast fashion, South African ateliers are embracing intentional permanence. Every garment in this curation honors the tactile honesty of natural fibers—hand-spun mohair from the Eastern Cape, structured Cape Town wools, and breathable linens that move effortlessly from morning studio visits to evening gatherings.\n\nCrafted in small, respectful batches, these pieces resist seasonal obsolescence in favor of enduring design integrity.",
+                    coverImage: p4,
+                    authorName: "FrashionCart Editorial",
+                    authorRole: "Fashion & Textile Desk",
+                    publishedAt: new Date().toISOString(),
+                    isPublished: true,
+                    readTimeMinutes: 3,
+                  })
+                }
+              />
+              <Story
+                category="Styling & Form"
+                title="How to wear it"
+                copy="An exercise in contrast: soft structure, sharp detail, and ease."
+                image={p2}
+                onRead={() =>
+                  setActiveStory({
+                    id: "editorial-2",
+                    brandId: "frashioncart",
+                    brandName: "FrashionCart Curated",
+                    brandSlug: "frashioncart",
+                    category: "Collections & Runway",
+                    title: "How to Wear It: Soft Structure & Ease",
+                    subtitle: "Juxtaposing tailoring with modern relaxed forms",
+                    excerpt: "An exercise in contrast: soft structure, sharp detail, and ease.",
+                    content:
+                      "True style lies in the interplay of tension. Pair an unstructured, hand-tailored wool blazer with fluid pleated crepe trousers, or juxtapose raw linen textures with fine silver jewelry forged in Johannesburg.\n\nThe South African aesthetic is distinctive: never over-studied, deeply rooted in natural light, and celebrating the artisan touch in every stitch.",
+                    coverImage: p2,
+                    authorName: "FrashionCart Editorial",
+                    authorRole: "Style Direction",
+                    publishedAt: new Date().toISOString(),
+                    isPublished: true,
+                    readTimeMinutes: 2,
+                  })
+                }
+              />
+              <Story
+                category="Artisan Craft"
+                title="From the atelier"
+                copy="The makers, materials and moments behind a new local language of dress."
+                image={brand1}
+                onRead={() =>
+                  setActiveStory({
+                    id: "editorial-3",
+                    brandId: "frashioncart",
+                    brandName: "FrashionCart Curated",
+                    brandSlug: "frashioncart",
+                    category: "Heritage & Culture",
+                    title: "From the Atelier: The New Language of Dress",
+                    subtitle: "Meeting the independent designers shaping African luxury",
+                    excerpt: "The makers, materials and moments behind a new local language of dress.",
+                    content:
+                      "Across studios in Maboneng, Salt River, and Morningside, South African designers are rewriting global fashion narratives. By merging ancestral textile weaving traditions with cutting-edge bespoke tailoring, our independent brands create garments with soul, provenance, and uncompromising beauty.\n\nEvery purchase on FrashionCart directly supports local jobs, textile mills, and independent design ateliers across South Africa.",
+                    coverImage: brand1,
+                    authorName: "FrashionCart Editorial",
+                    authorRole: "Atelier Chronicle",
+                    publishedAt: new Date().toISOString(),
+                    isPublished: true,
+                    readTimeMinutes: 4,
+                  })
+                }
+              />
+            </div>
+          )}
         </section>
 
         {/* ── SELL CTA ── */}
@@ -615,15 +743,121 @@ function Landing() {
             </div>
           </div>
         </section>
+
+        {/* ── STORY READER MODAL ── */}
+        {activeStory && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+            <div className="w-full max-w-2xl rounded-xl border border-border bg-background shadow-2xl my-8 max-h-[92vh] overflow-y-auto">
+              <div className="relative aspect-[16/9] w-full bg-secondary">
+                <img
+                  src={activeStory.coverImage}
+                  alt={activeStory.title}
+                  className="h-full w-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => setActiveStory(null)}
+                  className="absolute top-4 right-4 rounded-full bg-background/80 backdrop-blur p-2 text-foreground hover:bg-background transition shadow cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+                <div className="absolute bottom-4 left-4 flex items-center gap-2">
+                  <span className="rounded bg-background/90 backdrop-blur px-2.5 py-1 text-[10px] uppercase tracking-wider font-semibold">
+                    {activeStory.category}
+                  </span>
+                  <span className="rounded bg-primary text-primary-foreground px-2.5 py-1 text-[10px] uppercase tracking-wider font-semibold">
+                    By {activeStory.brandName}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-8 space-y-6">
+                <div>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+                    <Clock className="h-3 w-3" />
+                    <span>{activeStory.readTimeMinutes} min read</span>
+                    <span>·</span>
+                    <span>Published {new Date(activeStory.publishedAt).toLocaleDateString("en-ZA")}</span>
+                  </div>
+                  <h1 className="font-display text-3xl sm:text-4xl leading-tight">
+                    {activeStory.title}
+                  </h1>
+                  {activeStory.subtitle && (
+                    <p className="mt-2 text-base text-muted-foreground font-medium">
+                      {activeStory.subtitle}
+                    </p>
+                  )}
+                  <div className="mt-4 flex items-center gap-2.5 border-y border-border py-3">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary font-display text-xs">
+                      {activeStory.authorName.slice(0, 1)}
+                    </div>
+                    <div>
+                      <div className="text-xs font-semibold">{activeStory.authorName}</div>
+                      <div className="text-[10px] text-muted-foreground">{activeStory.authorRole}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4 text-sm leading-relaxed text-foreground/90 whitespace-pre-line font-serif">
+                  {activeStory.content}
+                </div>
+
+                <div className="rounded-lg border border-border bg-secondary/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                      Designer Atelier
+                    </div>
+                    <div className="font-display text-lg">{activeStory.brandName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {activeStory.brandLocation || "South Africa"}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to="/shop"
+                      search={{ q: activeStory.brandName }}
+                      onClick={() => setActiveStory(null)}
+                      className="inline-flex items-center gap-2 bg-foreground text-background px-4 py-2 text-xs uppercase tracking-wider font-semibold hover:bg-foreground/90 transition"
+                    >
+                      Explore Pieces <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setActiveStory(null)}
+                      className="rounded border border-border px-4 py-2 text-xs uppercase tracking-wider hover:bg-secondary transition"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
       <SiteFooter />
     </div>
   );
 }
 
-function Story({ title, copy, image }: { title: string; copy: string; image: string }) {
+function Story({
+  title,
+  copy,
+  image,
+  category,
+  onRead,
+}: {
+  title: string;
+  copy: string;
+  image: string;
+  category?: string;
+  onRead?: () => void;
+}) {
   return (
-    <article className="group relative min-h-[400px] overflow-hidden bg-secondary p-6 md:min-h-[500px] md:p-8 cursor-pointer">
+    <article
+      onClick={onRead}
+      className="group relative min-h-[400px] overflow-hidden bg-secondary p-6 md:min-h-[500px] md:p-8 cursor-pointer"
+    >
       <img
         src={image}
         alt=""
@@ -632,7 +866,7 @@ function Story({ title, copy, image }: { title: string; copy: string; image: str
       <div className="absolute inset-0 bg-surface-inverse/55 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
       <div className="relative z-10 flex h-full flex-col justify-between">
         <div className="eyebrow transition-colors duration-300 group-hover:text-background/60">
-          Journal
+          {category || "Journal"}
         </div>
         <div>
           <h3 className="font-display text-3xl transition-colors duration-300 group-hover:text-background">

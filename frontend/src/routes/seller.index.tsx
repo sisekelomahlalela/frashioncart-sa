@@ -28,9 +28,11 @@ import {
   Truck,
   CheckCircle2,
   X,
+  BookOpen,
 } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
 import { ImageUploadField } from "@/components/image-upload-field";
+import { StoriesTab } from "@/components/seller/stories-tab";
 
 export const Route = createFileRoute("/seller/")({
   head: () => ({ meta: [{ title: "Seller dashboard — FrashionCart S.A" }] }),
@@ -74,7 +76,7 @@ function SellerDashboardAccess() {
   );
 }
 
-type Tab = "overview" | "products" | "orders" | "earnings" | "settings";
+type Tab = "overview" | "products" | "orders" | "stories" | "earnings" | "settings";
 
 const PRESET_COLORS: ProductColor[] = [
   { name: "Black", hex: "#1a1614" },
@@ -178,6 +180,7 @@ function SellerDashboard() {
                 ["overview", LayoutGrid, "Overview"],
                 ["products", Package, "Products"],
                 ["orders", ShoppingBag, "Orders"],
+                ["stories", BookOpen, "Brand Stories"],
                 ["earnings", TrendingUp, "Earnings"],
                 ["settings", Settings, "Settings"],
               ] as const
@@ -484,6 +487,16 @@ function SellerDashboard() {
             </>
           )}
 
+          {tab === "stories" && (
+            <StoriesTab
+              brandId={user.id}
+              brandName={user.brandName ?? "Atelier"}
+              brandSlug={user.brandPublicId ?? undefined}
+              brandLocation={user.brandLocation ?? undefined}
+              designerName={user.fullName ?? undefined}
+            />
+          )}
+
           {tab === "earnings" && (
             <>
               <div className="eyebrow mb-3">Payouts & Commission Ledger</div>
@@ -605,7 +618,7 @@ function SellerDashboard() {
         </main>
       </div>
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_oklch(0_0_0_/_0.06)] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_oklch(0_0_0_/_0.06)] backdrop-blur md:hidden"
         aria-label="Seller dashboard navigation"
       >
         {(
@@ -613,6 +626,7 @@ function SellerDashboard() {
             ["overview", LayoutGrid, "Dashboard"],
             ["products", Package, "Products"],
             ["orders", ShoppingBag, "Orders"],
+            ["stories", BookOpen, "Stories"],
             ["earnings", TrendingUp, "Earnings"],
             ["settings", Settings, "Settings"],
           ] as const

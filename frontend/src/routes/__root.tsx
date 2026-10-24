@@ -18,6 +18,7 @@ import { ThemeProvider } from "@/lib/theme-store";
 import { OrdersProvider } from "@/lib/orders-store";
 import { AdminProvider } from "@/lib/admin-store";
 import { EmailCentreProvider } from "@/lib/email-store";
+import { BrandStoriesProvider } from "@/lib/brand-stories-store";
 import { autoExecuteCleanSlateMigration } from "@/lib/clean-slate";
 
 // Run clean slate migration on client load
@@ -280,7 +281,9 @@ function RootComponent() {
                 <CartProvider>
                   <OrdersProvider>
                     <AdminProvider>
-                      <Outlet />
+                      <BrandStoriesProvider>
+                        <Outlet />
+                      </BrandStoriesProvider>
                     </AdminProvider>
                   </OrdersProvider>
                 </CartProvider>
