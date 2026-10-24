@@ -1,3 +1,9 @@
+import {
+  fetchRemoteSellerApplications,
+  upsertRemoteSellerApplication,
+  updateRemoteSellerApplicationStatus,
+} from "./supabase/service";
+
 export type SellerType = "individual" | "sole_proprietor" | "company" | "other";
 export type SellerApplicationStatus =
   | "draft"
@@ -83,6 +89,8 @@ export type AdminSellerApplication = Pick<
   | "updated_at"
   | "submitted_at"
 > & {
+  personal_details?: Record<string, any>;
+  business_details?: Record<string, any>;
   applicantName: string;
   applicantEmail: string;
 };
@@ -117,7 +125,7 @@ function readApplications(): Record<string, LocalApplication> {
     >;
   } catch (error) {
     console.error("Could not read local seller applications", error);
-    throw new Error("Local seller application data could not be read.");
+    return {};
   }
 }
 
@@ -126,7 +134,6 @@ function saveApplications(applications: Record<string, LocalApplication>) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(applications));
   } catch (error) {
     console.error("Could not save local seller applications", error);
-    throw new Error("Local seller application data could not be saved in this browser.");
   }
 }
 
@@ -180,9 +187,9 @@ export async function saveSellerDraft(draft: SellerApplicationDraft) {
     status: previous?.status === "action_required" ? "draft" : (previous?.status ?? "draft"),
     seller_type: draft.sellerType,
     country: draft.country,
-    personal_details: draft.personalDetails,
-    business_details: draft.businessDetails,
-    store_details: draft.storeDetails,
+    personal_details: draft.personalDetails || {},
+    business_details: draft.businessDetails || {},
+    store_details: draft.storeDetails || {},
     action_required_reason: previous?.action_required_reason ?? null,
     rejection_reason: previous?.rejection_reason ?? null,
     submitted_at: previous?.submitted_at ?? null,
@@ -194,6 +201,10 @@ export async function saveSellerDraft(draft: SellerApplicationDraft) {
   };
   applications[profileId] = application;
   saveApplications(applications);
+
+  // Sync draft to Supabase if configured
+  void upsertRemoteSellerApplication(application);
+
   return id;
 }
 
@@ -304,35 +315,95 @@ export async function submitSellerApplication(applicationId: string) {
   const { profileId, applications, application } = getCurrentApplication();
   if (!application || application.id !== applicationId) throw new Error("Application not found.");
   const now = new Date().toISOString();
-  applications[profileId] = {
+  const updated: LocalApplication = {
     ...application,
     status: "submitted",
     submitted_at: now,
     updated_at: now,
   };
+  applications[profileId] = updated;
   saveApplications(applications);
+
+  // Sync to Supabase cloud
+  void upsertRemoteSellerApplication(updated);
+
+  // Dispatch events for live updates across components / tabs
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("frashioncart.seller-application-submitted", { detail: updated }),
+    );
+    window.dispatchEvent(new Event("storage"));
+  }
 }
 
 export async function listLocalSellerApplications(): Promise<AdminSellerApplication[]> {
-  const applications = Object.values(readApplications()).sort((a, b) =>
-    b.updated_at.localeCompare(a.updated_at),
+  const localMap = readApplications();
+
+  // Sync remote applications from Supabase if configured
+  try {
+    const remoteApps = await fetchRemoteSellerApplications();
+    if (remoteApps && remoteApps.length > 0) {
+      for (const remote of remoteApps) {
+        const currentLocal = localMap[remote.profile_id];
+        if (!currentLocal || new Date(remote.updated_at) >= new Date(currentLocal.updated_at)) {
+          localMap[remote.profile_id] = {
+            id: remote.id,
+            application_number: remote.application_number,
+            profile_id: remote.profile_id,
+            status: remote.status,
+            seller_type: remote.seller_type,
+            country: remote.country,
+            personal_details: (remote.personal_details as Record<string, string>) || {},
+            business_details: (remote.business_details as Record<string, string | boolean>) || {},
+            store_details: (remote.store_details as Record<string, string | string[]>) || {},
+            action_required_reason: remote.action_required_reason,
+            rejection_reason: remote.rejection_reason,
+            submitted_at: remote.submitted_at,
+            created_at: remote.created_at,
+            updated_at: remote.updated_at,
+            payoutSaved: true,
+            documents: currentLocal?.documents || [],
+            acceptedAgreements: currentLocal?.acceptedAgreements || [],
+          };
+        }
+      }
+      saveApplications(localMap);
+    }
+  } catch (err) {
+    console.warn("Could not sync remote seller applications", err);
+  }
+
+  const applications = Object.values(localMap).sort((a, b) =>
+    (b.updated_at || "").localeCompare(a.updated_at || ""),
   );
-  return applications.map((application) => ({
-    id: application.id,
-    application_number: application.application_number,
-    profile_id: application.profile_id,
-    status: application.status,
-    seller_type: application.seller_type,
-    country: application.country,
-    store_details: application.store_details,
-    action_required_reason: application.action_required_reason,
-    rejection_reason: application.rejection_reason,
-    created_at: application.created_at,
-    updated_at: application.updated_at,
-    submitted_at: application.submitted_at,
-    applicantName: application.personal_details.full_legal_name ?? "Marketplace Applicant",
-    applicantEmail: application.personal_details.email ?? "",
-  }));
+
+  return applications.map((application) => {
+    const personal = application.personal_details || {};
+    const store = application.store_details || {};
+    const business = application.business_details || {};
+    return {
+      id: application.id,
+      application_number: application.application_number,
+      profile_id: application.profile_id,
+      status: application.status,
+      seller_type: application.seller_type,
+      country: application.country,
+      personal_details: personal,
+      business_details: business,
+      store_details: store,
+      action_required_reason: application.action_required_reason,
+      rejection_reason: application.rejection_reason,
+      created_at: application.created_at,
+      updated_at: application.updated_at,
+      submitted_at: application.submitted_at,
+      applicantName:
+        personal.full_legal_name ||
+        (store.brand_name as string) ||
+        (store.store_name as string) ||
+        "Marketplace Applicant",
+      applicantEmail: personal.email || "",
+    };
+  });
 }
 
 export async function updateLocalSellerApplication(
@@ -344,16 +415,29 @@ export async function updateLocalSellerApplication(
   const entry = Object.entries(applications).find(
     ([, application]) => application.id === applicationId,
   );
-  if (!entry) throw new Error("Local seller application was not found.");
-  const [profileId, application] = entry;
-  applications[profileId] = {
-    ...application,
-    status,
-    action_required_reason: status === "action_required" ? reason : null,
-    rejection_reason: status === "rejected" ? reason : null,
-    updated_at: new Date().toISOString(),
-  };
-  saveApplications(applications);
+  if (entry) {
+    const [profileId, application] = entry;
+    applications[profileId] = {
+      ...application,
+      status,
+      action_required_reason: status === "action_required" ? reason : null,
+      rejection_reason: status === "rejected" ? reason : null,
+      updated_at: new Date().toISOString(),
+    };
+    saveApplications(applications);
+  }
+
+  // Also sync status update to Supabase
+  void updateRemoteSellerApplicationStatus(applicationId, status, reason);
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("frashioncart.seller-application-updated", {
+        detail: { applicationId, status, reason },
+      }),
+    );
+    window.dispatchEvent(new Event("storage"));
+  }
 }
 
 export function sellerApplicationStatusLabel(status: SellerApplicationStatus) {

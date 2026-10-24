@@ -452,16 +452,22 @@ function Landing() {
                 Design with an unmistakable sense of place.
               </p>
               <div className="mt-8 space-y-0">
-                {labels.slice(0, 6).map((label) => (
-                  <Link
-                    key={label}
-                    to="/brands"
-                    className="group flex items-center justify-between border-b border-border py-3 text-sm transition-all hover:pl-1 hover:text-primary"
-                  >
-                    <span>{label}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
-                  </Link>
-                ))}
+                {labels.length > 0 ? (
+                  labels.slice(0, 6).map((label) => (
+                    <Link
+                      key={label}
+                      to="/brands"
+                      className="group flex items-center justify-between border-b border-border py-3 text-sm transition-all hover:pl-1 hover:text-primary"
+                    >
+                      <span>{label}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+                    </Link>
+                  ))
+                ) : (
+                  <p className="text-xs text-muted-foreground py-4">
+                    Independent designer labels will be showcased here as ateliers launch.
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -481,34 +487,43 @@ function Landing() {
                 An evolving selection of objects, silhouettes and makers worth spending time with.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 md:gap-x-6">
-              {featuredPieces.map((piece, i) => (
-                <Link
-                  key={piece.id}
-                  to="/product/$id"
-                  params={{ id: piece.id }}
-                  className={`group block reveal reveal-delay-${i + 1}`}
-                >
-                  <div className="relative aspect-[3/4] overflow-hidden bg-background/10">
-                    <img
-                      src={piece.image}
-                      alt={piece.name}
-                      className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-foreground/60 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-                    <span className="absolute bottom-3 left-3 text-[10px] uppercase tracking-[.16em] text-background opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-[-2px]">
-                      View piece
-                    </span>
-                  </div>
-                  <div className="mt-3">
-                    <div className="text-[10px] uppercase tracking-[.16em] text-background/50">
-                      {piece.brand}
+            {featuredPieces.length > 0 ? (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 md:gap-x-6">
+                {featuredPieces.map((piece, i) => (
+                  <Link
+                    key={piece.id}
+                    to="/product/$id"
+                    params={{ id: piece.id }}
+                    className={`group block reveal reveal-delay-${i + 1}`}
+                  >
+                    <div className="relative aspect-[3/4] overflow-hidden bg-background/10">
+                      <img
+                        src={piece.image}
+                        alt={piece.name}
+                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-foreground/60 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+                      <span className="absolute bottom-3 left-3 text-[10px] uppercase tracking-[.16em] text-background opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-[-2px]">
+                        View piece
+                      </span>
                     </div>
-                    <div className="mt-1 text-sm text-background/90">{piece.name}</div>
-                  </div>
+                    <div className="mt-3">
+                      <div className="text-[10px] uppercase tracking-[.16em] text-background/50">
+                        {piece.brand}
+                      </div>
+                      <div className="mt-1 text-sm text-background/90">{piece.name}</div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="border border-background/20 py-16 text-center">
+                <p className="text-sm text-background/60">New designer collections arriving soon.</p>
+                <Link to="/sell" className="mt-4 inline-flex items-center gap-2 text-xs text-primary underline">
+                  Open a storefront
                 </Link>
-              ))}
-            </div>
+              </div>
+            )}
 
             <div className="mt-12 flex justify-center">
               <Link

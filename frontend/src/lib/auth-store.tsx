@@ -209,6 +209,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     readStoredAccounts();
     setUser(readStoredUser());
     setReady(true);
+
+    // Sync remote profiles from Supabase if configured
+    void fetchRemoteProfiles().then((remote) => {
+      if (remote && remote.length > 0) {
+        const local = readStoredAccounts();
+        const merged = [...local];
+        for (const r of remote) {
+          const idx = merged.findIndex(
+            (m) => m.id === r.id || m.email.toLowerCase() === r.email.toLowerCase(),
+          );
+          if (idx >= 0) {
+            merged[idx] = { ...merged[idx], ...r };
+          } else {
+            merged.push(r as StoredAccount);
+          }
+        }
+        persistAccounts(merged);
+      }
+    });
+
+    const handleStorage = () => {
+      setUser(readStoredUser());
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
   const updateUser = useCallback((update: (current: User) => User) => {

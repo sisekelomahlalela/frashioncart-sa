@@ -533,3 +533,141 @@ export async function insertRemoteReturn(ret: ReturnRequest): Promise<boolean> {
     return false;
   }
 }
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SELLER APPLICATIONS SYNC
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function fetchRemoteSellerApplications(): Promise<AdminSellerApplication[] | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+
+  try {
+    const { data, error } = await sb
+      .from("seller_applications")
+      .select("*")
+      .order("updated_at", { ascending: false });
+
+    if (error || !data) {
+      console.warn("[Supabase] Failed to fetch seller applications:", error?.message);
+      return null;
+    }
+
+    return data.map((row) => {
+      const personal = (row.personal_details as Record<string, string> | null) || {};
+      const store = (row.store_details as Record<string, any> | null) || {};
+      const business = (row.business_details as Record<string, any> | null) || {};
+      return {
+        id: row.id,
+        application_number: row.application_number,
+        profile_id: row.user_id,
+        status: row.status as any,
+        seller_type: row.seller_type as any,
+        country: row.country,
+        personal_details: personal,
+        business_details: business,
+        store_details: store,
+        action_required_reason: row.action_required_reason,
+        rejection_reason: row.rejection_reason,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        submitted_at: row.submitted_at,
+        applicantName:
+          personal.full_legal_name ||
+          (store.brand_name as string) ||
+          (store.store_name as string) ||
+          "Marketplace Applicant",
+        applicantEmail: personal.email || "",
+      };
+    });
+  } catch (err) {
+    console.warn("[Supabase] Exception fetching seller applications:", err);
+    return null;
+  }
+}
+
+export async function upsertRemoteSellerApplication(app: {
+  id: string;
+  profile_id?: string;
+  user_id?: string;
+  application_number?: string;
+  status?: string;
+  seller_type?: string;
+  country?: string;
+  personal_details?: Record<string, any>;
+  business_details?: Record<string, any>;
+  store_details?: Record<string, any>;
+  action_required_reason?: string | null;
+  rejection_reason?: string | null;
+  submitted_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+
+  try {
+    const userId = app.profile_id || app.user_id;
+    if (!userId) return false;
+
+    const { error } = await sb.from("seller_applications").upsert(
+      {
+        id: app.id,
+        user_id: userId,
+        application_number: app.application_number || `APP-${app.id.slice(0, 8).toUpperCase()}`,
+        status: app.status || "submitted",
+        seller_type: app.seller_type || "individual",
+        country: app.country || "South Africa",
+        personal_details: app.personal_details || {},
+        business_details: app.business_details || {},
+        store_details: app.store_details || {},
+        action_required_reason: app.action_required_reason ?? null,
+        rejection_reason: app.rejection_reason ?? null,
+        submitted_at: app.submitted_at || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+
+    if (error) {
+      console.warn("[Supabase] Upsert seller application error:", error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("[Supabase] Upsert seller application exception:", err);
+    return false;
+  }
+}
+
+export async function updateRemoteSellerApplicationStatus(
+  applicationId: string,
+  status: string,
+  reason?: string
+): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+
+  try {
+    const patch: Record<string, any> = {
+      status,
+      updated_at: new Date().toISOString(),
+    };
+    if (status === "action_required") {
+      patch.action_required_reason = reason ?? null;
+      patch.rejection_reason = null;
+    } else if (status === "rejected") {
+      patch.rejection_reason = reason ?? null;
+      patch.action_required_reason = null;
+    } else if (status === "approved") {
+      patch.action_required_reason = null;
+      patch.rejection_reason = null;
+    }
+
+    const { error } = await sb.from("seller_applications").update(patch).eq("id", applicationId);
+    return !error;
+  } catch {
+    return false;
+  }
+}

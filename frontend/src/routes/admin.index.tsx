@@ -55,6 +55,7 @@ import {
   Mail,
 } from "lucide-react";
 import { EmailCentre } from "@/components/admin/email-centre/EmailCentre";
+import { performCleanSlateReset } from "@/lib/clean-slate";
 
 export const Route = createFileRoute("/admin/")({
   head: () => ({ meta: [{ title: "Admin Control Center — FrashionCart S.A." }] }),
@@ -116,6 +117,8 @@ function AdminDashboard() {
   const [newCatGender, setNewCatGender] = useState<"Women" | "Men" | "Unisex" | "Accessories">("Women");
   const [newCatDesc, setNewCatDesc] = useState("");
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+  const [cleanSlateModalOpen, setCleanSlateModalOpen] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   const showNotification = (msg: string) => {
     setActionSuccessMessage(msg);
@@ -1787,6 +1790,33 @@ function AdminDashboard() {
                   </div>
                 </div>
               </div>
+
+              {/* Maintenance & Clean Slate Zone */}
+              <div className="rounded-xl border border-red-500/20 bg-red-950/10 p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-red-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-400">
+                        Maintenance Zone
+                      </span>
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-white">
+                        Database & Storage Clean Slate
+                      </h3>
+                    </div>
+                    <p className="mt-1 text-xs text-white/60 max-w-2xl leading-relaxed">
+                      Purges all development and test records from local storage and IndexedDB (orders, products, test reviews, seller applications, tickets, moderation queue), restoring the application to an authentic fresh-installation state. Retains official administrator accounts and platform configuration.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCleanSlateModalOpen(true)}
+                    className="shrink-0 flex items-center gap-2 rounded-lg bg-red-600/90 hover:bg-red-600 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-lg shadow-red-950/50 transition cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Reset to Clean Slate
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 
@@ -2251,6 +2281,118 @@ function AdminDashboard() {
                 className="rounded bg-amber-500 px-5 py-2 text-xs font-semibold uppercase tracking-widest text-black hover:bg-amber-400"
               >
                 Save Category
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL: CLEAN SLATE DATA RESET */}
+      {/* ========================================================= */}
+      {cleanSlateModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-xl border border-red-500/30 bg-[#141414] p-6 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-500/20 text-red-400">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="eyebrow text-red-400">System Maintenance</div>
+                  <h3 className="font-display text-xl text-white">Reset to Clean Slate</h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isResetting && setCleanSlateModalOpen(false)}
+                disabled={isResetting}
+                className="text-white/50 hover:text-white text-lg disabled:opacity-30 cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-red-500/30 bg-red-950/20 p-3.5 text-xs text-red-300 space-y-1">
+              <p className="font-semibold text-red-200">
+                Are you sure you want to bring the application to a clean slate?
+              </p>
+              <p className="text-white/70 leading-relaxed">
+                This operation will wipe all development, test, and demonstration records across local storage and IndexedDB. The application will behave as an authentic fresh installation.
+              </p>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="rounded border border-white/5 bg-white/[0.02] p-3 space-y-2">
+                <div className="font-semibold text-white/90 uppercase tracking-wider text-[10px]">
+                  Records to be permanently purged:
+                </div>
+                <ul className="space-y-1 text-white/60 list-disc list-inside">
+                  <li>Mock products and custom inventory additions</li>
+                  <li>Customer orders, transactions, and COD records</li>
+                  <li>Seller registration dossiers and verification files</li>
+                  <li>Customer reviews, ratings, and moderation flags</li>
+                  <li>Customer support tickets and internal notes</li>
+                  <li>Carts, wishlists, and test customer accounts</li>
+                </ul>
+              </div>
+
+              <div className="rounded border border-white/5 bg-white/[0.02] p-3 space-y-2">
+                <div className="font-semibold text-emerald-400 uppercase tracking-wider text-[10px]">
+                  Preserved components:
+                </div>
+                <ul className="space-y-1 text-white/60 list-disc list-inside">
+                  <li>Database schemas, migrations, and backend APIs</li>
+                  <li>Official system administrators (<span className="text-white font-mono">support@frashioncart.co.za</span> &amp; <span className="text-white font-mono">finance@frashioncart.co.za</span>)</li>
+                  <li>Storefront configurations and financial parameters</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-white/10 pt-4">
+              <button
+                type="button"
+                onClick={() => setCleanSlateModalOpen(false)}
+                disabled={isResetting}
+                className="rounded border border-white/10 px-4 py-2 text-xs text-white/70 hover:bg-white/5 disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={async () => {
+                  try {
+                    setIsResetting(true);
+                    await performCleanSlateReset();
+                    admin.logAdminAction({
+                      category: "auth",
+                      action: "CLEAN_SLATE_RESET",
+                      details: "System executed complete application data reset across all local and client-persisted storage layers.",
+                    });
+                    showNotification("Clean slate executed successfully. Refreshing application state...");
+                    setTimeout(() => {
+                      window.location.reload();
+                    }, 1200);
+                  } catch (err) {
+                    console.error("Clean slate execution failed:", err);
+                    setIsResetting(false);
+                    showNotification("Error executing clean slate reset. Please check console.");
+                  }
+                }}
+                className="flex items-center gap-2 rounded bg-red-600 hover:bg-red-500 px-5 py-2 text-xs font-semibold uppercase tracking-wider text-white shadow-lg shadow-red-950/50 disabled:opacity-50 cursor-pointer"
+              >
+                {isResetting ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    Resetting Data...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Confirm Clean Slate Reset
+                  </>
+                )}
               </button>
             </div>
           </div>

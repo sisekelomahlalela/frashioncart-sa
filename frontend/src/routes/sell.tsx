@@ -54,7 +54,7 @@ function Sell() {
             ))}
           </div>
 
-          <Link to="/seller" className="btn-primary mt-12 w-fit px-8 py-4 text-[12px]">
+          <Link to="/seller/onboarding" className="btn-primary mt-12 w-fit px-8 py-4 text-[12px]">
             <Store className="h-4 w-4" /> Open a storefront{" "}
             <ArrowRight className="h-3.5 w-3.5 ml-1" />
           </Link>
@@ -98,7 +98,7 @@ function Sell() {
             Join the community of South African designers growing their brands on FrashionCart.
           </p>
           <Link
-            to="/seller"
+            to="/seller/onboarding"
             className="inline-flex items-center gap-3 bg-background text-foreground px-8 py-4 text-[11px] uppercase tracking-[0.2em] font-medium hover:bg-background/90 transition-colors"
           >
             Start selling <ArrowRight className="h-4 w-4" />

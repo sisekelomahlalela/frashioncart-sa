@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useAuth, type Role, type User } from "./auth-store";
+import { useAuth, type Role, type User, type BrandStatus, type StoredAccount } from "./auth-store";
 import { useOrders, type Order, type OrderItem, type OrderStatus, type PaymentStatus } from "./orders-store";
 import { useProducts } from "./products-store";
 import {
@@ -11,6 +11,7 @@ import {
 import { getProductReviews, type ProductReview } from "./reviews";
 import { useEmailCentre } from "./email-store";
 import type { Product } from "./mock-data";
+import { upsertRemoteProfile } from "./supabase/service";
 
 export type AdminAuditCategory =
   | "auth"
@@ -184,17 +185,6 @@ const SEED_STAFF: StaffMember[] = [
     createdAt: "2026-01-15T08:00:00.000Z",
   },
   {
-    id: "staff-moderator",
-    fullName: "Fashion Curation & Brand Lead",
-    email: "moderator@frashioncart.co.za",
-    role: "admin",
-    department: "Catalog Curation",
-    status: "active",
-    permissions: ["seller_review", "product_moderation", "review_moderation"],
-    lastActive: "2026-10-10T14:30:00.000Z",
-    createdAt: "2026-03-01T08:00:00.000Z",
-  },
-  {
     id: "staff-finance",
     fullName: "Marketplace Settlement Officer",
     email: "finance@frashioncart.co.za",
@@ -202,7 +192,7 @@ const SEED_STAFF: StaffMember[] = [
     department: "Finance & Settlements",
     status: "active",
     permissions: ["finance_view", "payout_process", "refund_approval", "cod_reconciliation"],
-    lastActive: "2026-10-10T16:45:00.000Z",
+    lastActive: new Date().toISOString(),
     createdAt: "2026-03-15T08:00:00.000Z",
   },
 ];
@@ -323,9 +313,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Initialize from storage or seeds
+  // Initialize from storage or seeds, and listen for live updates
   useEffect(() => {
     void loadSellerApplications();
+    const handleUpdate = () => {
+      void loadSellerApplications();
+    };
+    window.addEventListener("storage", handleUpdate);
+    window.addEventListener("frashioncart.seller-application-submitted", handleUpdate);
+    window.addEventListener("frashioncart.seller-application-updated", handleUpdate);
+    return () => {
+      window.removeEventListener("storage", handleUpdate);
+      window.removeEventListener("frashioncart.seller-application-submitted", handleUpdate);
+      window.removeEventListener("frashioncart.seller-application-updated", handleUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       const storedAudit = localStorage.getItem(AUDIT_STORAGE_KEY);
       if (storedAudit) setAuditLogs(JSON.parse(storedAudit));
@@ -351,7 +355,17 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       if (storedReturns) {
         const parsed = JSON.parse(storedReturns) as ReturnRequest[];
         const cleaned = Array.isArray(parsed)
-          ? parsed.filter((r) => r && !r.id.startsWith("ret-seed-") && !r.id.startsWith("ret_seed_"))
+          ? parsed.filter(
+              (r) =>
+                r &&
+                !r.id.startsWith("ret-seed-") &&
+                !r.id.startsWith("ret_seed_") &&
+                !r.id.startsWith("ret-100") &&
+                r.id !== "ret-1001" &&
+                r.id !== "ret-1002" &&
+                r.customerId !== "cust-thandeka" &&
+                r.customerId !== "cust-lerato",
+            )
           : [];
         setReturnRequests(cleaned);
         if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
@@ -365,7 +379,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       if (storedPayouts) {
         const parsed = JSON.parse(storedPayouts) as SellerPayout[];
         const cleaned = Array.isArray(parsed)
-          ? parsed.filter((p) => p && !p.id.startsWith("pay-seed-"))
+          ? parsed.filter(
+              (p) =>
+                p &&
+                !p.id.startsWith("pay-seed-") &&
+                !p.id.startsWith("pay-10") &&
+                p.id !== "pay-101" &&
+                p.id !== "pay-102" &&
+                p.referenceNumber !== "FC-EFT-991823-RM",
+            )
           : [];
         setSellerPayouts(cleaned);
         if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
@@ -379,7 +401,17 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       if (storedTickets) {
         const parsed = JSON.parse(storedTickets) as SupportTicket[];
         const cleaned = Array.isArray(parsed)
-          ? parsed.filter((t) => t && !t.id.startsWith("tkt-seed-"))
+          ? parsed.filter(
+              (t) =>
+                t &&
+                !t.id.startsWith("tkt-seed-") &&
+                !t.id.startsWith("tkt-20") &&
+                t.id !== "tkt-201" &&
+                t.id !== "tkt-202" &&
+                !t.ticketNumber?.startsWith("TKT-890") &&
+                t.customerEmail !== "sipho.dlamini@investec.co.za" &&
+                t.customerEmail !== "anri.vdm@sun.ac.za",
+            )
           : [];
         setSupportTickets(cleaned);
         if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
@@ -390,8 +422,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
 
       const storedStaff = localStorage.getItem(STAFF_STORAGE_KEY);
-      if (storedStaff) setStaffMembers(JSON.parse(storedStaff));
-      else {
+      if (storedStaff) {
+        const parsed = JSON.parse(storedStaff) as StaffMember[];
+        const validStaff = Array.isArray(parsed)
+          ? parsed.filter(
+              (s) =>
+                s &&
+                (s.email === "support@frashioncart.co.za" ||
+                  s.email === "finance@frashioncart.co.za") &&
+                s.role !== "moderator",
+            )
+          : [];
+        const finalStaff = validStaff.length >= 2 ? validStaff : SEED_STAFF;
+        setStaffMembers(finalStaff);
+        if (validStaff.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+          localStorage.setItem(STAFF_STORAGE_KEY, JSON.stringify(finalStaff));
+        }
+      } else {
         setStaffMembers(SEED_STAFF);
         localStorage.setItem(STAFF_STORAGE_KEY, JSON.stringify(SEED_STAFF));
       }
@@ -450,39 +497,48 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const approveSeller = async (applicationId: string, reviewerNotes?: string) => {
+  const approveSeller = async (targetId: string, reviewerNotes?: string) => {
     const apps = await listLocalSellerApplications();
-    const app = apps.find((a) => a.id === applicationId);
-    await updateLocalSellerApplication(applicationId, "approved", reviewerNotes);
+    const app = apps.find((a) => a.id === targetId || a.profile_id === targetId);
+    const resolvedAppId = app ? app.id : targetId;
 
     if (app) {
-      try {
-        const rawAccounts = localStorage.getItem("frashioncart.accounts");
-        if (rawAccounts) {
-          const accounts = JSON.parse(rawAccounts) as StoredAccount[];
-          const updated = accounts.map((acc) => {
-            if (
-              acc.id === app.profile_id ||
-              (app.applicantEmail && acc.email.toLowerCase() === app.applicantEmail.toLowerCase())
-            ) {
-              const storeName = (app.store_details?.store_name as string) || acc.storeName || "My Store";
-              return {
-                ...acc,
-                role: "seller" as Role,
-                sellerStatus: "approved",
-                brandStatus: "approved" as BrandStatus,
-                storeName,
-                brandName: storeName,
-                sellerApplicationStatus: "approved",
-              };
-            }
-            return acc;
-          });
-          localStorage.setItem("frashioncart.accounts", JSON.stringify(updated));
-        }
-      } catch (err) {
-        console.error("Could not update seller account role", err);
+      await updateLocalSellerApplication(app.id, "approved", reviewerNotes);
+    }
+
+    try {
+      const rawAccounts = localStorage.getItem("frashioncart.accounts");
+      if (rawAccounts) {
+        const accounts = JSON.parse(rawAccounts) as StoredAccount[];
+        const updated = accounts.map((acc) => {
+          if (
+            acc.id === targetId ||
+            (app && (acc.id === app.profile_id || (app.applicantEmail && acc.email.toLowerCase() === app.applicantEmail.toLowerCase())))
+          ) {
+            const storeName =
+              (app?.store_details?.store_name as string) ||
+              (app?.store_details?.brand_name as string) ||
+              acc.storeName ||
+              acc.brandName ||
+              "My Store";
+            const updatedAcc: StoredAccount = {
+              ...acc,
+              role: "seller" as Role,
+              sellerStatus: "approved",
+              brandStatus: "approved" as BrandStatus,
+              storeName,
+              brandName: storeName,
+              sellerApplicationStatus: "approved",
+            };
+            void upsertRemoteProfile(updatedAcc);
+            return updatedAcc;
+          }
+          return acc;
+        });
+        localStorage.setItem("frashioncart.accounts", JSON.stringify(updated));
       }
+    } catch (err) {
+      console.error("Could not update seller account role", err);
     }
 
     await loadSellerApplications();
@@ -490,8 +546,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     logAdminAction({
       category: "seller",
       action: "SELLER_APPLICATION_APPROVED",
-      targetId: applicationId,
-      details: `Approved seller onboarding application #${applicationId}. Assigned merchant rights.`,
+      targetId,
+      details: `Approved seller onboarding #${resolvedAppId}. Assigned merchant rights.`,
       reason: reviewerNotes,
     });
 
@@ -503,26 +559,58 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         variables: {
           applicantName: app.applicantName,
           brandName: (app.store_details?.store_name as string) || app.applicantName,
-          brandSlug: (app.store_details?.brand_slug as string) || applicationId,
+          brandSlug: (app.store_details?.brand_slug as string) || resolvedAppId,
           actionUrl: "https://frashioncart.com/seller",
           timestamp: new Date().toLocaleString("en-ZA"),
         },
-        metadata: { applicationId },
+        metadata: { applicationId: resolvedAppId },
       });
     }
   };
 
-  const rejectSeller = async (applicationId: string, reason: string) => {
+  const rejectSeller = async (targetId: string, reason: string) => {
     const apps = await listLocalSellerApplications();
-    const app = apps.find((a) => a.id === applicationId);
-    await updateLocalSellerApplication(applicationId, "rejected", reason);
+    const app = apps.find((a) => a.id === targetId || a.profile_id === targetId);
+    const resolvedAppId = app ? app.id : targetId;
+
+    if (app) {
+      await updateLocalSellerApplication(app.id, "rejected", reason);
+    }
+
+    try {
+      const rawAccounts = localStorage.getItem("frashioncart.accounts");
+      if (rawAccounts) {
+        const accounts = JSON.parse(rawAccounts) as StoredAccount[];
+        const updated = accounts.map((acc) => {
+          if (
+            acc.id === targetId ||
+            (app && (acc.id === app.profile_id || (app.applicantEmail && acc.email.toLowerCase() === app.applicantEmail.toLowerCase())))
+          ) {
+            const updatedAcc: StoredAccount = {
+              ...acc,
+              sellerStatus: "rejected",
+              brandStatus: "rejected" as BrandStatus,
+              sellerApplicationStatus: "rejected",
+              sellerApplicationRejectionReason: reason,
+            };
+            void upsertRemoteProfile(updatedAcc);
+            return updatedAcc;
+          }
+          return acc;
+        });
+        localStorage.setItem("frashioncart.accounts", JSON.stringify(updated));
+      }
+    } catch (err) {
+      console.error("Could not update seller rejection state", err);
+    }
+
     await loadSellerApplications();
     await refreshUser();
     logAdminAction({
       category: "seller",
       action: "SELLER_APPLICATION_REJECTED",
-      targetId: applicationId,
-      details: `Rejected seller onboarding application #${applicationId}.`,
+      targetId,
+      details: `Rejected seller onboarding #${resolvedAppId}.`,
       reason,
     });
 
@@ -538,22 +626,52 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           actionUrl: "https://frashioncart.com/seller/application",
           timestamp: new Date().toLocaleString("en-ZA"),
         },
-        metadata: { applicationId, reason },
+        metadata: { applicationId: resolvedAppId, reason },
       });
     }
   };
 
-  const requestSellerChanges = async (applicationId: string, reason: string) => {
+  const requestSellerChanges = async (targetId: string, reason: string) => {
     const apps = await listLocalSellerApplications();
-    const app = apps.find((a) => a.id === applicationId);
-    await updateLocalSellerApplication(applicationId, "action_required", reason);
+    const app = apps.find((a) => a.id === targetId || a.profile_id === targetId);
+    const resolvedAppId = app ? app.id : targetId;
+
+    if (app) {
+      await updateLocalSellerApplication(app.id, "action_required", reason);
+    }
+
+    try {
+      const rawAccounts = localStorage.getItem("frashioncart.accounts");
+      if (rawAccounts) {
+        const accounts = JSON.parse(rawAccounts) as StoredAccount[];
+        const updated = accounts.map((acc) => {
+          if (
+            acc.id === targetId ||
+            (app && (acc.id === app.profile_id || (app.applicantEmail && acc.email.toLowerCase() === app.applicantEmail.toLowerCase())))
+          ) {
+            const updatedAcc: StoredAccount = {
+              ...acc,
+              sellerApplicationStatus: "action_required",
+              sellerApplicationActionReason: reason,
+            };
+            void upsertRemoteProfile(updatedAcc);
+            return updatedAcc;
+          }
+          return acc;
+        });
+        localStorage.setItem("frashioncart.accounts", JSON.stringify(updated));
+      }
+    } catch (err) {
+      console.error("Could not update seller changes requested state", err);
+    }
+
     await loadSellerApplications();
     await refreshUser();
     logAdminAction({
       category: "seller",
       action: "SELLER_CHANGES_REQUESTED",
-      targetId: applicationId,
-      details: `Requested document/info updates for application #${applicationId}.`,
+      targetId,
+      details: `Requested document/info updates for application #${resolvedAppId}.`,
       reason,
     });
 
@@ -569,7 +687,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           actionUrl: "https://frashioncart.com/seller/application",
           timestamp: new Date().toLocaleString("en-ZA"),
         },
-        metadata: { applicationId, reason },
+        metadata: { applicationId: resolvedAppId, reason },
       });
     }
   };

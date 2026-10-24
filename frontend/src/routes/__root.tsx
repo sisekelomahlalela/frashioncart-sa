@@ -18,6 +18,12 @@ import { ThemeProvider } from "@/lib/theme-store";
 import { OrdersProvider } from "@/lib/orders-store";
 import { AdminProvider } from "@/lib/admin-store";
 import { EmailCentreProvider } from "@/lib/email-store";
+import { autoExecuteCleanSlateMigration } from "@/lib/clean-slate";
+
+// Run clean slate migration on client load
+if (typeof window !== "undefined") {
+  autoExecuteCleanSlateMigration();
+}
 
 function NotFoundComponent() {
   return (
@@ -230,6 +236,23 @@ function RootShell({ children }: { children: ReactNode }) {
                 if (p.highContrast) el.classList.add("high-contrast");
                 if (p.reducedMotion) el.classList.add("reduced-motion");
               } catch(e) {}
+              try {
+                if (!localStorage.getItem("frashioncart.clean_slate_2026_10_24_v1")) {
+                  [
+                    "frashioncart.products", "frashioncart.stock_overrides", "frashioncart.orders",
+                    "frashioncart.local.user", "frashioncart.local.seller-applications", "frashioncart.local.reviews",
+                    "frashioncart.admin.returns", "frashioncart.admin.tickets", "frashioncart.admin.payouts",
+                    "frashioncart.admin.product_moderation", "frashioncart.admin.sent_emails", "frashioncart.cart",
+                    "frashioncart.wishlist", "frashioncart.feedback"
+                  ].forEach(function(k){ localStorage.removeItem(k); });
+                  localStorage.setItem("frashioncart.admin.returns", "[]");
+                  localStorage.setItem("frashioncart.admin.tickets", "[]");
+                  localStorage.setItem("frashioncart.admin.payouts", "[]");
+                  localStorage.setItem("frashioncart.products", "[]");
+                  localStorage.setItem("frashioncart.orders", "[]");
+                  localStorage.setItem("frashioncart.clean_slate_2026_10_24_v1", "true");
+                }
+              } catch(e) {}
             })();`,
           }}
         />
@@ -243,6 +266,9 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+  if (typeof window !== "undefined") {
+    autoExecuteCleanSlateMigration();
+  }
   const { queryClient } = Route.useRouteContext();
   return (
     <QueryClientProvider client={queryClient}>

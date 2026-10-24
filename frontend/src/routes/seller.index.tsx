@@ -35,7 +35,7 @@ import { ImageUploadField } from "@/components/image-upload-field";
 export const Route = createFileRoute("/seller/")({
   head: () => ({ meta: [{ title: "Seller dashboard — FrashionCart S.A" }] }),
   component: () => (
-    <RequireRole roles={["seller"]}>
+    <RequireRole roles={["customer", "seller"]}>
       <SellerDashboardAccess />
     </RequireRole>
   ),
@@ -43,7 +43,9 @@ export const Route = createFileRoute("/seller/")({
 
 function SellerDashboardAccess() {
   const { user } = useAuth();
-  if (!user || user.sellerStatus === "approved") return <SellerDashboard />;
+  if (user && user.role === "seller" && user.sellerStatus === "approved") {
+    return <SellerDashboard />;
+  }
   return (
     <main className="grid min-h-screen place-items-center bg-background px-5 text-center text-foreground">
       <div className="max-w-md">
@@ -51,14 +53,22 @@ function SellerDashboardAccess() {
         <p className="eyebrow mb-3 mt-10 text-primary">Seller access</p>
         <h1 className="font-display text-4xl">Your store is not active.</h1>
         <p className="mt-4 text-sm leading-6 text-muted-foreground">
-          Seller dashboard access is available after your application is approved.
+          Seller dashboard access is available after your application is approved by administrators.
         </p>
-        <Link
-          to="/seller/application"
-          className="mt-7 inline-flex min-h-12 items-center gap-2 bg-foreground px-5 text-sm text-background"
-        >
-          View application status
-        </Link>
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
+          <Link
+            to="/seller/application"
+            className="inline-flex min-h-12 items-center gap-2 bg-foreground px-5 text-sm text-background"
+          >
+            View application status
+          </Link>
+          <Link
+            to="/seller/onboarding"
+            className="inline-flex min-h-12 items-center gap-2 border border-border px-5 text-sm text-foreground hover:bg-secondary"
+          >
+            Complete Onboarding
+          </Link>
+        </div>
       </div>
     </main>
   );

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { PRODUCTS, type Product } from "./mock-data";
 import { sanitizeImageUrl } from "@shared/validation";
 import fallbackImage from "@/assets/p1.jpg";
+import { LEGACY_MOCK_PRODUCT_IDS, LEGACY_MOCK_NAMES } from "./clean-slate";
 import {
   fetchRemoteProducts,
   insertRemoteProduct,
@@ -33,7 +34,22 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) setUserProducts(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const sanitized = parsed.filter(
+            (p) =>
+              p &&
+              !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
+              !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase()) &&
+              !p.isSampleCurated
+          );
+          setUserProducts(sanitized);
+          if (sanitized.length !== parsed.length) {
+            localStorage.setItem(KEY, JSON.stringify(sanitized));
+          }
+        }
+      }
     } catch {
       // Stored seller products are optional; continue with the catalog seed data.
     }
@@ -47,9 +63,15 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     // Connect to Supabase when configured
     void fetchRemoteProducts().then((remote) => {
       if (remote && remote.length > 0) {
+        const cleanRemote = remote.filter(
+          (p) =>
+            p &&
+            !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
+            !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase())
+        );
         setUserProducts((prev) => {
           const map = new Map<string, StoredProduct>();
-          for (const p of remote) {
+          for (const p of cleanRemote) {
             map.set(p.id, p as StoredProduct);
           }
           for (const p of prev) {

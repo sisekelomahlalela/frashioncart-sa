@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { calculateOrderTotals } from "@shared/constants/pricing";
 import { useEmailCentre } from "@/lib/email-store";
+import { LEGACY_MOCK_PRODUCT_IDS, LEGACY_MOCK_NAMES } from "@/lib/clean-slate";
 import type { CartLine } from "@/lib/cart-store";
 import type { Address } from "@/lib/auth-store";
 import type { Product } from "@/lib/mock-data";
@@ -141,10 +142,17 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
               (o) =>
                 o &&
                 !o.id.startsWith("ord_seed_") &&
+                !o.id.startsWith("ord-seed-") &&
                 !o.orderNumber?.includes("1F5A4D3E") &&
                 o.customerId !== "cust_seed_3" &&
                 o.customerId !== "cust_seed_1" &&
-                o.customerName !== "Lerato Molefe",
+                o.customerId !== "cust-thandeka" &&
+                o.customerId !== "cust-lerato" &&
+                o.customerName !== "Lerato Molefe" &&
+                !o.items?.every((item) =>
+                  LEGACY_MOCK_NAMES.has((item.productName || "").toLowerCase()) ||
+                  LEGACY_MOCK_PRODUCT_IDS.has(String(item.productId))
+                ),
             )
           : [];
         setOrders(cleaned);
@@ -161,9 +169,19 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     // Connect to Supabase when configured
     void fetchRemoteOrders().then((remote) => {
       if (remote && remote.length > 0) {
+        const cleanRemote = remote.filter(
+          (o) =>
+            o &&
+            !o.id.startsWith("ord_seed_") &&
+            !o.id.startsWith("ord-seed-") &&
+            !o.items?.every((item) =>
+              LEGACY_MOCK_NAMES.has((item.productName || "").toLowerCase()) ||
+              LEGACY_MOCK_PRODUCT_IDS.has(String(item.productId))
+            ),
+        );
         setOrders((prev) => {
           const map = new Map<string, Order>();
-          for (const o of remote) {
+          for (const o of cleanRemote) {
             map.set(o.id, o);
           }
           for (const o of prev) {
