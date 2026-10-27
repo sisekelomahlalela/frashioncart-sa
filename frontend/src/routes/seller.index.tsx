@@ -131,7 +131,7 @@ function SellerDashboard() {
 
   if (!user) return null;
 
-  const products = byBrandOwner(user.id);
+  const products = byBrandOwner(user.id, user.brandName);
   const sellerOrders = getOrdersBySeller(user.id, user.brandName);
   const metrics = getSellerMetrics(user.id, user.brandName);
   const verified = user.sellerStatus === "approved";
@@ -768,7 +768,7 @@ function ProductsTab({
   onShowFormChange: (show: boolean) => void;
   onAdd: (p: NewProductInput) => void;
   onUpdate: (id: string, patch: Partial<Product>) => void;
-  onRemove: (id: string) => void;
+  onRemove: (id: string) => Promise<void> | void;
   canManage: boolean;
 }) {
   const initialCategory = CATEGORIES[0];
@@ -1205,9 +1205,15 @@ function ProductsTab({
                 {categoriesForProduct(p).join(", ")}
               </div>
               <button
-                onClick={() => onRemove(p.id)}
-                aria-label="Delete"
-                className="text-muted-foreground hover:text-destructive"
+                type="button"
+                onClick={async () => {
+                  if (confirm(`Are you sure you want to permanently delete "${p.name}"? This item will be completely removed from your store catalogue.`)) {
+                    await onRemove(p.id);
+                  }
+                }}
+                aria-label={`Delete ${p.name}`}
+                title={`Delete ${p.name}`}
+                className="text-muted-foreground hover:text-destructive transition-colors p-1"
               >
                 <Trash2 className="h-4 w-4" />
               </button>

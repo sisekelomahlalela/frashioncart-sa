@@ -20,6 +20,8 @@ export const STORAGE_KEYS_TO_RESET = [
   "frashioncart.admin.sent_emails",
   "frashioncart.cart",
   "frashioncart.wishlist",
+  "frashioncart.saved",
+  "frashioncart.deleted_products",
   "frashioncart.feedback",
 ] as const;
 

@@ -7,17 +7,19 @@ import {
   fetchRemoteProducts,
   insertRemoteProduct,
   updateRemoteProductStock,
+  deleteRemoteProduct,
+  deleteRemoteProductsByBrand,
 } from "./supabase/service";
 
 type ProductsContextType = {
   all: Product[];
   userProducts: Product[];
-  byBrandOwner: (ownerId: string) => Product[];
+  byBrandOwner: (ownerId: string, brandName?: string) => Product[];
   byBrandSlug: (slug: string) => Product[];
   addProduct: (p: Omit<Product, "id" | "createdAt" | "isNew"> & { ownerId: string }) => Product;
   updateProduct: (id: string, patch: Partial<Product>) => void;
-  removeProduct: (id: string) => void;
-  removeProductsByBrand: (brandName: string, ownerId?: string) => void;
+  removeProduct: (id: string) => Promise<void> | void;
+  removeProductsByBrand: (brandName: string, ownerId?: string) => Promise<void> | void;
   decrementStock: (id: string, quantity: number) => void;
   incrementStock: (id: string, quantity: number) => void;
 };
@@ -26,14 +28,81 @@ type StoredProduct = Product & { ownerId: string };
 
 const ProductsContext = createContext<ProductsContextType | null>(null);
 const KEY = "frashioncart.products";
+const DELETED_KEY = "frashioncart.deleted_products";
 const OVERRIDES_KEY = "frashioncart.stock_overrides";
 const FALLBACK_IMAGE = fallbackImage;
+
+function getDeletedProductIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return new Set(arr.map(String));
+      }
+    }
+  } catch {}
+  return new Set();
+}
+
+function addDeletedProductId(id: string) {
+  try {
+    const set = getDeletedProductIds();
+    set.add(String(id));
+    localStorage.setItem(DELETED_KEY, JSON.stringify(Array.from(set)));
+  } catch {}
+}
+
+function addDeletedProductIds(ids: string[]) {
+  try {
+    const set = getDeletedProductIds();
+    for (const id of ids) {
+      if (id) set.add(String(id));
+    }
+    localStorage.setItem(DELETED_KEY, JSON.stringify(Array.from(set)));
+  } catch {}
+}
+
+function cleanupCartAndWishlist(deletedIds: string[]) {
+  const delSet = new Set(deletedIds.map(String));
+  try {
+    const rawCart = localStorage.getItem("frashioncart.cart");
+    if (rawCart) {
+      const cart = JSON.parse(rawCart);
+      if (Array.isArray(cart)) {
+        const nextCart = cart.filter((item: any) => !delSet.has(String(item.productId)));
+        localStorage.setItem("frashioncart.cart", JSON.stringify(nextCart));
+      }
+    }
+  } catch {}
+  try {
+    const rawSaved = localStorage.getItem("frashioncart.saved");
+    if (rawSaved) {
+      const saved = JSON.parse(rawSaved);
+      if (Array.isArray(saved)) {
+        const nextSaved = saved.filter((item: any) => !delSet.has(String(item.productId)));
+        localStorage.setItem("frashioncart.saved", JSON.stringify(nextSaved));
+      }
+    }
+  } catch {}
+  try {
+    const rawWish = localStorage.getItem("frashioncart.wishlist");
+    if (rawWish) {
+      const wish = JSON.parse(rawWish);
+      if (Array.isArray(wish)) {
+        const nextWish = wish.filter((wid: any) => !delSet.has(String(wid)));
+        localStorage.setItem("frashioncart.wishlist", JSON.stringify(nextWish));
+      }
+    }
+  } catch {}
+}
 
 export function ProductsProvider({ children }: { children: ReactNode }) {
   const [userProducts, setUserProducts] = useState<StoredProduct[]>([]);
   const [stockOverrides, setStockOverrides] = useState<Record<string, number>>({});
 
   useEffect(() => {
+    const deletedSet = getDeletedProductIds();
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
@@ -42,6 +111,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
           const sanitized = parsed.filter(
             (p) =>
               p &&
+              !deletedSet.has(String(p.id)) &&
               !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
               !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase()) &&
               !p.isSampleCurated
@@ -65,9 +135,11 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     // Connect to Supabase when configured
     void fetchRemoteProducts().then((remote) => {
       if (remote && remote.length > 0) {
+        const currentDeleted = getDeletedProductIds();
         const cleanRemote = remote.filter(
           (p) =>
             p &&
+            !currentDeleted.has(String(p.id)) &&
             !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
             !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase())
         );
@@ -77,9 +149,13 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
             map.set(p.id, p as StoredProduct);
           }
           for (const p of prev) {
-            if (!map.has(p.id)) map.set(p.id, p);
+            if (!currentDeleted.has(String(p.id)) && !map.has(p.id)) {
+              map.set(p.id, p);
+            }
           }
-          const merged = Array.from(map.values());
+          const merged = Array.from(map.values()).filter(
+            (p) => !currentDeleted.has(String(p.id))
+          );
           try {
             localStorage.setItem(KEY, JSON.stringify(merged));
           } catch {}
@@ -133,18 +209,70 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     persist(userProducts.map((p) => (p.id === id ? { ...p, ...nextPatch } : p)));
   };
 
-  const removeProduct: ProductsContextType["removeProduct"] = (id) => {
-    persist(userProducts.filter((p) => p.id !== id));
+  const removeProduct: ProductsContextType["removeProduct"] = async (id: string) => {
+    const strId = String(id);
+    addDeletedProductId(strId);
+    cleanupCartAndWishlist([strId]);
+
+    const next = userProducts.filter((p) => String(p.id) !== strId);
+    persist(next);
+
+    setStockOverrides((prev) => {
+      if (!(strId in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[strId];
+      try {
+        localStorage.setItem(OVERRIDES_KEY, JSON.stringify(copy));
+      } catch {}
+      return copy;
+    });
+
+    // Remote deletion from Supabase
+    try {
+      await deleteRemoteProduct(strId);
+    } catch (err) {
+      console.warn("[Products] Remote deletion error:", err);
+    }
+
+    try {
+      window.dispatchEvent(new CustomEvent("frashioncart.product-deleted", { detail: { id: strId } }));
+      window.dispatchEvent(new Event("storage"));
+    } catch {}
   };
 
-  const removeProductsByBrand: ProductsContextType["removeProductsByBrand"] = (brandName, ownerId) => {
+  const removeProductsByBrand: ProductsContextType["removeProductsByBrand"] = async (brandName: string, ownerId?: string) => {
     const cleanBrand = brandName.trim().toLowerCase();
+    const toRemoveIds: string[] = [];
     const remaining = userProducts.filter((p) => {
       const matchBrand = p.brand && p.brand.trim().toLowerCase() === cleanBrand;
       const matchOwner = ownerId && p.ownerId === ownerId;
-      return !matchBrand && !matchOwner;
+      if (matchBrand || matchOwner) {
+        toRemoveIds.push(String(p.id));
+        return false;
+      }
+      return true;
     });
+
+    if (toRemoveIds.length > 0) {
+      addDeletedProductIds(toRemoveIds);
+      cleanupCartAndWishlist(toRemoveIds);
+    }
     persist(remaining);
+
+    try {
+      await deleteRemoteProductsByBrand(brandName, ownerId);
+    } catch (err) {
+      console.warn("[Products] Remote deletion by brand error:", err);
+    }
+
+    try {
+      window.dispatchEvent(
+        new CustomEvent("frashioncart.products-bulk-deleted", {
+          detail: { brandName, ownerId, ids: toRemoveIds },
+        })
+      );
+      window.dispatchEvent(new Event("storage"));
+    } catch {}
   };
 
   const incrementStock: ProductsContextType["incrementStock"] = (id, quantity) => {
@@ -194,15 +322,36 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
   };
 
   const all: Product[] = useMemo(() => {
+    const deleted = getDeletedProductIds();
     const adjustedProducts = PRODUCTS.map((p) =>
       stockOverrides[p.id] !== undefined ? { ...p, stock: stockOverrides[p.id] } : p,
     );
-    const merged = [...userProducts, ...adjustedProducts];
+    const merged = [...userProducts, ...adjustedProducts].filter(
+      (p) =>
+        p &&
+        !deleted.has(String(p.id)) &&
+        !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
+        !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase()) &&
+        !p.isSampleCurated
+    );
     return merged.slice().sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
   }, [userProducts, stockOverrides]);
 
-  const byBrandOwner = (ownerId: string) => userProducts.filter((p) => p.ownerId === ownerId);
-  const byBrandSlug = (slug: string) => all.filter((p) => p.brandSlug === slug);
+  const byBrandOwner = (ownerId: string, brandName?: string) => {
+    const deleted = getDeletedProductIds();
+    const cleanBrand = brandName?.trim().toLowerCase();
+    return userProducts.filter((p) => {
+      if (deleted.has(String(p.id))) return false;
+      if (p.ownerId === ownerId) return true;
+      if (cleanBrand && p.brand && p.brand.trim().toLowerCase() === cleanBrand) return true;
+      return false;
+    });
+  };
+
+  const byBrandSlug = (slug: string) => {
+    const deleted = getDeletedProductIds();
+    return all.filter((p) => !deleted.has(String(p.id)) && p.brandSlug === slug);
+  };
 
   return (
     <ProductsContext.Provider

@@ -1047,6 +1047,19 @@ function AdminDashboard() {
                                     Suspend
                                   </button>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (confirm(`Are you sure you want to permanently delete "${product.name}"? This item will be removed from the catalog and database completely.`)) {
+                                      await removeProduct(product.id);
+                                      showNotification(`Product "${product.name}" deleted permanently.`);
+                                    }
+                                  }}
+                                  className="rounded p-1.5 text-red-400/70 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+                                  title="Permanently delete product"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
                               </div>
                             </td>
                           </tr>
@@ -2216,8 +2229,87 @@ function AdminDashboard() {
       )}
 
       {/* ========================================================= */}
-      {/* MODAL: MULTI-VENDOR FULFILLMENT INSPECTOR */}
+      {/* MODAL: PRODUCT DETAILS & MODERATION */}
       {/* ========================================================= */}
+      {selectedProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-xl border border-white/10 bg-[#141414] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between border-b border-white/10 pb-3">
+              <div>
+                <div className="eyebrow text-amber-400 mb-1">Product Details</div>
+                <h3 className="font-display text-xl text-white">{selectedProduct.name}</h3>
+                <p className="text-xs text-white/50">{selectedProduct.brand}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedProduct(null)}
+                className="text-white/50 hover:text-white text-lg cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="flex gap-4">
+              <img
+                src={selectedProduct.image}
+                alt={selectedProduct.name}
+                className="h-28 w-24 object-cover rounded bg-muted shrink-0"
+              />
+              <div className="space-y-1 text-xs">
+                <div>
+                  <span className="text-white/50">Price:</span>{" "}
+                  <strong className="text-white font-mono">{formatZAR(selectedProduct.price)}</strong>
+                </div>
+                <div>
+                  <span className="text-white/50">Stock:</span>{" "}
+                  <span className="text-white font-mono">{selectedProduct.stock} units</span>
+                </div>
+                <div>
+                  <span className="text-white/50">Gender:</span>{" "}
+                  <span className="text-white">{selectedProduct.gender}</span>
+                </div>
+                <div>
+                  <span className="text-white/50">Sizes:</span>{" "}
+                  <span className="text-white">{selectedProduct.sizes?.join(", ") || "One size"}</span>
+                </div>
+                <div>
+                  <span className="text-white/50">Description:</span>{" "}
+                  <p className="text-white/70 line-clamp-2">
+                    {selectedProduct.description || "No description provided."}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-white/10 pt-4">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (
+                    confirm(
+                      `Permanently delete "${selectedProduct.name}"? This removes the item completely from the catalog and database.`,
+                    )
+                  ) {
+                    await removeProduct(selectedProduct.id);
+                    setSelectedProduct(null);
+                    showNotification(`Product "${selectedProduct.name}" deleted permanently.`);
+                  }
+                }}
+                className="rounded border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-400 hover:bg-red-600 hover:text-white transition cursor-pointer"
+              >
+                Delete Product
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedProduct(null)}
+                className="rounded border border-white/10 px-4 py-2 text-xs uppercase tracking-widest text-white/70 hover:bg-white/5 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {selectedOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="w-full max-w-2xl rounded-xl border border-white/10 bg-[#141414] p-6 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">

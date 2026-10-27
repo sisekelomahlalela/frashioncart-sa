@@ -118,6 +118,56 @@ export async function updateRemoteProductStock(productId: string, newStock: numb
   }
 }
 
+export async function deleteRemoteProduct(productId: string): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+
+  try {
+    // 1. Soft-delete status to ensure active queries immediately omit this product
+    await sb
+      .from("products")
+      .update({ status: "deleted", updated_at: new Date().toISOString() })
+      .eq("id", productId);
+
+    // 2. Hard-delete row to completely remove record from database
+    const { error } = await sb.from("products").delete().eq("id", productId);
+    if (error) {
+      console.warn("[Supabase] Soft-deleted product (hard-delete restricted):", error.message);
+    }
+    return true;
+  } catch (err) {
+    console.error("[Supabase] Delete product exception:", err);
+    return false;
+  }
+}
+
+export async function deleteRemoteProductsByBrand(brandName: string, ownerId?: string): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+
+  try {
+    const cleanBrand = brandName.trim();
+    if (ownerId) {
+      await sb
+        .from("products")
+        .update({ status: "deleted", updated_at: new Date().toISOString() })
+        .eq("owner_id", ownerId);
+      await sb.from("products").delete().eq("owner_id", ownerId);
+    }
+    if (cleanBrand) {
+      await sb
+        .from("products")
+        .update({ status: "deleted", updated_at: new Date().toISOString() })
+        .ilike("brand", cleanBrand);
+      await sb.from("products").delete().ilike("brand", cleanBrand);
+    }
+    return true;
+  } catch (err) {
+    console.error("[Supabase] Delete products by brand exception:", err);
+    return false;
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ORDERS SYNC
 // ─────────────────────────────────────────────────────────────────────────────
