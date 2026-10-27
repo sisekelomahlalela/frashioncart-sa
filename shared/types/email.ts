@@ -70,7 +70,7 @@ export type EmailTemplateDefinition = {
 };
 
 export type EmailSettingsDiagnostic = {
-  provider: "Resend";
+  provider: "Hostinger" | "Resend";
   sendingDomain: string;
   senderEmail: string;
   replyToEmail: string;
@@ -80,4 +80,8 @@ export type EmailSettingsDiagnostic = {
   lastTestedAt?: string;
   lastSuccessfulSend?: string;
   lastError?: string;
+  hostingerSmtpHost?: string;
+  hostingerSmtpPort?: number;
+  hostingerImapHost?: string;
+  hostingerWebmailUrl?: string;
 };

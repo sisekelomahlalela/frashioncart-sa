@@ -19,7 +19,7 @@ import {
 export type OrderStatus =
   "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "refunded";
 
-export type PaymentStatus = "pending" | "authorized" | "paid" | "failed";
+export type PaymentStatus = "pending" | "authorized" | "paid" | "failed" | "refunded";
 
 export type OrderItem = {
   id: string;
@@ -88,6 +88,11 @@ type OrdersContextType = {
     status: OrderStatus,
     tracking?: { carrier?: string; trackingNumber?: string },
   ) => Promise<void>;
+  cancelOrder: (
+    orderId: string,
+    reason?: string,
+    cancelledBy?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   markCodPaymentCollected: (orderId: string) => Promise<void>;
   markOrderPaid: (orderId: string, pfPaymentId?: string) => Promise<void>;
   getOrdersByCustomer: (customerId: string) => Order[];
@@ -117,11 +122,11 @@ import { useProducts } from "@/lib/products-store";
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
-  const { decrementStock } = (() => {
+  const { decrementStock, incrementStock } = (() => {
     try {
       return useProducts();
     } catch {
-      return { decrementStock: () => {} };
+      return { decrementStock: () => {}, incrementStock: () => {} };
     }
   })();
   const emailCentre = (() => {
@@ -441,6 +446,35 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     status,
     tracking,
   ) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder) return;
+
+    // Strict status consistency enforcement:
+    // 1. A cancelled order cannot have items transitioned to delivered or shipped
+    if (targetOrder.status === "cancelled") {
+      console.warn(`Order #${targetOrder.orderNumber} is cancelled; status changes are prohibited.`);
+      return;
+    }
+
+    // 2. A delivered order cannot be marked cancelled (must use returns)
+    if (targetOrder.status === "delivered" && status === "cancelled") {
+      console.warn(`Delivered order #${targetOrder.orderNumber} cannot be marked cancelled.`);
+      return;
+    }
+
+    const targetItem = targetOrder.items.find((i) => i.id === itemId);
+    if (!targetItem) return;
+
+    if (targetItem.status === "delivered" && status === "cancelled") {
+      console.warn("Delivered item cannot be cancelled. Use return flow instead.");
+      return;
+    }
+
+    if (targetItem.status === "cancelled" && status === "delivered") {
+      console.warn("Cancelled item cannot be marked as delivered.");
+      return;
+    }
+
     let shippedOrder: Order | undefined;
     const nextOrders = orders.map((order) => {
       if (order.id !== orderId) return order;
@@ -457,17 +491,43 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         };
       });
 
-      // Compute composite order status
+      // Compute composite order status with strict mutual exclusivity
       const allStatuses = updatedItems.map((i) => i.status);
       let compositeStatus: OrderStatus = order.status;
-      if (allStatuses.every((s) => s === "delivered")) compositeStatus = "delivered";
-      else if (allStatuses.some((s) => s === "shipped")) compositeStatus = "shipped";
-      else if (allStatuses.some((s) => s === "processing" || s === "confirmed"))
-        compositeStatus = "processing";
+
+      if (allStatuses.every((s) => s === "cancelled")) {
+        compositeStatus = "cancelled";
+      } else {
+        const nonCancelled = updatedItems.filter((i) => i.status !== "cancelled");
+        if (nonCancelled.length > 0 && nonCancelled.every((i) => i.status === "delivered")) {
+          compositeStatus = "delivered";
+        } else if (nonCancelled.some((i) => i.status === "shipped")) {
+          compositeStatus = "shipped";
+        } else if (nonCancelled.some((i) => i.status === "processing" || i.status === "confirmed")) {
+          compositeStatus = "processing";
+        }
+      }
+
+      // Reconcile payment if all items were cancelled
+      let paymentStatus = order.paymentStatus;
+      let notes = order.notes;
+      if (compositeStatus === "cancelled" && order.status !== "cancelled") {
+        if (order.paymentMethod === "cod") {
+          paymentStatus = order.paymentStatus === "paid" ? "refunded" : "failed";
+          notes = `${notes || ""} | All items cancelled: COD collection revoked.`.trim();
+        } else if (order.paymentStatus === "paid") {
+          paymentStatus = "refunded";
+          notes = `${notes || ""} | All items cancelled: Refund of R${order.totalAmount} reconciled.`.trim();
+        } else {
+          paymentStatus = "failed";
+        }
+      }
 
       const updatedOrder = {
         ...order,
         status: compositeStatus,
+        paymentStatus,
+        notes,
         items: updatedItems,
       };
       if (status === "shipped") shippedOrder = updatedOrder;
@@ -478,7 +538,11 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     void updateRemoteOrderItemStatus(orderId, itemId, status, tracking);
     const updatedTarget = nextOrders.find((o) => o.id === orderId);
     if (updatedTarget) {
-      void updateRemoteOrderStatus(orderId, { status: updatedTarget.status });
+      void updateRemoteOrderStatus(orderId, {
+        status: updatedTarget.status,
+        paymentStatus: updatedTarget.paymentStatus,
+        notes: updatedTarget.notes,
+      });
     }
 
     if (status === "shipped" && shippedOrder && emailCentre) {
@@ -495,6 +559,106 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         },
       });
     }
+  };
+
+  const cancelOrder: OrdersContextType["cancelOrder"] = async (orderId, reason, cancelledBy) => {
+    const existingOrder = orders.find((o) => o.id === orderId);
+    if (!existingOrder) {
+      return { ok: false, error: "Order not found." };
+    }
+
+    // Mutual exclusivity check: an order cannot be marked as both Delivered and Cancelled
+    if (existingOrder.status === "delivered") {
+      return {
+        ok: false,
+        error: "Delivered orders cannot be cancelled. Please initiate a return request instead.",
+      };
+    }
+
+    if (existingOrder.status === "cancelled") {
+      return { ok: false, error: "Order is already cancelled." };
+    }
+
+    const isCod = existingOrder.paymentMethod === "cod";
+    const wasPaid = existingOrder.paymentStatus === "paid";
+
+    // Payment and money collection reconciliation
+    let nextPaymentStatus: PaymentStatus = existingOrder.paymentStatus;
+    let reconciliationNote = "";
+
+    if (isCod) {
+      if (wasPaid) {
+        nextPaymentStatus = "refunded";
+        reconciliationNote = `Cancelled: Collected COD cash payment of R${existingOrder.totalAmount.toLocaleString()} reconciled for customer cash refund.`;
+      } else {
+        nextPaymentStatus = "failed";
+        reconciliationNote = `Cancelled: Cash-on-delivery courier collection of R${existingOrder.totalAmount.toLocaleString()} revoked.`;
+      }
+    } else if (wasPaid) {
+      nextPaymentStatus = "refunded";
+      reconciliationNote = `Cancelled: Electronic payment of R${existingOrder.totalAmount.toLocaleString()} (${existingOrder.paymentMethod.toUpperCase()}) flagged for gateway refund reversal to customer account.`;
+    } else {
+      nextPaymentStatus = "failed";
+      reconciliationNote = `Cancelled prior to payment clearance.`;
+    }
+
+    const cancelReasonNote = reason ? `Reason: ${reason}` : `Cancelled by ${cancelledBy || "user"}`;
+    const fullNotes = [existingOrder.notes, reconciliationNote, cancelReasonNote]
+      .filter(Boolean)
+      .join(" | ");
+
+    let cancelledOrder: Order | undefined;
+    const nextOrders = orders.map((o) => {
+      if (o.id !== orderId) return o;
+      cancelledOrder = {
+        ...o,
+        status: "cancelled" as OrderStatus,
+        paymentStatus: nextPaymentStatus,
+        notes: fullNotes,
+        items: o.items.map((item) => ({
+          ...item,
+          status: "cancelled" as OrderStatus,
+        })),
+      };
+      return cancelledOrder;
+    });
+
+    persist(nextOrders);
+
+    // Restock items in catalog
+    for (const item of existingOrder.items) {
+      incrementStock(item.productId, item.quantity);
+    }
+
+    // Sync remote DB
+    void updateRemoteOrderStatus(orderId, {
+      status: "cancelled",
+      paymentStatus: nextPaymentStatus,
+      notes: fullNotes,
+    });
+    for (const item of existingOrder.items) {
+      void updateRemoteOrderItemStatus(orderId, item.id, "cancelled");
+    }
+
+    // Notification
+    if (cancelledOrder && emailCentre) {
+      void emailCentre.sendTransactionalEmail({
+        templateId: "order_confirmation",
+        to: cancelledOrder.customerEmail,
+        toName: cancelledOrder.customerName,
+        variables: {
+          customerName: cancelledOrder.customerName,
+          orderNumber: cancelledOrder.orderNumber,
+          orderDate: new Date(cancelledOrder.placedAt).toLocaleDateString("en-ZA"),
+          totalAmount: `R${cancelledOrder.totalAmount.toLocaleString()}`,
+          paymentMethod: isCod ? "COD (Cancelled)" : `${cancelledOrder.paymentMethod.toUpperCase()} (Refunded)`,
+          shippingAddress: `${cancelledOrder.shippingAddress.street}, ${cancelledOrder.shippingAddress.city}`,
+          itemCount: String(cancelledOrder.items.length),
+        },
+      });
+    }
+
+    return { ok: true };
   };
 
   const getOrdersByCustomer = (customerId: string) => {
@@ -519,11 +683,16 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     let pendingCount = 0;
 
     sellerOrders.forEach((order) => {
+      // Exclude cancelled orders from GMV and earnings calculations
+      if (order.status === "cancelled") return;
+
       order.items.forEach((item) => {
         if (
           item.sellerId === sellerOwnerId ||
           (brandName && item.brandName.toLowerCase() === brandName.toLowerCase())
         ) {
+          if (item.status === "cancelled") return;
+
           grossSales += item.lineTotal;
           platformCommission += item.commissionAmount;
           netEarnings += item.sellerEarning;
@@ -542,23 +711,28 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       grossSales,
       platformCommission,
       netEarnings,
-      totalOrders: sellerOrders.length,
+      totalOrders: sellerOrders.filter((o) => o.status !== "cancelled").length,
       pendingCount,
     };
   };
 
   const getAdminMetrics = () => {
-    const gmv = orders.reduce((s, o) => s + o.subtotal, 0);
-    const platformRevenue = orders.reduce(
-      (s, o) => s + o.items.reduce((is, item) => is + item.commissionAmount, 0),
+    const activeOrders = orders.filter((o) => o.status !== "cancelled");
+    const gmv = activeOrders.reduce((s, o) => s + o.subtotal, 0);
+    const platformRevenue = activeOrders.reduce(
+      (s, o) =>
+        s +
+        o.items
+          .filter((item) => item.status !== "cancelled")
+          .reduce((is, item) => is + item.commissionAmount, 0),
       0,
     );
-    const totalPayouts = gmv - platformRevenue;
+    const totalPayouts = Math.max(0, gmv - platformRevenue);
 
     return {
       gmv,
       platformRevenue,
-      totalOrders: orders.length,
+      totalOrders: activeOrders.length,
       totalPayouts,
     };
   };
@@ -569,6 +743,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         orders,
         createOrder,
         updateOrderItemStatus,
+        cancelOrder,
         markCodPaymentCollected,
         markOrderPaid,
         getOrdersByCustomer,

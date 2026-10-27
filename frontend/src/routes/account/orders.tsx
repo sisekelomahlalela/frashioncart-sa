@@ -28,9 +28,12 @@ export const Route = createFileRoute("/account/orders")({
 
 function CustomerOrdersPage() {
   const { user } = useAuth();
-  const { getOrdersByCustomer } = useOrders();
+  const { getOrdersByCustomer, cancelOrder } = useOrders();
   const customerOrders = user ? getOrdersByCustomer(user.id) : [];
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelModalOrder, setCancelModalOrder] = useState<any | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(
     customerOrders[0]?.id || null,
   );
@@ -62,8 +65,8 @@ function CustomerOrdersPage() {
             <div className="eyebrow">Order History ({customerOrders.length})</div>
 
             {/* Filter Tabs */}
-            <div className="flex gap-2 text-xs">
-              {["all", "processing", "shipped", "delivered"].map((status) => (
+            <div className="flex flex-wrap gap-2 text-xs">
+              {["all", "processing", "shipped", "delivered", "cancelled"].map((status) => (
                 <button
                   type="button"
                   key={status}
@@ -122,11 +125,19 @@ function CustomerOrdersPage() {
                           className={`text-xs capitalize font-medium ${
                             order.paymentStatus === "paid"
                               ? "text-emerald-600 dark:text-emerald-400"
+                              : order.paymentStatus === "refunded"
+                              ? "text-purple-600 dark:text-purple-400"
+                              : order.paymentStatus === "failed"
+                              ? "text-rose-600 dark:text-rose-400"
                               : "text-amber-600 dark:text-amber-400"
                           }`}
                         >
-                          {order.paymentMethod === "cod" && order.paymentStatus === "pending"
+                          {order.paymentStatus === "refunded"
+                            ? "Refund Reconciled"
+                            : order.paymentMethod === "cod" && order.paymentStatus === "pending"
                             ? "COD · Due on delivery"
+                            : order.paymentMethod === "cod" && order.paymentStatus === "failed"
+                            ? "COD · Collection Cancelled"
                             : order.paymentStatus}
                         </div>
                       </div>
@@ -264,12 +275,26 @@ function CustomerOrdersPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-border">
-                        <Link
-                          to="/account/returns"
-                          className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground underline underline-offset-4"
-                        >
-                          <RotateCcw className="h-3 w-3" /> Return or Exchange Items
-                        </Link>
+                        <div className="flex items-center gap-4">
+                          <Link
+                            to="/account/returns"
+                            className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground underline underline-offset-4"
+                          >
+                            <RotateCcw className="h-3 w-3" /> Return or Exchange Items
+                          </Link>
+                          {order.status !== "delivered" && order.status !== "cancelled" && order.status !== "shipped" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancelModalOrder(order);
+                                setCancelReason("");
+                              }}
+                              className="text-xs uppercase tracking-widest text-rose-600 hover:text-rose-700 dark:text-rose-400 font-medium underline underline-offset-4"
+                            >
+                              Cancel Order
+                            </button>
+                          )}
+                        </div>
                         <Link
                           to="/account/invoices"
                           className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-foreground hover:opacity-75 font-medium underline underline-offset-4"
@@ -285,6 +310,55 @@ function CustomerOrdersPage() {
           )}
         </div>
       )}
+
+      {/* Cancel Order Confirmation Modal */}
+      {cancelModalOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-xl space-y-4">
+            <h3 className="font-display text-lg text-foreground">Cancel Order #{cancelModalOrder.orderNumber}</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Are you sure you want to cancel this order?
+              {cancelModalOrder.paymentMethod === "cod"
+                ? " Cash-on-delivery money collection will be revoked."
+                : ` A refund of ${formatZAR(cancelModalOrder.totalAmount)} will be reconciled to your original payment method.`}
+            </p>
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase tracking-wider text-muted-foreground block">
+                Reason for cancellation (optional)
+              </label>
+              <input
+                type="text"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="e.g., Ordered wrong size, changed mind"
+                className="w-full border border-border bg-background p-2.5 text-xs text-foreground outline-none focus:border-foreground"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setCancelModalOrder(null)}
+                className="border border-border px-4 py-2 text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                Keep Order
+              </button>
+              <button
+                type="button"
+                disabled={cancellingOrderId === cancelModalOrder.id}
+                onClick={async () => {
+                  setCancellingOrderId(cancelModalOrder.id);
+                  await cancelOrder(cancelModalOrder.id, cancelReason || "Customer cancelled order", "customer");
+                  setCancellingOrderId(null);
+                  setCancelModalOrder(null);
+                }}
+                className="bg-rose-600 px-4 py-2 text-xs uppercase tracking-wider font-semibold text-white hover:bg-rose-700"
+              >
+                {cancellingOrderId === cancelModalOrder.id ? "Cancelling..." : "Confirm Cancellation"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AccountLayout>
   );
 }
@@ -297,6 +371,8 @@ function StatusBadge({ status }: { status: string }) {
     colorClass = "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300";
   if (status === "processing" || status === "confirmed")
     colorClass = "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300";
+  if (status === "cancelled")
+    colorClass = "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300";
 
   return (
     <span

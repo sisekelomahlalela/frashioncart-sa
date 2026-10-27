@@ -84,6 +84,7 @@ type AuthContextType = {
       >
     >,
   ) => Promise<void>;
+  deleteSellerStorefront: (userId?: string) => Promise<{ ok: boolean; error?: string }>;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -648,6 +649,113 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  const deleteSellerStorefront: AuthContextType["deleteSellerStorefront"] = async (userId) => {
+    const targetId = userId || user?.id;
+    if (!targetId) return { ok: false, error: "No user specified." };
+
+    // 1. If targeting currently logged-in user, update current user state
+    if (user && user.id === targetId) {
+      updateUser((current) => {
+        const next: User = {
+          ...current,
+          role: current.role === "admin" || current.role === "super_admin" ? current.role : "customer",
+          sellerStatus: null,
+          brandStatus: null,
+          storeName: null,
+          brandName: null,
+          brandLocation: null,
+          brandTagline: null,
+          brandPublicId: null,
+          brandId: null,
+          sellerProfileId: null,
+          sellerApplicationId: null,
+          sellerApplicationStatus: null,
+          sellerApplicationNumber: null,
+          sellerApplicationActionReason: null,
+          sellerApplicationRejectionReason: null,
+          pendingSellerOnboarding: false,
+        };
+        void upsertRemoteProfile(next);
+        return next;
+      });
+    }
+
+    // 2. Update frashioncart.accounts
+    try {
+      const rawAccounts = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
+      if (rawAccounts) {
+        const accounts = JSON.parse(rawAccounts) as StoredAccount[];
+        const updated = accounts.map((acc) => {
+          if (acc.id === targetId) {
+            const nextAcc: StoredAccount = {
+              ...acc,
+              role: acc.role === "admin" || acc.role === "super_admin" ? acc.role : "customer",
+              sellerStatus: null,
+              brandStatus: null,
+              storeName: null,
+              brandName: null,
+              brandLocation: null,
+              brandTagline: null,
+              brandPublicId: null,
+              brandId: null,
+              sellerProfileId: null,
+              sellerApplicationId: null,
+              sellerApplicationStatus: null,
+              sellerApplicationNumber: null,
+              sellerApplicationActionReason: null,
+              sellerApplicationRejectionReason: null,
+              pendingSellerOnboarding: false,
+            };
+            void upsertRemoteProfile(nextAcc);
+            return nextAcc;
+          }
+          return acc;
+        });
+        localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(updated));
+      }
+    } catch (e) {
+      console.error("Failed to clean account in localStorage", e);
+    }
+
+    // 3. Remove seller application from frashioncart.local.seller-applications
+    try {
+      const rawApps = localStorage.getItem(SELLER_APPLICATIONS_KEY);
+      if (rawApps) {
+        const apps = JSON.parse(rawApps) as Record<string, any>;
+        let deleted = false;
+        for (const [profId, app] of Object.entries(apps)) {
+          if (profId === targetId || app.profile_id === targetId || app.id === targetId) {
+            delete apps[profId];
+            deleted = true;
+          }
+        }
+        if (deleted) {
+          localStorage.setItem(SELLER_APPLICATIONS_KEY, JSON.stringify(apps));
+        }
+      }
+    } catch (e) {
+      console.error("Failed to delete application in localStorage", e);
+    }
+
+    // 4. Remove brand stories for this seller
+    try {
+      const rawStories = localStorage.getItem("frashioncart.brand_stories");
+      if (rawStories) {
+        const stories = JSON.parse(rawStories) as any[];
+        const remainingStories = stories.filter((s) => s.authorId !== targetId);
+        localStorage.setItem("frashioncart.brand_stories", JSON.stringify(remainingStories));
+      }
+    } catch {}
+
+    try {
+      window.dispatchEvent(new Event("storage"));
+      window.dispatchEvent(new Event("frashioncart.seller-application-updated"));
+      window.dispatchEvent(new Event("frashioncart.storefront-deleted"));
+    } catch {}
+
+    return { ok: true };
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -664,6 +772,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updateAddress,
         setDefaultAddress,
         updateProfile,
+        deleteSellerStorefront,
       }}
     >
       {children}

@@ -11,7 +11,7 @@ import {
 import { getProductReviews, type ProductReview } from "./reviews";
 import { useEmailCentre } from "./email-store";
 import type { Product } from "./mock-data";
-import { upsertRemoteProfile } from "./supabase/service";
+import { upsertRemoteProfile, fetchRemoteReturns } from "./supabase/service";
 
 export type AdminAuditCategory =
   | "auth"
@@ -164,7 +164,8 @@ export type MarketplaceSettings = {
 };
 
 const AUDIT_STORAGE_KEY = "frashioncart.admin.audit_logs";
-const RETURNS_STORAGE_KEY = "frashioncart.admin.returns";
+const RETURNS_STORAGE_KEY = "frashioncart.returns";
+const LEGACY_RETURNS_STORAGE_KEY = "frashioncart.admin.returns";
 const PAYOUTS_STORAGE_KEY = "frashioncart.admin.payouts";
 const TICKETS_STORAGE_KEY = "frashioncart.admin.tickets";
 const STAFF_STORAGE_KEY = "frashioncart.admin.staff";
@@ -351,29 +352,105 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(seedAudit));
       }
 
-      const storedReturns = localStorage.getItem(RETURNS_STORAGE_KEY);
-      if (storedReturns) {
-        const parsed = JSON.parse(storedReturns) as ReturnRequest[];
-        const cleaned = Array.isArray(parsed)
-          ? parsed.filter(
-              (r) =>
-                r &&
-                !r.id.startsWith("ret-seed-") &&
-                !r.id.startsWith("ret_seed_") &&
-                !r.id.startsWith("ret-100") &&
-                r.id !== "ret-1001" &&
-                r.id !== "ret-1002" &&
-                r.customerId !== "cust-thandeka" &&
-                r.customerId !== "cust-lerato",
-            )
-          : [];
-        setReturnRequests(cleaned);
-        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+      const normalizeReturn = (r: any): ReturnRequest => ({
+        id: r.id,
+        orderId: r.orderId,
+        orderNumber: r.orderNumber,
+        customerId: r.customerId,
+        customerName: r.customerName || (r as any).applicantName || "Marketplace Customer",
+        customerEmail: r.customerEmail || (r as any).applicantEmail || "customer@frashioncart.co.za",
+        itemId: r.itemId || r.productId || "item-1",
+        productId: r.productId,
+        productName: r.productName,
+        brandName: r.brandName,
+        quantity: r.quantity || 1,
+        refundAmount: r.refundAmount || 0,
+        reason: r.reason || "Product return request",
+        customerNotes: r.customerNotes || r.notes,
+        status: (r.status === "declined" ? "rejected" : r.status) as ReturnStatus,
+        rejectionReason: r.rejectionReason,
+        adminNotes: r.adminNotes,
+        requestedAt: r.requestedAt || new Date().toISOString(),
+        resolvedAt: r.resolvedAt,
+        resolvedBy: r.resolvedBy,
+      });
+
+      const loadReturnsData = () => {
+        try {
+          const storedReturns = localStorage.getItem(RETURNS_STORAGE_KEY);
+          const legacyReturns = localStorage.getItem(LEGACY_RETURNS_STORAGE_KEY);
+          
+          let parsed: any[] = [];
+          if (storedReturns) {
+            try { parsed = JSON.parse(storedReturns); } catch {}
+          }
+          if (legacyReturns) {
+            try {
+              const legacyParsed = JSON.parse(legacyReturns);
+              if (Array.isArray(legacyParsed)) {
+                parsed = [...parsed, ...legacyParsed];
+              }
+            } catch {}
+          }
+
+          const seen = new Set<string>();
+          const cleaned = Array.isArray(parsed)
+            ? parsed
+                .filter(
+                  (r) =>
+                    r &&
+                    !r.id.startsWith("ret-seed-") &&
+                    !r.id.startsWith("ret_seed_") &&
+                    !r.id.startsWith("ret-100") &&
+                    r.id !== "ret-1001" &&
+                    r.id !== "ret-1002" &&
+                    r.customerId !== "cust-thandeka" &&
+                    r.customerId !== "cust-lerato",
+                )
+                .map(normalizeReturn)
+                .filter((r) => {
+                  if (seen.has(r.id)) return false;
+                  seen.add(r.id);
+                  return true;
+                })
+            : [];
+
+          setReturnRequests(cleaned);
           localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(cleaned));
+        } catch (e) {
+          console.error("Error reading return requests", e);
+          setReturnRequests([]);
         }
-      } else {
-        setReturnRequests([]);
-      }
+      };
+
+      loadReturnsData();
+
+      // Connect remote returns if Supabase is active
+      void fetchRemoteReturns().then((remote) => {
+        if (remote && remote.length > 0) {
+          setReturnRequests((prev) => {
+            const map = new Map<string, ReturnRequest>();
+            for (const r of remote) {
+              map.set(r.id, normalizeReturn(r));
+            }
+            for (const r of prev) {
+              if (!map.has(r.id)) map.set(r.id, r);
+            }
+            const merged = Array.from(map.values());
+            try {
+              localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(merged));
+            } catch {}
+            return merged;
+          });
+        }
+      });
+
+      const handleReturnSync = () => {
+        loadReturnsData();
+      };
+      window.addEventListener("storage", handleReturnSync);
+      window.addEventListener("frashioncart.return-submitted", handleReturnSync);
+      window.addEventListener("frashioncart.return-updated", handleReturnSync);
 
       const storedPayouts = localStorage.getItem(PAYOUTS_STORAGE_KEY);
       if (storedPayouts) {
@@ -732,6 +809,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       );
       try {
         localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event("storage"));
+        window.dispatchEvent(new Event("frashioncart.return-updated"));
       } catch (e) {
         console.error(e);
       }
@@ -762,6 +841,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       );
       try {
         localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event("storage"));
+        window.dispatchEvent(new Event("frashioncart.return-updated"));
       } catch (e) {
         console.error(e);
       }
@@ -792,6 +873,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       );
       try {
         localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event("storage"));
+        window.dispatchEvent(new Event("frashioncart.return-updated"));
       } catch (e) {
         console.error(e);
       }

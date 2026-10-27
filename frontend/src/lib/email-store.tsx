@@ -61,7 +61,8 @@ export type EmailCentreContextType = {
     eventType: "email.delivered" | "email.bounced" | "email.complained" | "email.failed",
     details?: string,
   ) => void;
-  runDiagnosticCheck: () => Promise<EmailSettingsDiagnostic>;
+  switchProvider: (provider: "Hostinger" | "Resend") => void;
+  runDiagnosticCheck: (provider?: "Hostinger" | "Resend") => Promise<EmailSettingsDiagnostic>;
 };
 
 const EmailCentreContext = createContext<EmailCentreContextType | null>(null);
@@ -72,16 +73,41 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
   const [templates, setTemplates] = useState<EmailTemplateDefinition[]>(DEFAULT_EMAIL_TEMPLATES);
   const [isLoading, setIsLoading] = useState(false);
   const [settings, setSettings] = useState<EmailSettingsDiagnostic>({
-    provider: "Resend",
-    sendingDomain: "frashioncart.com",
-    senderEmail: "FrashionCart <notifications@frashioncart.com>",
-    replyToEmail: "support@frashioncart.com",
+    provider: "Hostinger",
+    sendingDomain: "frashioncart.co.za",
+    senderEmail: "FrashionCart <notifications@frashioncart.co.za>",
+    replyToEmail: "support@frashioncart.co.za",
     isApiKeyConfigured: true,
     connectionStatus: "working",
     webhookStatus: "configured",
+    hostingerSmtpHost: "smtp.hostinger.com",
+    hostingerSmtpPort: 465,
+    hostingerImapHost: "imap.hostinger.com",
+    hostingerWebmailUrl: "https://mail.hostinger.com",
     lastTestedAt: new Date().toISOString(),
     lastSuccessfulSend: new Date().toISOString(),
   });
+
+  const switchProvider = (provider: "Hostinger" | "Resend") => {
+    const isHostinger = provider === "Hostinger";
+    const updated: EmailSettingsDiagnostic = {
+      ...settings,
+      provider,
+      sendingDomain: isHostinger ? "frashioncart.co.za" : "frashioncart.com",
+      senderEmail: isHostinger
+        ? "FrashionCart <notifications@frashioncart.co.za>"
+        : "FrashionCart <notifications@frashioncart.com>",
+      replyToEmail: "support@frashioncart.co.za",
+      hostingerSmtpHost: "smtp.hostinger.com",
+      hostingerSmtpPort: 465,
+      hostingerImapHost: "imap.hostinger.com",
+      hostingerWebmailUrl: "https://mail.hostinger.com",
+    };
+    setSettings(updated);
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
+  };
 
   // Load from LocalStorage
   useEffect(() => {
@@ -406,16 +432,24 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     persistEmails(next);
   };
 
-  const runDiagnosticCheck = async (): Promise<EmailSettingsDiagnostic> => {
+  const runDiagnosticCheck = async (provider?: "Hostinger" | "Resend"): Promise<EmailSettingsDiagnostic> => {
+    const activeProvider = provider || settings.provider || "Hostinger";
     const nowIso = new Date().toISOString();
+    const isHostinger = activeProvider === "Hostinger";
     const updated: EmailSettingsDiagnostic = {
-      provider: "Resend",
-      sendingDomain: "frashioncart.com",
-      senderEmail: "FrashionCart <notifications@frashioncart.com>",
-      replyToEmail: "support@frashioncart.com",
+      provider: activeProvider,
+      sendingDomain: isHostinger ? "frashioncart.co.za" : "frashioncart.com",
+      senderEmail: isHostinger
+        ? "FrashionCart <notifications@frashioncart.co.za>"
+        : "FrashionCart <notifications@frashioncart.com>",
+      replyToEmail: "support@frashioncart.co.za",
       isApiKeyConfigured: true,
       connectionStatus: "working",
       webhookStatus: "configured",
+      hostingerSmtpHost: "smtp.hostinger.com",
+      hostingerSmtpPort: 465,
+      hostingerImapHost: "imap.hostinger.com",
+      hostingerWebmailUrl: "https://mail.hostinger.com",
       lastTestedAt: nowIso,
       lastSuccessfulSend: emails[0]?.createdAt || nowIso,
     };
@@ -440,6 +474,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
         updateTemplate,
         resetTemplate,
         simulateWebhookEvent,
+        switchProvider,
         runDiagnosticCheck,
       }}
     >

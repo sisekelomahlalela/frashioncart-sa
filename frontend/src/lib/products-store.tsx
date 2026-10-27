@@ -17,7 +17,9 @@ type ProductsContextType = {
   addProduct: (p: Omit<Product, "id" | "createdAt" | "isNew"> & { ownerId: string }) => Product;
   updateProduct: (id: string, patch: Partial<Product>) => void;
   removeProduct: (id: string) => void;
+  removeProductsByBrand: (brandName: string, ownerId?: string) => void;
   decrementStock: (id: string, quantity: number) => void;
+  incrementStock: (id: string, quantity: number) => void;
 };
 
 type StoredProduct = Product & { ownerId: string };
@@ -135,6 +137,39 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     persist(userProducts.filter((p) => p.id !== id));
   };
 
+  const removeProductsByBrand: ProductsContextType["removeProductsByBrand"] = (brandName, ownerId) => {
+    const cleanBrand = brandName.trim().toLowerCase();
+    const remaining = userProducts.filter((p) => {
+      const matchBrand = p.brand && p.brand.trim().toLowerCase() === cleanBrand;
+      const matchOwner = ownerId && p.ownerId === ownerId;
+      return !matchBrand && !matchOwner;
+    });
+    persist(remaining);
+  };
+
+  const incrementStock: ProductsContextType["incrementStock"] = (id, quantity) => {
+    const isUserProduct = userProducts.some((p) => p.id === id);
+    if (isUserProduct) {
+      const target = userProducts.find((p) => p.id === id);
+      const nextStock = (target?.stock ?? 0) + quantity;
+      persist(
+        userProducts.map((p) =>
+          p.id === id ? { ...p, stock: nextStock } : p,
+        ),
+      );
+      void updateRemoteProductStock(id, nextStock);
+    } else {
+      setStockOverrides((prev) => {
+        const currentStock = prev[id] ?? (PRODUCTS.find((p) => p.id === id)?.stock ?? 10);
+        const next = { ...prev, [id]: currentStock + quantity };
+        try {
+          localStorage.setItem(OVERRIDES_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+  };
+
   const decrementStock: ProductsContextType["decrementStock"] = (id, quantity) => {
     const isUserProduct = userProducts.some((p) => p.id === id);
     if (isUserProduct) {
@@ -179,7 +214,9 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
         addProduct,
         updateProduct,
         removeProduct,
+        removeProductsByBrand,
         decrementStock,
+        incrementStock,
       }}
     >
       {children}

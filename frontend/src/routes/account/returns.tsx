@@ -23,6 +23,9 @@ export type ReturnRequest = {
   orderId: string;
   orderNumber: string;
   customerId: string;
+  customerName?: string;
+  customerEmail?: string;
+  itemId?: string;
   productId: string;
   productName: string;
   productImage: string;
@@ -32,6 +35,7 @@ export type ReturnRequest = {
   quantity: number;
   reason: string;
   notes?: string;
+  customerNotes?: string;
   status: "requested" | "approved" | "collection_scheduled" | "in_transit" | "received" | "refunded" | "declined";
   refundAmount: number;
   requestedAt: string;
@@ -54,29 +58,33 @@ function ReturnsPage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(RETURNS_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored) as ReturnRequest[];
-        const cleaned = Array.isArray(parsed)
-          ? parsed.filter(
-              (r) =>
-                r &&
-                !r.id.startsWith("ret_seed_") &&
-                r.customerId !== "cust_seed_3" &&
-                r.brandName !== "Fynn & Sons",
-            )
-          : [];
-        setReturns(cleaned);
-        if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
-          localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(cleaned));
+    const loadReturns = () => {
+      try {
+        const stored = localStorage.getItem(RETURNS_STORAGE_KEY);
+        if (stored) {
+          const parsed = JSON.parse(stored) as ReturnRequest[];
+          const cleaned = Array.isArray(parsed)
+            ? parsed.filter(
+                (r) =>
+                  r &&
+                  !r.id.startsWith("ret_seed_") &&
+                  r.customerId !== "cust_seed_3" &&
+                  r.brandName !== "Fynn & Sons",
+              )
+            : [];
+          setReturns(cleaned);
+          if (cleaned.length !== (Array.isArray(parsed) ? parsed.length : 0)) {
+            localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(cleaned));
+          }
+        } else {
+          setReturns([]);
         }
-      } else {
+      } catch {
         setReturns([]);
       }
-    } catch {
-      setReturns([]);
-    }
+    };
+
+    loadReturns();
 
     // Connect to Supabase when configured
     void fetchRemoteReturns().then((remote) => {
@@ -93,6 +101,16 @@ function ReturnsPage() {
         });
       }
     });
+
+    const handleUpdate = () => {
+      loadReturns();
+    };
+    window.addEventListener("storage", handleUpdate);
+    window.addEventListener("frashioncart.return-updated", handleUpdate);
+    return () => {
+      window.removeEventListener("storage", handleUpdate);
+      window.removeEventListener("frashioncart.return-updated", handleUpdate);
+    };
   }, []);
 
   const persistReturns = (next: ReturnRequest[]) => {
@@ -127,6 +145,9 @@ function ReturnsPage() {
       orderId: selectedOrder.id,
       orderNumber: selectedOrder.orderNumber,
       customerId: user.id,
+      customerName: user.fullName || `${user.firstName} ${user.lastName}`.trim() || user.email,
+      customerEmail: user.email,
+      itemId: selectedItem.id,
       productId: selectedItem.productId,
       productName: selectedItem.productName,
       productImage: selectedItem.productImage,
@@ -136,6 +157,7 @@ function ReturnsPage() {
       quantity: selectedItem.quantity,
       reason: returnReason,
       notes: returnNotes.trim() || undefined,
+      customerNotes: returnNotes.trim() || undefined,
       status: "requested",
       refundAmount: selectedItem.lineTotal,
       requestedAt: new Date().toISOString(),
@@ -145,6 +167,10 @@ function ReturnsPage() {
     const next = [newReturn, ...returns];
     persistReturns(next);
     void insertRemoteReturn(newReturn);
+    try {
+      window.dispatchEvent(new Event("storage"));
+      window.dispatchEvent(new Event("frashioncart.return-submitted"));
+    } catch {}
     setSaving(false);
     setShowCreateModal(false);
     setSelectedOrderId("");

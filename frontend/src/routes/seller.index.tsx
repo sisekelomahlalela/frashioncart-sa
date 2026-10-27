@@ -98,12 +98,13 @@ function slugify(s: string) {
 }
 
 function SellerDashboard() {
-  const { user, logout, updateProfile } = useAuth();
-  const { byBrandOwner, addProduct, updateProduct, removeProduct } = useProducts();
+  const { user, logout, updateProfile, deleteSellerStorefront } = useAuth();
+  const { byBrandOwner, addProduct, updateProduct, removeProduct, removeProductsByBrand } = useProducts();
   const {
     getOrdersBySeller,
     getSellerMetrics,
     updateOrderItemStatus,
+    cancelOrder,
     markCodPaymentCollected,
   } = useOrders();
   const navigate = useNavigate();
@@ -444,20 +445,28 @@ function SellerDashboard() {
                                   </span>
                                   <select
                                     value={item.status}
-                                    onChange={(e) =>
-                                      handleUpdateStatus(
-                                        order.id,
-                                        item.id,
-                                        e.target.value as OrderStatus,
-                                      )
-                                    }
-                                    className="border border-border bg-background py-1.5 px-3 text-xs uppercase tracking-wider font-medium outline-none focus:border-foreground"
+                                    disabled={order.status === "cancelled" || item.status === "cancelled"}
+                                    onChange={(e) => {
+                                      const newSt = e.target.value as OrderStatus;
+                                      if (newSt === "cancelled") {
+                                        if (confirm(`Are you sure you want to cancel ${item.productName}? This will reconcile customer payment/refund and adjust earnings.`)) {
+                                          handleUpdateStatus(order.id, item.id, "cancelled");
+                                        }
+                                      } else {
+                                        handleUpdateStatus(
+                                          order.id,
+                                          item.id,
+                                          newSt,
+                                        );
+                                      }
+                                    }}
+                                    className="border border-border bg-background py-1.5 px-3 text-xs uppercase tracking-wider font-medium outline-none focus:border-foreground disabled:opacity-50"
                                   >
-                                    <option value="confirmed">Confirmed</option>
-                                    <option value="processing">Packed / Processing</option>
-                                    <option value="shipped">Shipped</option>
-                                    <option value="delivered">Delivered</option>
-                                    <option value="cancelled">Cancelled</option>
+                                    <option value="confirmed" disabled={item.status === "delivered" || item.status === "cancelled"}>Confirmed</option>
+                                    <option value="processing" disabled={item.status === "delivered" || item.status === "cancelled"}>Packed / Processing</option>
+                                    <option value="shipped" disabled={item.status === "delivered" || item.status === "cancelled"}>Shipped</option>
+                                    <option value="delivered" disabled={item.status === "cancelled"}>Delivered</option>
+                                    <option value="cancelled" disabled={item.status === "delivered"}>Cancelled</option>
                                   </select>
                                 </div>
                               </div>
@@ -613,6 +622,11 @@ function SellerDashboard() {
                 brandLocation: user.brandLocation ?? "",
               }}
               onSave={(v) => updateProfile(v)}
+              onDeleteStorefront={async () => {
+                removeProductsByBrand(user.brandName ?? "", user.id);
+                await deleteSellerStorefront(user.id);
+                navigate({ to: "/" });
+              }}
             />
           )}
         </main>
@@ -1208,12 +1222,17 @@ function ProductsTab({
 function SettingsTab({
   initial,
   onSave,
+  onDeleteStorefront,
 }: {
   initial: { brandName: string; brandTagline: string; brandLocation: string; logoUrl?: string; bannerUrl?: string };
   onSave: (v: { brandName: string; brandTagline: string; brandLocation: string; logoUrl?: string; bannerUrl?: string }) => void;
+  onDeleteStorefront?: () => Promise<void>;
 }) {
   const [v, setV] = useState(initial);
   const [saved, setSaved] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmationInput, setDeleteConfirmationInput] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
   return (
     <>
       <div className="eyebrow mb-3">Storefront</div>
@@ -1280,6 +1299,69 @@ function SettingsTab({
           {saved ? "Saved ✓" : "Save changes"}
         </button>
       </form>
+
+      {/* Danger Zone: Storefront Deletion */}
+      <div className="max-w-xl mt-12 rounded-lg border border-rose-500/30 bg-rose-500/5 p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <AlertCircle className="h-5 w-5 text-rose-500" />
+          <h2 className="font-display text-lg text-rose-600 dark:text-rose-400">Danger Zone: Storefront Deletion</h2>
+        </div>
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          Closing and deleting your storefront will immediately delist all your catalog products, remove your designer brand profile, and revert your account to a standard customer profile.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setShowDeleteModal(true);
+            setDeleteConfirmationInput("");
+          }}
+          className="rounded border border-rose-600 bg-rose-600/10 px-4 py-2 text-xs uppercase tracking-wider font-semibold text-rose-600 hover:bg-rose-600 hover:text-white transition"
+        >
+          Delete Storefront & Close Atelier
+        </button>
+      </div>
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-2xl space-y-4">
+            <h3 className="font-display text-xl text-foreground">Confirm Storefront Deletion</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              This action is permanent and cannot be undone. To confirm deletion of <strong className="text-foreground">{v.brandName || "your storefront"}</strong>, please type <code className="font-mono font-bold text-rose-500">DELETE</code> below:
+            </p>
+            <input
+              type="text"
+              value={deleteConfirmationInput}
+              onChange={(e) => setDeleteConfirmationInput(e.target.value)}
+              placeholder="Type DELETE to confirm"
+              className="w-full border border-border bg-background p-2.5 text-xs text-foreground font-mono outline-none focus:border-rose-500"
+            />
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="border border-border px-4 py-2 text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteConfirmationInput.trim() !== "DELETE" || isDeleting}
+                onClick={async () => {
+                  if (onDeleteStorefront) {
+                    setIsDeleting(true);
+                    await onDeleteStorefront();
+                    setIsDeleting(false);
+                  }
+                }}
+                className="bg-rose-600 px-4 py-2 text-xs uppercase tracking-wider font-semibold text-white hover:bg-rose-700 disabled:opacity-40"
+              >
+                {isDeleting ? "Deleting..." : "Permanently Delete Store"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

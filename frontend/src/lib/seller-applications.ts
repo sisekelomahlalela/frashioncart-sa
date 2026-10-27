@@ -91,6 +91,7 @@ export type AdminSellerApplication = Pick<
 > & {
   personal_details?: Record<string, any>;
   business_details?: Record<string, any>;
+  documents?: SellerDocument[];
   applicantName: string;
   applicantEmail: string;
 };
@@ -162,6 +163,35 @@ function saveLocalDocument(id: string, file: File): Promise<void> {
         reject(transaction.error ?? new Error("Local document storage was interrupted."));
       };
     };
+  });
+}
+
+export function getLocalDocumentFile(id: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    try {
+      const request = indexedDB.open("frashioncart-local-files", 1);
+      request.onerror = () => resolve(null);
+      request.onsuccess = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains("seller-documents")) {
+          database.close();
+          return resolve(null);
+        }
+        const transaction = database.transaction("seller-documents", "readonly");
+        const store = transaction.objectStore("seller-documents");
+        const getReq = store.get(id);
+        getReq.onsuccess = () => {
+          database.close();
+          resolve(getReq.result || null);
+        };
+        getReq.onerror = () => {
+          database.close();
+          resolve(null);
+        };
+      };
+    } catch {
+      resolve(null);
+    }
   });
 }
 
@@ -391,6 +421,7 @@ export async function listLocalSellerApplications(): Promise<AdminSellerApplicat
       personal_details: personal,
       business_details: business,
       store_details: store,
+      documents: application.documents || [],
       action_required_reason: application.action_required_reason,
       rejection_reason: application.rejection_reason,
       created_at: application.created_at,
