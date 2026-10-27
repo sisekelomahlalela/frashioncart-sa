@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { useProducts } from "@/lib/products-store";
-import { getPublicBrands, type PublicBrand } from "@/lib/brands";
+import { getPublicBrands, slugify, type PublicBrand } from "@/lib/brands";
 import { useEffect, useState } from "react";
 import { BadgeCheck, ArrowRight, Star, Store } from "lucide-react";
 
@@ -41,11 +41,21 @@ function BrandsPage() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    void getPublicBrands()
-      .then(setBrands)
-      .catch(() => setBrands([]))
-      .finally(() => setLoaded(true));
-  }, []);
+    let cancelled = false;
+    void getPublicBrands(all)
+      .then((res) => {
+        if (!cancelled) {
+          setBrands(res);
+          setLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [all]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -91,8 +101,13 @@ function BrandsPage() {
         ) : (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {brands.map((b) => {
-              const products = all.filter((p) => p.brandSlug === b.slug);
-              const cover = products[0]?.image;
+              const products = all.filter(
+                (p) =>
+                  (p.brandSlug && p.brandSlug.toLowerCase() === b.slug.toLowerCase()) ||
+                  (p.brand && slugify(p.brand) === b.slug.toLowerCase()) ||
+                  (p.brand && p.brand.toLowerCase() === b.name.toLowerCase()),
+              );
+              const cover = b.bannerUrl || b.logoUrl || products[0]?.image;
               return (
                 <Link
                   key={b.slug + b.name}
@@ -139,7 +154,7 @@ function BrandsPage() {
 
                     {/* Stats */}
                     <div className="mt-5 grid grid-cols-3 gap-2 text-xs border-t border-border pt-4">
-                      <Stat label="Products" value={String(products.length)} />
+                      <Stat label="Products" value={String(products.length || b.productsCount || 0)} />
                       <Stat
                         label="Rating"
                         value={

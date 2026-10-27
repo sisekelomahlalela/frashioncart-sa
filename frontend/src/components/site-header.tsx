@@ -62,8 +62,14 @@ export function SiteHeader() {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    void getPublicBrands().then(setBrands);
-  }, []);
+    let cancelled = false;
+    void getPublicBrands(allProducts).then((res) => {
+      if (!cancelled) setBrands(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [allProducts]);
 
   const closeMobile = useCallback(() => {
     setMobileClosing(true);

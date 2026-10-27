@@ -3,6 +3,7 @@ import { PRODUCTS, type Product } from "./mock-data";
 import { sanitizeImageUrl } from "@shared/validation";
 import fallbackImage from "@/assets/p1.jpg";
 import { LEGACY_MOCK_PRODUCT_IDS, LEGACY_MOCK_NAMES } from "./clean-slate";
+import { slugify } from "./brands";
 import {
   fetchRemoteProducts,
   insertRemoteProduct,
@@ -350,7 +351,14 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
 
   const byBrandSlug = (slug: string) => {
     const deleted = getDeletedProductIds();
-    return all.filter((p) => !deleted.has(String(p.id)) && p.brandSlug === slug);
+    const normSlug = slug.trim().toLowerCase();
+    return all.filter((p) => {
+      if (deleted.has(String(p.id))) return false;
+      if (p.brandSlug && p.brandSlug.toLowerCase() === normSlug) return true;
+      if (p.brand && slugify(p.brand) === normSlug) return true;
+      if (p.brand && p.brand.toLowerCase() === normSlug) return true;
+      return false;
+    });
   };
 
   return (

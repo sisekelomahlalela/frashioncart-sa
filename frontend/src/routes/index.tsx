@@ -25,6 +25,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { useBrandStories, type BrandStory } from "@/lib/brand-stories-store";
+import { slugify } from "@/lib/brands";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -462,7 +463,8 @@ function Landing() {
                   labels.slice(0, 6).map((label) => (
                     <Link
                       key={label}
-                      to="/brands"
+                      to="/brand/$slug"
+                      params={{ slug: slugify(label) }}
                       className="group flex items-center justify-between border-b border-border py-3 text-sm transition-all hover:pl-1 hover:text-primary"
                     >
                       <span>{label}</span>

@@ -3,7 +3,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
 import { useProducts } from "@/lib/products-store";
-import { getPublicBrands } from "@/lib/brands";
+import { getPublicBrands, slugify, type PublicBrand } from "@/lib/brands";
 import { useEffect, useState } from "react";
 import { BadgeCheck, Star, ArrowLeft } from "lucide-react";
 
@@ -40,15 +40,47 @@ export const Route = createFileRoute("/brand/$slug")({
 
 function BrandStore() {
   const { slug } = Route.useParams();
-  const { byBrandSlug } = useProducts();
-  const [brands, setBrands] = useState<Awaited<ReturnType<typeof getPublicBrands>>>([]);
+  const { byBrandSlug, all } = useProducts();
+  const [brands, setBrands] = useState<PublicBrand[]>([]);
   const products = byBrandSlug(slug);
+
   useEffect(() => {
-    void getPublicBrands()
-      .then(setBrands)
-      .catch(() => setBrands([]));
-  }, []);
-  const brand = brands.find((entry) => entry.slug === slug);
+    let cancelled = false;
+    void getPublicBrands(all)
+      .then((res) => {
+        if (!cancelled) setBrands(res);
+      })
+      .catch(() => {
+        if (!cancelled) setBrands([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [all]);
+
+  const normalizedSlug = slug.toLowerCase();
+  let brand = brands.find(
+    (entry) =>
+      entry.slug.toLowerCase() === normalizedSlug ||
+      slugify(entry.name) === normalizedSlug ||
+      entry.name.toLowerCase() === normalizedSlug,
+  );
+
+  // Fallback: If brand not yet discovered in directory but products exist for this slug
+  if (!brand && products.length > 0) {
+    const first = products[0];
+    brand = {
+      id: first.brandSlug || normalizedSlug,
+      slug: first.brandSlug || normalizedSlug,
+      name: first.brand,
+      location: "South Africa",
+      tagline: "Independent South African designer atelier",
+      verified: true,
+      rating: first.rating || 5.0,
+      reviews: 1,
+      createdAt: first.createdAt,
+    };
+  }
 
   if (!brand) {
     return (
@@ -103,8 +135,12 @@ function BrandStore() {
 
         <header className="mt-8 border-b border-border pb-10 flex flex-col md:flex-row md:items-end md:justify-between gap-6">
           <div className="flex items-center gap-6">
-            <div className="grid h-20 w-20 place-items-center bg-secondary font-display text-3xl border border-border">
-              {brand.name[0]}
+            <div className="grid h-20 w-20 place-items-center bg-secondary font-display text-3xl border border-border overflow-hidden">
+              {brand.logoUrl ? (
+                <img src={brand.logoUrl} alt={brand.name} className="h-full w-full object-cover" />
+              ) : (
+                brand.name[0]
+              )}
             </div>
             <div>
               <div className="eyebrow mb-2">{brand.location}</div>
