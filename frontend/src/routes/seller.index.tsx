@@ -27,6 +27,7 @@ import {
   Copy,
   Truck,
   CheckCircle2,
+  AlertCircle,
   X,
   BookOpen,
 } from "lucide-react";
@@ -131,7 +132,7 @@ function SellerDashboard() {
 
   if (!user) return null;
 
-  const products = byBrandOwner(user.id, user.brandName);
+  const products = byBrandOwner(user.id, user.brandName ?? undefined);
   const sellerOrders = getOrdersBySeller(user.id, user.brandName);
   const metrics = getSellerMetrics(user.id, user.brandName);
   const verified = user.sellerStatus === "approved";

@@ -490,3 +490,7 @@ export function useEmailCentre() {
   }
   return context;
 }
+
+export function useOptionalEmailCentre() {
+  return useContext(EmailCentreContext);
+}

@@ -19,8 +19,8 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
   const [checking, setChecking] = useState(true);
 
   // Inline Login State
-  const [email, setEmail] = useState("support@frashioncart.co.za");
-  const [password, setPassword] = useState("FrashionCart@2026");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,46 +150,10 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
               </button>
             </form>
 
-            {/* Quick One-Click Provisioned Accounts */}
-            <div className="mt-6 border-t border-white/10 pt-4">
-              <div className="text-[10px] uppercase tracking-wider text-white/40 mb-2">
-                Configured Administrator Accounts:
-              </div>
-              <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail("support@frashioncart.co.za");
-                    setPassword("FrashionCart@2026");
-                  }}
-                  className="w-full flex items-center justify-between rounded border border-white/5 bg-white/[0.02] p-2 text-left text-[11px] hover:border-amber-500/30 hover:bg-white/[0.05] transition cursor-pointer"
-                >
-                  <div>
-                    <span className="font-medium text-white/90">Chief Operations Executive</span>
-                    <span className="block text-[10px] text-white/40">support@frashioncart.co.za</span>
-                  </div>
-                  <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-400 uppercase">
-                    Super Admin
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail("finance@frashioncart.co.za");
-                    setPassword("Finance@2026");
-                  }}
-                  className="w-full flex items-center justify-between rounded border border-white/5 bg-white/[0.02] p-2 text-left text-[11px] hover:border-amber-500/30 hover:bg-white/[0.05] transition cursor-pointer"
-                >
-                  <div>
-                    <span className="font-medium text-white/90">Marketplace Settlement Officer</span>
-                    <span className="block text-[10px] text-white/40">finance@frashioncart.co.za</span>
-                  </div>
-                  <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400 uppercase">
-                    Finance
-                  </span>
-                </button>
-              </div>
+            <div className="mt-6 border-t border-white/10 pt-4 text-center">
+              <p className="text-[11px] text-white/45">
+                Sign in with your provisioned <span className="text-white/70">@frashioncart.co.za</span> administrator credentials.
+              </p>
             </div>
           </div>
         </main>

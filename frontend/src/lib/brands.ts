@@ -124,7 +124,7 @@ export async function getPublicBrands(providedProducts?: Product[]): Promise<Pub
             location: p.brandLocation || "South Africa",
             tagline: p.brandTagline || "Independent South African fashion designer",
             verified: p.sellerStatus === "approved",
-            designerName: p.fullName,
+            designerName: p.fullName || undefined,
             logoUrl: p.avatarUrl || undefined,
             createdAt: p.createdAt,
           });

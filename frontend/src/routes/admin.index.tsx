@@ -15,7 +15,11 @@ import {
 } from "@/lib/admin-store";
 import { RequireAdmin } from "@/components/require-admin";
 import { Wordmark } from "@/components/wordmark";
-import { getLocalDocumentFile, type SellerDocument } from "@/lib/seller-applications";
+import {
+  getLocalDocumentFile,
+  type AdminSellerApplication,
+  type SellerDocument,
+} from "@/lib/seller-applications";
 import { printSellerApplicationPdf } from "@/lib/seller-application-pdf";
 import {
   LayoutGrid,
@@ -162,7 +166,7 @@ function AdminDashboard() {
       gmv += order.totalAmount;
       if (order.paymentStatus === "paid") {
         paidGmv += order.totalAmount;
-      } else if (order.paymentMethod === "cod" && order.paymentStatus !== "paid") {
+      } else if (order.paymentMethod === "cod") {
         codPending += order.totalAmount;
       }
       if (order.status === "refunded") {
@@ -209,7 +213,12 @@ function AdminDashboard() {
       productsCount: number;
       gmv: number;
       regNumber: string;
+      submittedCipc: string;
       taxPin: string;
+      documents: unknown[];
+      businessDetails: Record<string, unknown>;
+      personalDetails: Record<string, unknown>;
+      rawApplication?: AdminSellerApplication;
     }> = [];
 
     const seenIds = new Set<string>();
@@ -592,7 +601,7 @@ function AdminDashboard() {
                 />
                 <AdminMetricCard
                   title="Platform Commission (10%)"
-                  value={formatZAR(metrics.platformRevenue ?? metrics.platformCommission)}
+                  value={formatZAR(metrics.platformCommission)}
                   subtitle="Net FrashionCart marketplace take"
                   color="amber"
                 />

@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { calculateOrderTotals } from "@shared/constants/pricing";
-import { useEmailCentre } from "@/lib/email-store";
+import { useOptionalEmailCentre } from "@/lib/email-store";
 import { LEGACY_MOCK_PRODUCT_IDS, LEGACY_MOCK_NAMES } from "@/lib/clean-slate";
 import type { CartLine } from "@/lib/cart-store";
 import type { Address } from "@/lib/auth-store";
@@ -118,24 +118,14 @@ type OrdersContextType = {
 const OrdersContext = createContext<OrdersContextType | null>(null);
 const ORDERS_STORAGE_KEY = "frashioncart.orders";
 
-import { useProducts } from "@/lib/products-store";
+import { useOptionalProducts } from "@/lib/products-store";
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
-  const { decrementStock, incrementStock } = (() => {
-    try {
-      return useProducts();
-    } catch {
-      return { decrementStock: () => {}, incrementStock: () => {} };
-    }
-  })();
-  const emailCentre = (() => {
-    try {
-      return useEmailCentre();
-    } catch {
-      return null;
-    }
-  })();
+  const productsCtx = useOptionalProducts();
+  const decrementStock = productsCtx?.decrementStock ?? (() => {});
+  const incrementStock = productsCtx?.incrementStock ?? (() => {});
+  const emailCentre = useOptionalEmailCentre();
 
   useEffect(() => {
     try {
@@ -284,8 +274,8 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       customerEmail: input.customerEmail,
       shippingAddress: input.shippingAddress,
       paymentMethod: input.paymentMethod,
-      paymentStatus: isCod ? "pending" : "paid",
-      status: isCod ? "pending" : "confirmed",
+      paymentStatus: "pending",
+      status: "pending",
       subtotal,
       shippingFee,
       discountAmount,
@@ -294,7 +284,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       placedAt: new Date().toISOString(),
       items: orderItems.map((i) => ({
         ...i,
-        status: isCod ? "pending" : "confirmed",
+        status: "pending",
       })),
     };
 
@@ -392,53 +382,66 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const markOrderPaid: OrdersContextType["markOrderPaid"] = async (orderId, pfPaymentId) => {
-    let targetOrder: Order | undefined;
-    const nextOrders = orders.map((order) => {
-      if (order.id !== orderId) return order;
-      targetOrder = {
-        ...order,
-        paymentStatus: "paid" as PaymentStatus,
-        status: order.status === "pending" ? ("confirmed" as OrderStatus) : order.status,
-        notes: pfPaymentId
-          ? `${order.notes ? order.notes + " | " : ""}PayFast Ref: ${pfPaymentId}`
-          : order.notes,
-        items: order.items.map((item) => ({
-          ...item,
-          status: item.status === "pending" ? ("confirmed" as OrderStatus) : item.status,
-        })),
-      };
-      return targetOrder;
-    });
-    persist(nextOrders);
+  const markOrderPaid: OrdersContextType["markOrderPaid"] = useCallback(
+    async (orderId, pfPaymentId) => {
+      let targetOrder: Order | undefined;
+      setOrders((prev) => {
+        const nextOrders = prev.map((order) => {
+          if (order.id !== orderId || order.paymentStatus === "paid") return order;
+          targetOrder = {
+            ...order,
+            paymentStatus: "paid" as PaymentStatus,
+            status: order.status === "pending" ? ("confirmed" as OrderStatus) : order.status,
+            notes: pfPaymentId
+              ? `${order.notes ? order.notes + " | " : ""}PayFast Ref: ${pfPaymentId}`
+              : order.notes,
+            items: order.items.map((item) => ({
+              ...item,
+              status: item.status === "pending" ? ("confirmed" as OrderStatus) : item.status,
+            })),
+          };
+          return targetOrder;
+        });
 
-    if (targetOrder) {
-      void updateRemoteOrderStatus(orderId, {
-        status: targetOrder.status,
-        paymentStatus: "paid",
-        notes: targetOrder.notes,
+        if (targetOrder) {
+          try {
+            localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(nextOrders));
+          } catch (e) {
+            console.error("Failed to persist orders", e);
+          }
+        }
+        return targetOrder ? nextOrders : prev;
       });
-      for (const item of targetOrder.items) {
-        void updateRemoteOrderItemStatus(orderId, item.id, item.status);
+
+      if (targetOrder) {
+        void updateRemoteOrderStatus(orderId, {
+          status: targetOrder.status,
+          paymentStatus: "paid",
+          notes: targetOrder.notes,
+        });
+        for (const item of targetOrder.items) {
+          void updateRemoteOrderItemStatus(orderId, item.id, item.status);
+        }
+
+        if (emailCentre) {
+          void emailCentre.sendTransactionalEmail({
+            templateId: "payment_success",
+            to: targetOrder.customerEmail,
+            toName: targetOrder.customerName,
+            variables: {
+              customerName: targetOrder.customerName,
+              orderNumber: targetOrder.orderNumber,
+              amount: `R${targetOrder.totalAmount.toLocaleString()}`,
+              paymentMethod: targetOrder.paymentMethod.toUpperCase(),
+              paymentReference: pfPaymentId || `PF_${Date.now()}`,
+              timestamp: new Date().toLocaleString("en-ZA"),
+            },
+          });
+        }
       }
-    }
-
-    if (targetOrder && emailCentre) {
-      void emailCentre.sendTransactionalEmail({
-        templateId: "payment_success",
-        to: targetOrder.customerEmail,
-        toName: targetOrder.customerName,
-        variables: {
-          customerName: targetOrder.customerName,
-          orderNumber: targetOrder.orderNumber,
-          amount: `R${targetOrder.totalAmount.toLocaleString()}`,
-          paymentMethod: targetOrder.paymentMethod.toUpperCase(),
-          paymentReference: pfPaymentId || `PF_${Date.now()}`,
-          timestamp: new Date().toLocaleString("en-ZA"),
-        },
-      });
-    }
-  };
+    },
+    [emailCentre],
+  );
 
   const updateOrderItemStatus: OrdersContextType["updateOrderItemStatus"] = async (
     orderId,

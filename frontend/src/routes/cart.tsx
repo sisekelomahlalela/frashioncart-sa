@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { useCart } from "@/lib/cart-store";
@@ -61,6 +61,8 @@ function CartPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("payfast");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const handledReturnRef = useRef<string | null>(null);
+
   // Check for PayFast return query parameters (?payment=success&orderId=...)
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -70,16 +72,26 @@ function CartPage() {
       const orderId = urlParams.get("orderId");
 
       if (payment === "success" && orderId) {
-        void markOrderPaid(orderId);
-        setPaymentNotice("Payment verified successfully via PayFast gateway! Your order is confirmed.");
         const matched = orders.find((o) => o.id === orderId);
+        if (handledReturnRef.current !== orderId) {
+          handledReturnRef.current = orderId;
+          void markOrderPaid(orderId);
+          setPaymentNotice(
+            "Payment verified successfully via PayFast gateway! Your order is confirmed.",
+          );
+        }
         if (matched) {
           setPlacedOrder({ ...matched, paymentStatus: "paid", status: "confirmed" });
         }
-      } else if (payment === "cancelled") {
-        setPaymentNotice("Payment was cancelled at the PayFast gateway. You can retry checkout anytime.");
+      } else if (payment === "cancelled" && handledReturnRef.current !== "cancelled") {
+        handledReturnRef.current = "cancelled";
+        setPaymentNotice(
+          "Payment was cancelled at the PayFast gateway. You can retry checkout anytime.",
+        );
       }
-    } catch {}
+    } catch {
+      // Ignore malformed return query parameters
+    }
   }, [orders, markOrderPaid]);
 
   // Address state
@@ -176,23 +188,37 @@ function CartPage() {
       setCheckoutOpen(false);
       setPlacedOrder(res.order);
 
-      // If online card / PayFast gateway selected, prepare gateway payload
-      if (paymentMethod === "payfast" || paymentMethod === "card") {
+      // If online card / PayFast / Instant EFT gateway selected, prepare gateway payload via server API first
+      if (paymentMethod === "payfast" || paymentMethod === "card" || paymentMethod === "yoco") {
+        const pfRequest = {
+          orderId: res.order.id,
+          orderNumber: res.order.orderNumber,
+          amount: res.order.totalAmount,
+          customer: {
+            firstName: addressForm.fullName.split(" ")[0] || "Valued",
+            lastName: addressForm.fullName.split(" ").slice(1).join(" ") || "Client",
+            email: emailToUse,
+            phone: addressForm.phone,
+          },
+        };
         try {
-          const pf = await createPayFastPaymentPayload({
-            orderId: res.order.id,
-            orderNumber: res.order.orderNumber,
-            amount: res.order.totalAmount,
-            customer: {
-              firstName: addressForm.fullName.split(" ")[0] || "Valued",
-              lastName: addressForm.fullName.split(" ").slice(1).join(" ") || "Client",
-              email: emailToUse,
-              phone: addressForm.phone,
-            },
+          const resp = await fetch("/api/payments/payfast/checkout", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(pfRequest),
           });
-          setPayFastData(pf);
+          if (resp.ok) {
+            setPayFastData((await resp.json()) as PayFastCheckoutData);
+          } else {
+            setPayFastData(await createPayFastPaymentPayload(pfRequest));
+          }
         } catch (err) {
-          console.error("PayFast payload generation error:", err);
+          console.warn("Falling back to local PayFast payload:", err);
+          try {
+            setPayFastData(await createPayFastPaymentPayload(pfRequest));
+          } catch (fallbackErr) {
+            console.error("PayFast payload generation error:", fallbackErr);
+          }
         }
       }
     } else {
@@ -308,7 +334,9 @@ function CartPage() {
                 >
                   {placedOrder.paymentStatus === "paid"
                     ? "Paid & Verified"
-                    : "Pending Courier Settlement"}
+                    : placedOrder.paymentMethod === "cod"
+                      ? "Pending Courier Settlement"
+                      : "Awaiting Payment"}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -497,9 +525,9 @@ function CartPage() {
                       {shipping === 0 ? "Complimentary" : formatZAR(shipping)}
                     </span>
                   </div>
-                  {couponApplied && (
+                  {couponApplied && discount > 0 && (
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 text-primary">
-                      <span className="min-w-0">Promo Discount (10%)</span>
+                      <span className="min-w-0">Promo Discount ({appliedCoupon})</span>
                       <span className="whitespace-nowrap font-medium text-right">
                         −{formatZAR(discount)}
                       </span>

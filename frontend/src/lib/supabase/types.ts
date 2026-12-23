@@ -53,6 +53,7 @@ export interface Database {
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
+        Relationships: [];
       };
       seller_applications: {
         Row: {
@@ -88,6 +89,7 @@ export interface Database {
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["seller_applications"]["Insert"]>;
+        Relationships: [];
       };
       products: {
         Row: {
@@ -143,6 +145,7 @@ export interface Database {
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["products"]["Insert"]>;
+        Relationships: [];
       };
       orders: {
         Row: {
@@ -182,6 +185,7 @@ export interface Database {
           placed_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["orders"]["Insert"]>;
+        Relationships: [];
       };
       order_items: {
         Row: {
@@ -231,6 +235,7 @@ export interface Database {
           delivered_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["order_items"]["Insert"]>;
+        Relationships: [];
       };
       return_requests: {
         Row: {
@@ -276,6 +281,7 @@ export interface Database {
           waybill_number?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["return_requests"]["Insert"]>;
+        Relationships: [];
       };
       product_reviews: {
         Row: {
@@ -303,6 +309,7 @@ export interface Database {
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["product_reviews"]["Insert"]>;
+        Relationships: [];
       };
       admin_audit_logs: {
         Row: {
@@ -334,7 +341,12 @@ export interface Database {
           ip_address?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["admin_audit_logs"]["Insert"]>;
+        Relationships: [];
       };
     };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
   };
 }

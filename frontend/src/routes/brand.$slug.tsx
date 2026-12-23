@@ -42,16 +42,23 @@ function BrandStore() {
   const { slug } = Route.useParams();
   const { byBrandSlug, all } = useProducts();
   const [brands, setBrands] = useState<PublicBrand[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const products = byBrandSlug(slug);
 
   useEffect(() => {
     let cancelled = false;
     void getPublicBrands(all)
       .then((res) => {
-        if (!cancelled) setBrands(res);
+        if (!cancelled) {
+          setBrands(res);
+          setLoaded(true);
+        }
       })
       .catch(() => {
-        if (!cancelled) setBrands([]);
+        if (!cancelled) {
+          setBrands([]);
+          setLoaded(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -80,6 +87,26 @@ function BrandStore() {
       reviews: 1,
       createdAt: first.createdAt,
     };
+  }
+
+  if (!brand && !loaded) {
+    return (
+      <div className="min-h-screen bg-background">
+        <SiteHeader />
+        <div className="mx-auto max-w-[1400px] px-6 py-12 md:px-10">
+          <div className="h-4 w-24 skeleton mb-8" />
+          <div className="flex items-center gap-6 border-b border-border pb-10">
+            <div className="h-20 w-20 skeleton" />
+            <div className="space-y-3">
+              <div className="h-3 w-28 skeleton" />
+              <div className="h-10 w-64 skeleton" />
+              <div className="h-4 w-80 skeleton" />
+            </div>
+          </div>
+        </div>
+        <SiteFooter />
+      </div>
+    );
   }
 
   if (!brand) {

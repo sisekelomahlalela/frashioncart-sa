@@ -9,7 +9,7 @@ import {
   type SellerApplicationStatus,
 } from "./seller-applications";
 import { getProductReviews, type ProductReview } from "./reviews";
-import { useEmailCentre } from "./email-store";
+import { useOptionalEmailCentre } from "./email-store";
 import type { Product } from "./mock-data";
 import { upsertRemoteProfile, fetchRemoteReturns } from "./supabase/service";
 
@@ -285,13 +285,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const { user, refreshUser } = useAuth();
   const { orders } = useOrders();
   const { all: products } = useProducts();
-  const emailCentre = (() => {
-    try {
-      return useEmailCentre();
-    } catch {
-      return null;
-    }
-  })();
+  const emailCentre = useOptionalEmailCentre();
 
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
@@ -507,7 +501,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
                 s &&
                 (s.email === "support@frashioncart.co.za" ||
                   s.email === "finance@frashioncart.co.za") &&
-                s.role !== "moderator",
+                (s.role as string) !== "moderator",
             )
           : [];
         const finalStaff = validStaff.length >= 2 ? validStaff : SEED_STAFF;

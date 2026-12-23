@@ -148,46 +148,11 @@ function AdminLoginPage() {
             </button>
           </form>
 
-          {/* Quick Authorized Accounts Selector */}
-          <div className="mt-8 border-t border-white/10 pt-6">
-            <div className="flex items-center justify-between text-[11px] text-white/50 mb-3">
-              <span className="uppercase tracking-wider">Configured Administrative Roles</span>
-            </div>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail("support@frashioncart.co.za");
-                  setPassword("FrashionCart@2026");
-                }}
-                className="w-full flex items-center justify-between rounded-lg border border-white/5 bg-white/[0.03] p-2.5 text-left text-xs transition hover:border-amber-500/40 hover:bg-white/[0.06] cursor-pointer"
-              >
-                <div>
-                  <div className="font-medium text-white/90">Chief Operations Executive</div>
-                  <div className="text-[11px] text-white/40">support@frashioncart.co.za</div>
-                </div>
-                <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-400 uppercase tracking-wider">
-                  Super Admin
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail("finance@frashioncart.co.za");
-                  setPassword("Finance@2026");
-                }}
-                className="w-full flex items-center justify-between rounded-lg border border-white/5 bg-white/[0.03] p-2.5 text-left text-xs transition hover:border-amber-500/40 hover:bg-white/[0.06] cursor-pointer"
-              >
-                <div>
-                  <div className="font-medium text-white/90">Marketplace Settlement Officer</div>
-                  <div className="text-[11px] text-white/40">finance@frashioncart.co.za</div>
-                </div>
-                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400 uppercase tracking-wider">
-                  Finance
-                </span>
-              </button>
-            </div>
+          {/* Security Notice */}
+          <div className="mt-8 border-t border-white/10 pt-5 text-center">
+            <p className="text-[11px] text-white/45 leading-relaxed">
+              Sign in with your provisioned <span className="text-white/70">@frashioncart.co.za</span> administrator credentials.
+            </p>
           </div>
         </div>
 

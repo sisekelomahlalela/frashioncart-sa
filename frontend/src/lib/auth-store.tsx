@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { getSupabase } from "./supabase/client";
 import { fetchRemoteProfiles, upsertRemoteProfile } from "./supabase/service";
 
 export type Role = "customer" | "seller" | "brand" | "admin" | "super_admin";
@@ -84,6 +85,7 @@ type AuthContextType = {
       >
     >,
   ) => Promise<void>;
+  updatePassword: (newPassword: string, currentPassword?: string) => Promise<AuthResult>;
   deleteSellerStorefront: (userId?: string) => Promise<{ ok: boolean; error?: string }>;
 };
 
@@ -351,13 +353,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const account = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
 
       if (!account) {
-        // Fallback: check if profile exists in Supabase cloud database
-        const remoteProfiles = await fetchRemoteProfiles();
-        const remoteUser = remoteProfiles?.find((p) => p.email.toLowerCase() === cleanEmail);
-        if (remoteUser) {
-          persistUser(remoteUser);
-          setUser(remoteUser);
-          return { ok: true };
+        // When Supabase Auth is configured, authenticate credentials via Supabase before hydrating profile
+        const sb = getSupabase();
+        if (sb) {
+          const { data: authData, error: authErr } = await sb.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
+          if (!authErr && authData.user) {
+            const remoteProfiles = await fetchRemoteProfiles();
+            const remoteUser = remoteProfiles?.find(
+              (p) => p.id === authData.user.id || p.email.toLowerCase() === cleanEmail,
+            );
+            if (remoteUser) {
+              persistUser(remoteUser);
+              setUser(remoteUser);
+              return { ok: true };
+            }
+          }
         }
 
         return {
@@ -366,7 +379,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      if (account.password && account.password !== password) {
+      if (!account.password || account.password !== password) {
         return {
           ok: false,
           error: "Incorrect password. Please verify your credentials and try again.",
@@ -464,11 +477,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      if (password.length < 6) {
-        return {
-          ok: false,
-          error: "Invalid credentials: Password must be at least 6 characters.",
-        };
+      const accounts = readStoredAccounts();
+      const matchingAccount = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
+      if (matchingAccount) {
+        if (!matchingAccount.password || matchingAccount.password !== password) {
+          return {
+            ok: false,
+            error: "Invalid administrator password. Please verify your credentials and try again.",
+          };
+        }
+      } else {
+        const sb = getSupabase();
+        if (sb) {
+          const { error: sbErr } = await sb.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
+          if (sbErr) {
+            return {
+              ok: false,
+              error: "Invalid administrator credentials.",
+            };
+          }
+        } else {
+          return {
+            ok: false,
+            error: "Administrator account is not provisioned locally.",
+          };
+        }
       }
 
       const role: Role = isKnownStaff ? isKnownStaff.role : "super_admin";
@@ -550,11 +586,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           status: string;
           action_required_reason?: string | null;
           rejection_reason?: string | null;
-          store_details?: { store_name?: string };
+          store_details?: { store_name?: string; brand_name?: string };
         }
       >;
       const application = applications[current.id];
       const isApproved = application?.status === "approved";
+      const approvedBrandName =
+        application?.store_details?.brand_name ||
+        application?.store_details?.store_name ||
+        current.brandName ||
+        current.storeName ||
+        "My Atelier";
       const next: User = application
         ? {
             ...current,
@@ -569,7 +611,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                   role: "seller" as Role,
                   sellerStatus: "approved",
                   brandStatus: "approved" as BrandStatus,
-                  storeName: application.store_details?.store_name || current.storeName || "My Atelier",
+                  storeName: approvedBrandName,
+                  brandName: approvedBrandName,
                 }
               : {}),
           }
@@ -647,6 +690,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void upsertRemoteProfile(next);
       return next;
     });
+  };
+
+  const updatePassword = async (
+    newPassword: string,
+    currentPassword?: string,
+  ): Promise<AuthResult> => {
+    if (!user) {
+      return { ok: false, error: "You must be signed in to update your password." };
+    }
+    if (!newPassword || newPassword.length < 8) {
+      return { ok: false, error: "New password must be at least 8 characters long." };
+    }
+
+    const accounts = readStoredAccounts();
+    const accountIdx = accounts.findIndex(
+      (a) => a.id === user.id || a.email.toLowerCase() === user.email.toLowerCase(),
+    );
+
+    if (accountIdx >= 0) {
+      const existing = accounts[accountIdx];
+      if (existing.password && currentPassword !== undefined && existing.password !== currentPassword) {
+        return { ok: false, error: "Current password is incorrect." };
+      }
+      const updatedAccounts = accounts.map((acc, idx) =>
+        idx === accountIdx ? { ...acc, password: newPassword } : acc,
+      );
+      persistAccounts(updatedAccounts);
+    }
+
+    const sb = getSupabase();
+    if (sb) {
+      const { error } = await sb.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+    }
+
+    return { ok: true };
   };
 
   const deleteSellerStorefront: AuthContextType["deleteSellerStorefront"] = async (userId) => {
@@ -772,6 +853,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updateAddress,
         setDefaultAddress,
         updateProfile,
+        updatePassword,
         deleteSellerStorefront,
       }}
     >

@@ -58,7 +58,7 @@ function SecurityPage() {
 
     setUpdatingPassword(true);
     try {
-      const res = await updatePassword(newPassword);
+      const res = await updatePassword(newPassword, currentPassword);
       if (res.ok) {
         setPasswordMessage({
           type: "success",
@@ -109,16 +109,16 @@ function SecurityPage() {
       orderHistory: userOrders.map((o) => ({
         orderId: o.id,
         orderNumber: o.orderNumber,
-        placedAt: o.createdAt,
+        placedAt: o.placedAt,
         status: o.status,
         paymentStatus: o.paymentStatus,
         paymentMethod: o.paymentMethod,
         currency: "ZAR",
-        totalAmount: o.total,
+        totalAmount: o.totalAmount,
         itemCount: o.items.length,
         items: o.items.map((i) => ({
           productId: i.productId,
-          title: i.title,
+          title: i.productName,
           brandName: i.brandName,
           size: i.size,
           quantity: i.quantity,

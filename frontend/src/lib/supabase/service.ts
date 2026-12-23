@@ -324,7 +324,7 @@ export async function updateRemoteOrderItemStatus(
   if (!sb) return false;
 
   try {
-    const patch: Record<string, unknown> = { status };
+    const patch: Database["public"]["Tables"]["order_items"]["Update"] = { status };
     if (status === "shipped") {
       patch.shipped_at = new Date().toISOString();
       if (tracking?.carrier) patch.carrier = tracking.carrier;
@@ -353,7 +353,7 @@ export async function updateRemoteOrderStatus(
   if (!sb) return false;
 
   try {
-    const updatePayload: Record<string, unknown> = {};
+    const updatePayload: Database["public"]["Tables"]["orders"]["Update"] = {};
     if (patch.status) updatePayload.status = patch.status;
     if (patch.paymentStatus) updatePayload.payment_status = patch.paymentStatus;
     if (patch.notes !== undefined) updatePayload.notes = patch.notes;
@@ -700,7 +700,7 @@ export async function updateRemoteSellerApplicationStatus(
   if (!sb) return false;
 
   try {
-    const patch: Record<string, any> = {
+    const patch: Database["public"]["Tables"]["seller_applications"]["Update"] = {
       status,
       updated_at: new Date().toISOString(),
     };

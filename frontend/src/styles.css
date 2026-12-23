@@ -244,10 +244,10 @@ a.bg-foreground {
 .border-foreground {
   border-color: var(--color-primary);
 }
-.hover\\:bg-foreground:hover {
+.hover\:bg-foreground:hover {
   background-color: var(--surface-inverse);
 }
-.hover\\:border-foreground:hover {
+.hover\:border-foreground:hover {
   border-color: var(--color-primary);
 }
 [class~="text-background/40"] {

@@ -20,6 +20,8 @@ import { AdminProvider } from "@/lib/admin-store";
 import { EmailCentreProvider } from "@/lib/email-store";
 import { BrandStoriesProvider } from "@/lib/brand-stories-store";
 import { autoExecuteCleanSlateMigration } from "@/lib/clean-slate";
+import { isMaintenanceModeEnabled } from "@/lib/maintenance";
+import { Wordmark } from "@/components/wordmark";
 
 // Run clean slate migration on client load
 if (typeof window !== "undefined") {
@@ -266,11 +268,52 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+function MaintenanceScreen() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
+      <div className="w-full max-w-lg rounded-lg border border-border bg-card p-8 text-center shadow-xl">
+        <div className="mb-5 flex justify-center">
+          <Wordmark size="lg" showLogo={false} />
+        </div>
+        <div className="eyebrow mb-4 inline-block rounded-full border border-primary/40 px-3 py-1 text-primary">
+          Scheduled Maintenance
+        </div>
+        <h1 className="font-display text-4xl font-medium">We&apos;ll be right back.</h1>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          FrashionCart S.A. is currently offline while we perform essential updates and repairs
+          across our storefront, seller tools, and checkout systems.
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Thank you for your patience — we&apos;re working to restore full service shortly.
+        </p>
+        <div className="mt-6 border-t border-border pt-4 text-xs text-muted-foreground">
+          Need urgent assistance? Contact{" "}
+          <a
+            href="mailto:support@frashioncart.com"
+            className="border-b border-primary/50 text-primary hover:border-primary"
+          >
+            support@frashioncart.com
+          </a>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 function RootComponent() {
   if (typeof window !== "undefined") {
     autoExecuteCleanSlateMigration();
   }
   const { queryClient } = Route.useRouteContext();
+  if (isMaintenanceModeEnabled()) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <MaintenanceScreen />
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>

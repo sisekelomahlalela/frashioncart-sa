@@ -2,6 +2,11 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import {
+  createMaintenanceResponse,
+  isMaintenanceAssetPath,
+  isMaintenanceModeEnabled,
+} from "./lib/maintenance";
 import { handleServerApiRequest } from "./server/api";
 
 type ServerEntry = {
@@ -65,6 +70,10 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+      if (isMaintenanceModeEnabled() && !isMaintenanceAssetPath(url.pathname)) {
+        return addSecurityHeaders(createMaintenanceResponse(url.pathname));
+      }
+
       const apiResponse = await handleServerApiRequest(request, url);
       if (apiResponse) {
         return addSecurityHeaders(apiResponse);

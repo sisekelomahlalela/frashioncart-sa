@@ -36,7 +36,7 @@ export type ReturnRequest = {
   reason: string;
   notes?: string;
   customerNotes?: string;
-  status: "requested" | "approved" | "collection_scheduled" | "in_transit" | "received" | "refunded" | "declined";
+  status: "requested" | "approved" | "collection_scheduled" | "in_transit" | "received" | "refunded" | "declined" | "rejected";
   refundAmount: number;
   requestedAt: string;
   courier?: string;
@@ -434,7 +434,7 @@ function ReturnStatusBadge({ status }: { status: ReturnRequest["status"] }) {
     colorClass = "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300";
   if (status === "requested" || status === "in_transit")
     colorClass = "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300";
-  if (status === "declined")
+  if (status === "declined" || status === "rejected")
     colorClass = "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300";
 
   return (

@@ -15,7 +15,7 @@ import { useProducts } from "@/lib/products-store";
 import { X, SlidersHorizontal, Search, RotateCcw, ShoppingBag } from "lucide-react";
 
 export const Route = createFileRoute("/shop")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { q?: string } => ({
     q: typeof search.q === "string" ? search.q : typeof search.search === "string" ? search.search : undefined,
   }),
   head: () => ({

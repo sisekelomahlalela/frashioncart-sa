@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProducts } from "./products-store";
 import { priceAfterDiscount, type Product } from "./mock-data";
 
@@ -49,6 +49,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const { all } = useProducts();
   const [items, setItems] = useState<CartItem[]>([]);
   const [saved, setSaved] = useState<CartItem[]>([]);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -58,9 +59,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (s) setSaved(JSON.parse(s));
     } catch {
       // Browser storage can be unavailable; an empty cart is still usable.
+    } finally {
+      hydratedRef.current = true;
     }
   }, []);
   useEffect(() => {
+    if (!hydratedRef.current) return;
     try {
       localStorage.setItem(CART_KEY, JSON.stringify(items));
     } catch {
@@ -68,6 +72,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items]);
   useEffect(() => {
+    if (!hydratedRef.current) return;
     try {
       localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
     } catch {
@@ -126,7 +131,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const detailed = items.map(toLine).filter((x): x is CartLine => x !== null);
   const savedDetailed = saved.map(toLine).filter((x): x is CartLine => x !== null);
 
-  const count = items.reduce((s, i) => s + i.qty, 0);
+  const count = detailed.reduce((s, i) => s + i.qty, 0);
   const savedCount = saved.length;
   const subtotal = detailed.reduce((s, x) => s + x.unitPrice * x.qty, 0);
   const platformFee = 0; // 10% is deducted from the brand, not added to customer
