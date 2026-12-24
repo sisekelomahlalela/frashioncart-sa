@@ -80,15 +80,23 @@ export function renderMaintenancePage(): string {
         box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
       }
       .brand {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 1.75rem;
-        font-weight: 600;
-        letter-spacing: -0.01em;
+        display: flex;
+        justify-content: center;
         margin-bottom: 1.25rem;
       }
-      .sa-s { color: var(--sa-green); }
-      .sa-dot { color: var(--sa-gold); }
-      .sa-a { color: var(--sa-red); }
+      .brand-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.95);
+        border-radius: 0.375rem;
+        padding: 0.375rem 0.75rem;
+      }
+      .brand-badge img {
+        height: 3rem;
+        width: auto;
+        display: block;
+      }
       .eyebrow {
         display: inline-block;
         font-size: 0.7rem;
@@ -130,7 +138,9 @@ export function renderMaintenancePage(): string {
   <body>
     <main class="card" role="main">
       <div class="brand">
-        FrashionCart <span class="sa-s">S</span><span class="sa-dot">.</span><span class="sa-a">A</span>
+        <span class="brand-badge">
+          <img src="/images/logos/brand-mark-transparent.png" alt="FrashionCart" />
+        </span>
       </div>
       <div class="eyebrow">Scheduled Maintenance</div>
       <h1>We'll be right back.</h1>

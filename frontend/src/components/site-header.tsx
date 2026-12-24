@@ -222,6 +222,7 @@ export function SiteHeader() {
 
             <Link
               to="/"
+              aria-label="FrashionCart home"
               className="shrink min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 py-1"
             >
               <Wordmark size="responsive" />

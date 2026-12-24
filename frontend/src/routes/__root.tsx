@@ -158,6 +158,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       links: [
         { rel: "stylesheet", href: appCss },
         { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+        {
+          rel: "icon",
+          href: "/images/logos/browser-favicon_16x16.png",
+          type: "image/png",
+          sizes: "16x16",
+        },
+        {
+          rel: "icon",
+          href: "/images/logos/desktop-favicon_32x32.png",
+          type: "image/png",
+          sizes: "32x32",
+        },
+        {
+          rel: "apple-touch-icon",
+          href: "/images/logos/app-icon_1024x1024.png",
+          sizes: "1024x1024",
+        },
         { rel: "canonical", href: "https://frashioncart.com" },
         { rel: "alternate", hrefLang: "en-za", href: "https://frashioncart.com" },
         { rel: "alternate", hrefLang: "x-default", href: "https://frashioncart.com" },
@@ -273,7 +290,7 @@ function MaintenanceScreen() {
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
       <div className="w-full max-w-lg rounded-lg border border-border bg-card p-8 text-center shadow-xl">
         <div className="mb-5 flex justify-center">
-          <Wordmark size="lg" showLogo={false} />
+          <Wordmark size="lg" />
         </div>
         <div className="eyebrow mb-4 inline-block rounded-full border border-primary/40 px-3 py-1 text-primary">
           Scheduled Maintenance

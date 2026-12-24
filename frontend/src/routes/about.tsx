@@ -59,8 +59,8 @@ function About() {
               <div className="relative overflow-hidden rounded-sm border border-border bg-card p-6 shadow-xl max-w-sm w-full text-center">
                 <img
                   src="/images/brand-logo-full.jpg"
-                  alt="FrashionCart S.A. Official Crest"
-                  className="mx-auto h-64 w-auto object-contain rounded-xs drop-shadow-md"
+                  alt="FrashionCart Official Logo"
+                  className="mx-auto w-full max-h-48 object-contain rounded-xs bg-white p-4 drop-shadow-md"
                 />
                 <div className="mt-6 border-t border-border pt-4">
                   <div className="font-display text-xl font-semibold tracking-wide">

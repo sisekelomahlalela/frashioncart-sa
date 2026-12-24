@@ -60,8 +60,12 @@ function AdminLoginPage() {
       <div className="w-full max-w-md">
         {/* Header Branding */}
         <div className="text-center mb-8">
-          <Link to="/" className="inline-block transition-opacity hover:opacity-90">
-            <Wordmark size="md" />
+          <Link
+            to="/"
+            aria-label="FrashionCart home"
+            className="inline-block transition-opacity hover:opacity-90"
+          >
+            <Wordmark size="md" surface="dark" />
           </Link>
           <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-amber-500/20 bg-amber-500/10 px-3 py-1 text-[11px] font-medium tracking-widest uppercase text-amber-400">
             <ShieldCheck className="h-3.5 w-3.5" /> Operations & Governance Portal

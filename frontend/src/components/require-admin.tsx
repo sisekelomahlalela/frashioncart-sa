@@ -62,8 +62,8 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-screen bg-[#0d0d0d] flex flex-col justify-between text-white selection:bg-amber-500/30 selection:text-amber-200 px-4 py-8">
         <header className="border-b border-white/10 pb-4 max-w-4xl mx-auto w-full flex items-center justify-between">
-          <Link to="/">
-            <Wordmark size="sm" />
+          <Link to="/" aria-label="FrashionCart home">
+            <Wordmark size="sm" surface="dark" />
           </Link>
           <Link to="/" className="text-xs text-white/50 hover:text-white transition">
             Storefront

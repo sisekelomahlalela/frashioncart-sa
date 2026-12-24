@@ -446,8 +446,8 @@ function AdminDashboard() {
         {/* Sidebar Navigation */}
         <aside className="border-r border-white/10 bg-[#121212] p-5 flex flex-col justify-between">
           <div>
-            <Link to="/" className="block mb-4">
-              <Wordmark size="sm" />
+            <Link to="/" aria-label="FrashionCart home" className="block mb-4 w-fit">
+              <Wordmark size="sm" surface="dark" />
             </Link>
 
             {/* Admin Badge */}

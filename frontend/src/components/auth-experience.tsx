@@ -110,8 +110,8 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/20 md:bg-gradient-to-b md:from-black/35 md:via-black/15 md:to-black/65" />
         <div className="relative z-10 flex h-full flex-col justify-between p-5 sm:p-8 md:p-10 lg:p-14">
-          <Link to="/" aria-label="FrashionCart home" className="w-fit text-background">
-            <Wordmark size="md" className="text-background" />
+          <Link to="/" aria-label="FrashionCart home" className="w-fit">
+            <Wordmark size="md" surface="dark" />
           </Link>
           <div className="max-w-md">
             <p className="eyebrow mb-2 text-white/70">Independent fashion, considered</p>

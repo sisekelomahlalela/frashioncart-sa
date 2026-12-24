@@ -277,7 +277,7 @@ export function printSellerApplicationPdf(application: SellerApplication | null,
   <div class="container">
     <div class="header">
       <div class="header-brand">
-        <img src="${window.location.origin}/images/brand-logo-full.jpg" alt="FrashionCart S.A." class="header-logo" />
+        <img src="${window.location.origin}/images/brand-logo-icon.jpg" alt="FrashionCart" class="header-logo" />
         <div>
           <h1 class="brand-title">FRASHIONCART S.A.</h1>
           <div class="subtitle">Multi-Vendor Marketplace · South Africa</div>
