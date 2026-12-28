@@ -4,7 +4,7 @@
  * Flip `DEFAULT_MAINTENANCE_MODE` to `false` (or set `MAINTENANCE_MODE=false` /
  * `VITE_MAINTENANCE_MODE=false`) when the site is ready to reopen to the public.
  */
-export const DEFAULT_MAINTENANCE_MODE = true;
+export const DEFAULT_MAINTENANCE_MODE = false;
 
 function parseBooleanFlag(value: string | undefined): boolean | undefined {
   if (value === undefined) return undefined;

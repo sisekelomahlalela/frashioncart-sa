@@ -18,10 +18,10 @@ describe("Maintenance mode", () => {
     }
   });
 
-  it("defaults to enabled when no override env var is set", () => {
+  it("defaults to disabled when no override env var is set", () => {
     delete process.env.MAINTENANCE_MODE;
-    expect(DEFAULT_MAINTENANCE_MODE).toBe(true);
-    expect(isMaintenanceModeEnabled()).toBe(true);
+    expect(DEFAULT_MAINTENANCE_MODE).toBe(false);
+    expect(isMaintenanceModeEnabled()).toBe(false);
   });
 
   it("supports MAINTENANCE_MODE environment overrides", () => {
