@@ -22,7 +22,7 @@ export function EmailOverview({
   onNavigate: (tab: "overview" | "compose" | "templates" | "activity" | "transactional" | "settings") => void;
   onInspectEmail: (emailId: string) => void;
 }) {
-  const { emails, settings } = useEmailCentre();
+  const { emails, templates, settings } = useEmailCentre();
   const [dateRange, setDateRange] = useState<"all" | "today" | "7days" | "30days">("all");
 
   const filteredEmails = useMemo(() => {
@@ -67,7 +67,24 @@ export function EmailOverview({
           </div>
           <h2 className="text-xl font-bold text-white mt-1">Email Centre Dashboard</h2>
           <p className="text-xs text-white/60">
-            Real-time delivery performance for <span className="text-amber-400 font-mono">frashioncart.com</span> via Resend.
+            Real-time delivery performance for{" "}
+            <span className="text-amber-400 font-mono">{settings.sendingDomain}</span> via{" "}
+            <span className="text-white font-medium">{settings.provider}</span>{" "}
+            <span
+              className={`ml-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                settings.connectionStatus === "working"
+                  ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                  : settings.connectionStatus === "failed"
+                    ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                    : "bg-white/5 text-white/50 border border-white/10"
+              }`}
+            >
+              {settings.connectionStatus === "working"
+                ? "Gateway Connected"
+                : settings.connectionStatus === "failed"
+                  ? "Gateway Needs Attention"
+                  : "Not Tested"}
+            </span>
           </p>
         </div>
 
@@ -134,7 +151,7 @@ export function EmailOverview({
             <CheckCircle2 className="h-3.5 w-3.5 text-blue-400" />
           </div>
           <div className="mt-2 text-2xl font-bold text-blue-400 font-mono">{stats.accepted}</div>
-          <div className="text-[10px] text-blue-400/60 mt-1">Queued at Resend</div>
+          <div className="text-[10px] text-blue-400/60 mt-1">Queued at {settings.provider}</div>
         </div>
 
         {/* Bounced */}
@@ -199,7 +216,7 @@ export function EmailOverview({
             <ArrowUpRight className="h-4 w-4 text-white/40 group-hover:text-emerald-400 transition-colors" />
           </div>
           <h3 className="text-sm font-semibold text-white mt-3 group-hover:text-emerald-400 transition-colors">
-            Branded Email Templates (22)
+            Branded Email Templates ({templates.length})
           </h3>
           <p className="text-xs text-white/60 mt-1">
             Inspect, customize copy, preview luxury layouts, and publish revisions.
@@ -217,7 +234,7 @@ export function EmailOverview({
             <ArrowUpRight className="h-4 w-4 text-white/40 group-hover:text-purple-400 transition-colors" />
           </div>
           <h3 className="text-sm font-semibold text-white mt-3 group-hover:text-purple-400 transition-colors">
-            Resend & Webhook Diagnostics
+            {settings.provider} &amp; Gateway Diagnostics
           </h3>
           <p className="text-xs text-white/60 mt-1">
             Verify domain records, test API connection, and inspect webhook endpoints.

@@ -29,7 +29,7 @@ export function EmailCentre() {
   const [selectedComposeTemplate, setSelectedComposeTemplate] = useState<string | undefined>(undefined);
   const [inspectedEmailId, setInspectedEmailId] = useState<string | null>(null);
 
-  const { emails } = useEmailCentre();
+  const { emails, templates } = useEmailCentre();
 
   const handleInspectEmail = (emailId: string) => {
     setInspectedEmailId(emailId);
@@ -54,7 +54,7 @@ export function EmailCentre() {
         {[
           { key: "overview", label: "Overview", icon: LayoutGrid },
           { key: "compose", label: "Compose Email", icon: Send },
-          { key: "templates", label: "Email Templates (22)", icon: FileText },
+          { key: "templates", label: `Email Templates (${templates.length})`, icon: FileText },
           {
             key: "activity",
             label: "Email Activity",

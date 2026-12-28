@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useEmailCentre } from "@/lib/email-store";
 import type { EmailCategory, EmailTemplateDefinition } from "@shared/types/email";
-import { renderEmailTemplate, type TemplateVariables } from "@backend/email/templates";
+import { DEFAULT_EMAIL_TEMPLATES, renderEmailTemplate, type TemplateVariables } from "@backend/email/templates";
 import {
   FileText,
   Search,
@@ -26,7 +26,7 @@ export function EmailTemplates({
 }: {
   onSelectForCompose: (templateId: string) => void;
 }) {
-  const { templates, updateTemplate, resetTemplate, sendTestEmail } = useEmailCentre();
+  const { templates, settings, updateTemplate, resetTemplate, sendTestEmail } = useEmailCentre();
 
   const [activeCategory, setActiveCategory] = useState<EmailCategory | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -35,8 +35,9 @@ export function EmailTemplates({
   // Form states inside editor
   const [editSubject, setEditSubject] = useState("");
   const [editBody, setEditBody] = useState("");
-  const [testRecipient, setTestRecipient] = useState("support@frashioncart.com");
-  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [testRecipient, setTestRecipient] = useState(settings.replyToEmail || "support@frashioncart.com");
+  const [sendingTest, setSendingTest] = useState(false);
+  const [editorFeedback, setEditorFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const filteredTemplates = useMemo(() => {
     return templates.filter((tpl) => {
@@ -57,7 +58,7 @@ export function EmailTemplates({
     setEditingTemplate(tpl);
     setEditSubject(tpl.subject);
     setEditBody(tpl.defaultBody);
-    setSaveSuccessMsg(null);
+    setEditorFeedback(null);
   };
 
   const handleSave = () => {
@@ -66,20 +67,32 @@ export function EmailTemplates({
       subject: editSubject,
       defaultBody: editBody,
     });
-    setSaveSuccessMsg("Template version updated and published.");
-    setTimeout(() => setSaveSuccessMsg(null), 3000);
+    setEditingTemplate((prev) =>
+      prev
+        ? {
+            ...prev,
+            subject: editSubject,
+            defaultBody: editBody,
+            version: prev.version + 1,
+            updatedAt: new Date().toISOString(),
+          }
+        : null,
+    );
+    setEditorFeedback({ type: "success", message: "Template version updated and published." });
+    setTimeout(() => setEditorFeedback(null), 3000);
   };
 
   const handleReset = () => {
     if (!editingTemplate) return;
     resetTemplate(editingTemplate.id);
-    const original = templates.find((t) => t.id === editingTemplate.id);
+    const original = DEFAULT_EMAIL_TEMPLATES.find((t) => t.id === editingTemplate.id);
     if (original) {
       setEditSubject(original.subject);
       setEditBody(original.defaultBody);
+      setEditingTemplate({ ...original, version: editingTemplate.version + 1 });
     }
-    setSaveSuccessMsg("Reset to factory system template.");
-    setTimeout(() => setSaveSuccessMsg(null), 3000);
+    setEditorFeedback({ type: "success", message: "Reset to factory system template." });
+    setTimeout(() => setEditorFeedback(null), 3000);
   };
 
   // Preview computation in editor
@@ -155,7 +168,7 @@ export function EmailTemplates({
           </div>
           <h2 className="text-xl font-bold text-white mt-1">Branded Email Templates</h2>
           <p className="text-xs text-white/60">
-            22 system-approved luxury transactional and administrative templates.
+            {templates.length} system-approved luxury transactional and administrative templates.
           </p>
         </div>
 
@@ -177,7 +190,7 @@ export function EmailTemplates({
       <div className="flex flex-wrap gap-2 border-b border-white/5 pb-2 text-xs">
         {(
           [
-            { id: "all", label: "All Templates (22)" },
+            { id: "all", label: `All Templates (${templates.length})` },
             { id: "customer", label: "Customer & Auth" },
             { id: "order", label: "Orders & Fulfillment" },
             { id: "seller", label: "Sellers & Designers" },
@@ -187,7 +200,7 @@ export function EmailTemplates({
         ).map(({ id, label }) => (
           <button
             key={id}
-            onClick={() => setActiveCategory(id as any)}
+            onClick={() => setActiveCategory(id)}
             className={`rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
               activeCategory === id
                 ? "bg-amber-500 text-black font-semibold shadow-xs"
@@ -294,11 +307,17 @@ export function EmailTemplates({
               </button>
             </div>
 
-            {/* Success Alert */}
-            {saveSuccessMsg && (
-              <div className="bg-emerald-500/10 border-b border-emerald-500/20 px-6 py-2 text-xs font-semibold text-emerald-300 flex items-center gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {saveSuccessMsg}
+            {/* Feedback Alert */}
+            {editorFeedback && (
+              <div
+                className={`border-b px-6 py-2 text-xs font-semibold flex items-center gap-2 ${
+                  editorFeedback.type === "success"
+                    ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-300"
+                    : "bg-rose-500/10 border-rose-500/20 text-rose-300"
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                {editorFeedback.message}
               </div>
             )}
 
@@ -364,17 +383,30 @@ export function EmailTemplates({
                     />
                     <button
                       type="button"
+                      disabled={sendingTest || !testRecipient.trim()}
                       onClick={async () => {
-                        await sendTestEmail({
-                          to: testRecipient,
+                        setSendingTest(true);
+                        setEditorFeedback(null);
+                        const res = await sendTestEmail({
+                          to: testRecipient.trim(),
                           templateId: editingTemplate.id,
                         });
-                        setSaveSuccessMsg(`Test email sent to ${testRecipient}.`);
-                        setTimeout(() => setSaveSuccessMsg(null), 3500);
+                        setSendingTest(false);
+                        if (res.ok) {
+                          setEditorFeedback({
+                            type: "success",
+                            message: `Test email accepted by ${settings.provider} for ${testRecipient}.`,
+                          });
+                        } else {
+                          setEditorFeedback({
+                            type: "error",
+                            message: res.error || "Failed to send test email.",
+                          });
+                        }
                       }}
-                      className="rounded bg-amber-500/20 border border-amber-500/40 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/30 transition-colors cursor-pointer"
+                      className="rounded bg-amber-500/20 border border-amber-500/40 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/30 disabled:opacity-40 transition-colors cursor-pointer"
                     >
-                      Send Test
+                      {sendingTest ? "Sending..." : "Send Test"}
                     </button>
                   </div>
                 </div>

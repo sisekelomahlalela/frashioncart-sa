@@ -3,8 +3,8 @@ import { useEmailCentre } from "@/lib/email-store";
 import {
   Zap,
   CheckCircle2,
+  AlertTriangle,
   Send,
-  Sparkles,
   Truck,
   RotateCcw,
   Building2,
@@ -19,9 +19,15 @@ export function EmailTransactional({
 }: {
   onViewActivity: (emailId?: string) => void;
 }) {
-  const { sendTestEmail } = useEmailCentre();
+  const { sendTestEmail, settings } = useEmailCentre();
   const [activeDispatch, setActiveDispatch] = useState<string | null>(null);
-  const [successToast, setSuccessToast] = useState<{ name: string; emailId: string } | null>(null);
+  const [testRecipientOverride, setTestRecipientOverride] = useState(settings.replyToEmail || "");
+  const [dispatchFeedback, setDispatchFeedback] = useState<{
+    type: "success" | "error";
+    name: string;
+    message: string;
+    emailId?: string;
+  } | null>(null);
 
   const transactionalHooks = [
     {
@@ -117,48 +123,86 @@ export function EmailTransactional({
   ];
 
   const triggerWorkflow = async (hook: (typeof transactionalHooks)[0]) => {
+    const targetRecipient = testRecipientOverride.trim() || hook.sampleRecipient;
     setActiveDispatch(hook.id);
+    setDispatchFeedback(null);
     const res = await sendTestEmail({
-      to: hook.sampleRecipient,
+      to: targetRecipient,
       templateId: hook.id,
     });
     setActiveDispatch(null);
 
     if (res.ok) {
-      setSuccessToast({ name: hook.title, emailId: res.id });
-      setTimeout(() => setSuccessToast(null), 4000);
+      setDispatchFeedback({
+        type: "success",
+        name: hook.title,
+        message: `Triggered "${hook.title}" to ${targetRecipient}.`,
+        emailId: res.id,
+      });
+      setTimeout(() => setDispatchFeedback(null), 5000);
+    } else {
+      setDispatchFeedback({
+        type: "error",
+        name: hook.title,
+        message: res.error || `Failed to trigger "${hook.title}".`,
+      });
     }
   };
 
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="border-b border-white/10 pb-4">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-amber-400">
-          <Zap className="h-3.5 w-3.5" />
-          Automated Marketplace Triggers
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-amber-400">
+            <Zap className="h-3.5 w-3.5" />
+            Automated Marketplace Triggers
+          </div>
+          <h2 className="text-xl font-bold text-white mt-1">Transactional Notifications</h2>
+          <p className="text-xs text-white/60">
+            Event-driven email workflows connected directly to marketplace business logic.
+          </p>
         </div>
-        <h2 className="text-xl font-bold text-white mt-1">Transactional Notifications</h2>
-        <p className="text-xs text-white/60">
-          Event-driven email workflows connected directly to marketplace business logic.
-        </p>
+
+        <div className="w-full sm:w-72">
+          <label className="block text-[10px] uppercase tracking-wider text-white/50 mb-1">
+            Test Recipient Email
+          </label>
+          <input
+            type="email"
+            value={testRecipientOverride}
+            onChange={(e) => setTestRecipientOverride(e.target.value)}
+            placeholder="recipient@domain.co.za"
+            className="w-full rounded-lg border border-white/10 bg-[#161616] px-3 py-1.5 text-xs text-white placeholder:text-white/30 focus:border-amber-400 focus:outline-none"
+          />
+        </div>
       </div>
 
-      {/* Toast Alert */}
-      {successToast && (
-        <div className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300">
+      {/* Feedback Alert */}
+      {dispatchFeedback && (
+        <div
+          className={`flex items-center justify-between rounded-lg border p-4 text-xs ${
+            dispatchFeedback.type === "success"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+              : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>
-              Successfully triggered <strong>{successToast.name}</strong>. Recorded in Activity Log.
-            </span>
+            {dispatchFeedback.type === "success" ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+            )}
+            <span>{dispatchFeedback.message}</span>
           </div>
-          <button
-            onClick={() => onViewActivity(successToast.emailId)}
-            className="text-emerald-400 underline font-semibold hover:text-emerald-300 cursor-pointer"
-          >
-            Inspect in Activity &rarr;
-          </button>
+          {dispatchFeedback.emailId && (
+            <button
+              onClick={() => onViewActivity(dispatchFeedback.emailId)}
+              className="text-emerald-400 underline font-semibold hover:text-emerald-300 cursor-pointer shrink-0 ml-3"
+            >
+              Inspect in Activity &rarr;
+            </button>
+          )}
         </div>
       )}
 
@@ -193,8 +237,8 @@ export function EmailTransactional({
               </div>
 
               <div className="mt-5 border-t border-white/10 pt-3 flex items-center justify-between">
-                <span className="text-[10px] text-white/40 font-mono truncate max-w-[130px]">
-                  {hook.sampleRecipient}
+                <span className="text-[10px] text-white/40 font-mono truncate max-w-[140px]">
+                  {testRecipientOverride.trim() || hook.sampleRecipient}
                 </span>
 
                 <button

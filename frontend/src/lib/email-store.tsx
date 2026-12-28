@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type {
   EmailCategory,
   EmailDeliveryEvent,
@@ -7,7 +7,11 @@ import type {
   EmailStatus,
   EmailTemplateDefinition,
 } from "@shared/types/email";
-import { DEFAULT_EMAIL_TEMPLATES, renderEmailTemplate, type TemplateVariables } from "@backend/email/templates";
+import {
+  DEFAULT_EMAIL_TEMPLATES,
+  renderEmailTemplate,
+  type TemplateVariables,
+} from "@backend/email/templates";
 import { useAuth } from "./auth-store";
 
 const EMAILS_STORAGE_KEY = "frashioncart.admin.emails";
@@ -33,28 +37,32 @@ export type EmailCentreContextType = {
     subject: string;
     html: string;
     text?: string;
+    replyTo?: string;
     templateId?: string;
     category?: EmailCategory;
     metadata?: Record<string, unknown>;
     isTest?: boolean;
-  }) => Promise<{ ok: true; id: string; providerMessageId?: string } | { ok: false; error: string }>;
+  }) => Promise<
+    { ok: true; id: string; providerMessageId?: string } | { ok: false; error: string }
+  >;
   sendTestEmail: (params: {
     to: string;
     templateId: string;
     variables?: TemplateVariables;
-  }) => Promise<{ ok: true; id: string; providerMessageId?: string } | { ok: false; error: string }>;
+  }) => Promise<
+    { ok: true; id: string; providerMessageId?: string } | { ok: false; error: string }
+  >;
   sendTransactionalEmail: (params: {
     to: string;
     toName?: string;
     templateId: string;
     variables: TemplateVariables;
     metadata?: Record<string, unknown>;
-  }) => Promise<{ ok: true; id: string; providerMessageId?: string } | { ok: false; error: string }>;
+  }) => Promise<
+    { ok: true; id: string; providerMessageId?: string } | { ok: false; error: string }
+  >;
   retryEmail: (emailId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
-  updateTemplate: (
-    id: string,
-    updates: { subject?: string; defaultBody?: string },
-  ) => void;
+  updateTemplate: (id: string, updates: { subject?: string; defaultBody?: string }) => void;
   resetTemplate: (id: string) => void;
   simulateWebhookEvent: (
     emailId: string,
@@ -67,60 +75,192 @@ export type EmailCentreContextType = {
 
 const EmailCentreContext = createContext<EmailCentreContextType | null>(null);
 
+type DiagnosticApiResponse = {
+  ok?: boolean;
+  activeProvider?: "Hostinger" | "Resend";
+  isConfigured?: boolean;
+  message?: string;
+  senderAddress?: string;
+  replyToAddress?: string;
+  domain?: string;
+  webhookConfigured?: boolean;
+  error?: string;
+  providers?: {
+    hostinger?: {
+      smtpHost?: string;
+      smtpPort?: number;
+      webmailUrl?: string;
+    };
+  };
+};
+
+type SendApiResponse = {
+  ok?: boolean;
+  provider?: "Hostinger" | "Resend";
+  providerMessageId?: string;
+  status?: EmailStatus;
+  from?: string;
+  replyTo?: string;
+  error?: string;
+  message?: string;
+};
+
+function mergeTemplatesWithDefaults(stored: unknown): EmailTemplateDefinition[] {
+  if (!Array.isArray(stored)) return DEFAULT_EMAIL_TEMPLATES;
+  const storedById = new Map<string, EmailTemplateDefinition>();
+  for (const item of stored) {
+    if (
+      item &&
+      typeof item === "object" &&
+      typeof (item as EmailTemplateDefinition).id === "string"
+    ) {
+      storedById.set((item as EmailTemplateDefinition).id, item as EmailTemplateDefinition);
+    }
+  }
+  return DEFAULT_EMAIL_TEMPLATES.map((def) => {
+    const override = storedById.get(def.id);
+    if (!override) return def;
+    return {
+      ...def,
+      subject: typeof override.subject === "string" ? override.subject : def.subject,
+      defaultBody:
+        typeof override.defaultBody === "string" ? override.defaultBody : def.defaultBody,
+      version: typeof override.version === "number" ? override.version : def.version,
+      updatedAt: typeof override.updatedAt === "string" ? override.updatedAt : def.updatedAt,
+      updatedBy: typeof override.updatedBy === "string" ? override.updatedBy : def.updatedBy,
+    };
+  });
+}
+
+function getDefaultSettings(provider: "Hostinger" | "Resend" = "Resend"): EmailSettingsDiagnostic {
+  const isHostinger = provider === "Hostinger";
+  return {
+    provider,
+    sendingDomain: "frashioncart.com",
+    senderEmail: isHostinger
+      ? "FrashionCart <frashioncart@frashioncart.com>"
+      : "FrashionCart <notifications@frashioncart.com>",
+    replyToEmail: isHostinger ? "frashioncart@frashioncart.com" : "support@frashioncart.com",
+    isApiKeyConfigured: false,
+    connectionStatus: "not_tested",
+    webhookStatus: "not_configured",
+    hostingerSmtpHost: "smtp.hostinger.com",
+    hostingerSmtpPort: 465,
+    hostingerImapHost: "imap.hostinger.com",
+    hostingerWebmailUrl: "https://mail.hostinger.com",
+  };
+}
+
 export function EmailCentreProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [emails, setEmails] = useState<EmailRecord[]>([]);
   const [templates, setTemplates] = useState<EmailTemplateDefinition[]>(DEFAULT_EMAIL_TEMPLATES);
   const [isLoading, setIsLoading] = useState(false);
-  const [settings, setSettings] = useState<EmailSettingsDiagnostic>({
-    provider: "Hostinger",
-    sendingDomain: "frashioncart.co.za",
-    senderEmail: "FrashionCart <notifications@frashioncart.co.za>",
-    replyToEmail: "support@frashioncart.co.za",
-    isApiKeyConfigured: true,
-    connectionStatus: "working",
-    webhookStatus: "configured",
-    hostingerSmtpHost: "smtp.hostinger.com",
-    hostingerSmtpPort: 465,
-    hostingerImapHost: "imap.hostinger.com",
-    hostingerWebmailUrl: "https://mail.hostinger.com",
-    lastTestedAt: new Date().toISOString(),
-    lastSuccessfulSend: new Date().toISOString(),
-  });
+  const [settings, setSettings] = useState<EmailSettingsDiagnostic>(() =>
+    getDefaultSettings("Resend"),
+  );
+
+  const persistSettings = useCallback((next: EmailSettingsDiagnostic) => {
+    setSettings(next);
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const runDiagnosticCheck = useCallback(
+    async (provider?: "Hostinger" | "Resend"): Promise<EmailSettingsDiagnostic> => {
+      const query = provider ? `?provider=${encodeURIComponent(provider)}` : "";
+      const nowIso = new Date().toISOString();
+
+      try {
+        const response = await fetch(`/api/admin/email/diagnostic${query}`, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        const data = (await response.json().catch(() => ({}))) as DiagnosticApiResponse;
+
+        if (!data.activeProvider) {
+          const fallbackProvider = provider || settings.provider;
+          const errMessage =
+            data.message || data.error || `Diagnostic endpoint returned HTTP ${response.status}.`;
+          const failed: EmailSettingsDiagnostic = {
+            ...getDefaultSettings(fallbackProvider),
+            ...settings,
+            provider: fallbackProvider,
+            isApiKeyConfigured: false,
+            connectionStatus: "failed",
+            lastTestedAt: nowIso,
+            lastError: errMessage,
+          };
+          persistSettings(failed);
+          return failed;
+        }
+
+        const activeProvider = data.activeProvider;
+        const hostingerInfo = data.providers?.hostinger;
+        const updated: EmailSettingsDiagnostic = {
+          provider: activeProvider,
+          sendingDomain: data.domain || "frashioncart.com",
+          senderEmail:
+            data.senderAddress ||
+            (activeProvider === "Hostinger"
+              ? "FrashionCart <frashioncart@frashioncart.com>"
+              : "FrashionCart <notifications@frashioncart.com>"),
+          replyToEmail: data.replyToAddress || "support@frashioncart.com",
+          isApiKeyConfigured: Boolean(data.isConfigured),
+          connectionStatus: data.ok ? "working" : "failed",
+          webhookStatus: data.webhookConfigured ? "configured" : "not_configured",
+          hostingerSmtpHost: hostingerInfo?.smtpHost || "smtp.hostinger.com",
+          hostingerSmtpPort: hostingerInfo?.smtpPort || 465,
+          hostingerImapHost: "imap.hostinger.com",
+          hostingerWebmailUrl: hostingerInfo?.webmailUrl || "https://mail.hostinger.com",
+          lastTestedAt: nowIso,
+          lastSuccessfulSend: settings.lastSuccessfulSend,
+          lastError: data.ok ? undefined : data.message || "Email provider connection failed.",
+        };
+        persistSettings(updated);
+        return updated;
+      } catch (err) {
+        const fallbackProvider = provider || settings.provider;
+        const errMessage =
+          err instanceof Error ? err.message : "Could not reach /api/admin/email/diagnostic.";
+        const failed: EmailSettingsDiagnostic = {
+          ...getDefaultSettings(fallbackProvider),
+          ...settings,
+          provider: fallbackProvider,
+          connectionStatus: "failed",
+          lastTestedAt: nowIso,
+          lastError: errMessage,
+        };
+        persistSettings(failed);
+        return failed;
+      }
+    },
+    [persistSettings, settings],
+  );
 
   const switchProvider = (provider: "Hostinger" | "Resend") => {
-    const isHostinger = provider === "Hostinger";
     const updated: EmailSettingsDiagnostic = {
-      ...settings,
-      provider,
-      sendingDomain: isHostinger ? "frashioncart.co.za" : "frashioncart.com",
-      senderEmail: isHostinger
-        ? "FrashionCart <notifications@frashioncart.co.za>"
-        : "FrashionCart <notifications@frashioncart.com>",
-      replyToEmail: "support@frashioncart.co.za",
-      hostingerSmtpHost: "smtp.hostinger.com",
-      hostingerSmtpPort: 465,
-      hostingerImapHost: "imap.hostinger.com",
-      hostingerWebmailUrl: "https://mail.hostinger.com",
+      ...getDefaultSettings(provider),
+      lastSuccessfulSend: settings.lastSuccessfulSend,
+      webhookStatus: settings.webhookStatus,
     };
-    setSettings(updated);
-    try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(updated));
-    } catch {}
+    persistSettings(updated);
+    void runDiagnosticCheck(provider);
   };
 
-  // Load from LocalStorage
+  // Load persisted logs, templates, settings, and verify real server gateway status
   useEffect(() => {
+    let savedProvider: "Hostinger" | "Resend" | undefined;
     try {
       const storedEmails = localStorage.getItem(EMAILS_STORAGE_KEY);
       if (storedEmails) {
         const parsed = JSON.parse(storedEmails) as EmailRecord[];
         const cleaned = Array.isArray(parsed)
           ? parsed.filter(
-              (e) =>
-                e &&
-                !e.id.startsWith("seed-email-") &&
-                !e.id.startsWith("email_seed_"),
+              (e) => e && !e.id.startsWith("seed-email-") && !e.id.startsWith("email_seed_"),
             )
           : [];
         setEmails(cleaned);
@@ -133,17 +273,59 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
 
       const storedTemplates = localStorage.getItem(TEMPLATES_STORAGE_KEY);
       if (storedTemplates) {
-        setTemplates(JSON.parse(storedTemplates));
+        setTemplates(mergeTemplatesWithDefaults(JSON.parse(storedTemplates)));
       }
 
       const storedSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (storedSettings) {
-        setSettings((prev) => ({ ...prev, ...JSON.parse(storedSettings) }));
+        const parsedSettings = JSON.parse(storedSettings) as Partial<EmailSettingsDiagnostic>;
+        if (parsedSettings.provider === "Hostinger" || parsedSettings.provider === "Resend") {
+          savedProvider = parsedSettings.provider;
+        }
+        setSettings((prev) => ({ ...prev, ...parsedSettings }));
       }
     } catch (e) {
       console.error("Failed to load email centre records from local storage", e);
       setEmails([]);
     }
+
+    // Run real diagnostic check on mount without mocking "working"
+    void fetch(`/api/admin/email/diagnostic${savedProvider ? `?provider=${savedProvider}` : ""}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as DiagnosticApiResponse;
+        if (!data.activeProvider) return;
+        const activeProvider = data.activeProvider;
+        const hostingerInfo = data.providers?.hostinger;
+        setSettings((prev) => {
+          const next: EmailSettingsDiagnostic = {
+            ...prev,
+            provider: activeProvider,
+            sendingDomain: data.domain || prev.sendingDomain,
+            senderEmail: data.senderAddress || prev.senderEmail,
+            replyToEmail: data.replyToAddress || prev.replyToEmail,
+            isApiKeyConfigured: Boolean(data.isConfigured),
+            connectionStatus: data.ok ? "working" : "failed",
+            webhookStatus: data.webhookConfigured ? "configured" : "not_configured",
+            hostingerSmtpHost: hostingerInfo?.smtpHost || prev.hostingerSmtpHost,
+            hostingerSmtpPort: hostingerInfo?.smtpPort || prev.hostingerSmtpPort,
+            hostingerWebmailUrl: hostingerInfo?.webmailUrl || prev.hostingerWebmailUrl,
+            lastTestedAt: new Date().toISOString(),
+            lastError: data.ok ? undefined : data.message,
+          };
+          try {
+            localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        // Ignore silent mount network failures; explicit diagnostic check handles error state
+      });
   }, []);
 
   const persistEmails = (next: EmailRecord[]) => {
@@ -164,6 +346,57 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const dispatchViaServerApi = async (payload: {
+    provider: "Hostinger" | "Resend";
+    to: string;
+    toName?: string;
+    subject: string;
+    html: string;
+    text?: string;
+    replyTo?: string;
+    isTest?: boolean;
+    templateId?: string;
+    idempotencyKey?: string;
+  }): Promise<
+    | {
+        ok: true;
+        provider: "Hostinger" | "Resend";
+        providerMessageId: string;
+        from: string;
+        replyTo: string;
+      }
+    | { ok: false; provider: "Hostinger" | "Resend"; error: string }
+  > => {
+    try {
+      const response = await fetch("/api/admin/email/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await response.json().catch(() => ({}))) as SendApiResponse;
+
+      if (response.ok && data.ok && data.providerMessageId) {
+        return {
+          ok: true,
+          provider: data.provider || payload.provider,
+          providerMessageId: data.providerMessageId,
+          from: data.from || settings.senderEmail,
+          replyTo: data.replyTo || payload.replyTo || settings.replyToEmail,
+        };
+      }
+
+      const errMsg =
+        data.error || data.message || `Email server rejected dispatch (HTTP ${response.status}).`;
+      return { ok: false, provider: data.provider || payload.provider, error: errMsg };
+    } catch (err) {
+      return {
+        ok: false,
+        provider: payload.provider,
+        error: err instanceof Error ? err.message : "Network error reaching email dispatch API.",
+      };
+    }
+  };
+
   const sendAdminEmail: EmailCentreContextType["sendAdminEmail"] = async (params) => {
     setIsLoading(true);
 
@@ -179,68 +412,137 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     }
 
     const emailId = `em_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const providerMessageId = `resend_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const idempotencyKey = `${emailId}`;
     const nowIso = new Date().toISOString();
-
     const matchedTemplate = templates.find((t) => t.id === params.templateId);
+    const activeProvider = settings.provider;
 
-    const newRecord: EmailRecord = {
-      id: emailId,
-      providerMessageId,
+    const requestedEvent: EmailDeliveryEvent = {
+      id: `ev_${Date.now()}_1`,
+      type: "email.requested",
+      timestamp: nowIso,
+      details: `Email requested by ${user?.email || "Admin"} via ${activeProvider}.`,
+    };
+
+    const dispatchResult = await dispatchViaServerApi({
+      provider: activeProvider,
       to: params.to.trim(),
       toName: params.toName,
-      from: "FrashionCart <notifications@frashioncart.com>",
-      replyTo: "support@frashioncart.com",
+      subject: params.subject.trim(),
+      html: params.html,
+      text: params.text,
+      replyTo: params.replyTo || settings.replyToEmail,
+      isTest: params.isTest,
+      templateId: params.templateId,
+      idempotencyKey,
+    });
+
+    const completedIso = new Date().toISOString();
+
+    if (dispatchResult.ok) {
+      const newRecord: EmailRecord = {
+        id: emailId,
+        providerMessageId: dispatchResult.providerMessageId,
+        to: params.to.trim(),
+        toName: params.toName,
+        from: dispatchResult.from,
+        replyTo: dispatchResult.replyTo,
+        subject: params.subject.trim(),
+        html: params.html,
+        text: params.text,
+        templateId: params.templateId,
+        templateName: matchedTemplate?.name,
+        category: params.category || "custom",
+        status: "accepted",
+        idempotencyKey,
+        createdAt: nowIso,
+        isTest: params.isTest,
+        metadata: { ...params.metadata, provider: dispatchResult.provider },
+        events: [
+          requestedEvent,
+          {
+            id: `ev_${Date.now()}_2`,
+            type: "email.sent",
+            timestamp: completedIso,
+            details: `Accepted by ${dispatchResult.provider} gateway (ID: ${dispatchResult.providerMessageId}).`,
+            providerEventId: dispatchResult.providerMessageId,
+          },
+        ],
+      };
+
+      setEmails((prev) => {
+        const next = [newRecord, ...prev];
+        try {
+          localStorage.setItem(EMAILS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+
+      persistSettings({
+        ...settings,
+        provider: dispatchResult.provider,
+        senderEmail: dispatchResult.from,
+        replyToEmail: dispatchResult.replyTo,
+        isApiKeyConfigured: true,
+        connectionStatus: "working",
+        lastSuccessfulSend: completedIso,
+        lastTestedAt: completedIso,
+        lastError: undefined,
+      });
+
+      setIsLoading(false);
+      return { ok: true, id: emailId, providerMessageId: dispatchResult.providerMessageId };
+    }
+
+    const failedRecord: EmailRecord = {
+      id: emailId,
+      to: params.to.trim(),
+      toName: params.toName,
+      from: settings.senderEmail,
+      replyTo: params.replyTo || settings.replyToEmail,
       subject: params.subject.trim(),
       html: params.html,
       text: params.text,
       templateId: params.templateId,
       templateName: matchedTemplate?.name,
       category: params.category || "custom",
-      status: "delivered", // Simulated immediate delivery success for browser preview
+      status: "failed",
+      failureReason: dispatchResult.error,
+      idempotencyKey,
       createdAt: nowIso,
-      deliveredAt: nowIso,
       isTest: params.isTest,
-      metadata: params.metadata,
+      metadata: { ...params.metadata, provider: dispatchResult.provider },
       events: [
-        {
-          id: `ev_${Date.now()}_1`,
-          type: "email.requested",
-          timestamp: nowIso,
-          details: `Email requested by administrator (${user?.email || "Admin"}).`,
-        },
+        requestedEvent,
         {
           id: `ev_${Date.now()}_2`,
-          type: "email.sent",
-          timestamp: nowIso,
-          details: `Accepted by Resend gateway (ID: ${providerMessageId}).`,
-        },
-        {
-          id: `ev_${Date.now()}_3`,
-          type: "email.delivered",
-          timestamp: nowIso,
-          details: `Delivered to recipient mail exchanger for ${params.to}.`,
+          type: "email.failed",
+          timestamp: completedIso,
+          details: dispatchResult.error,
         },
       ],
     };
 
-    const next = [newRecord, ...emails];
-    persistEmails(next);
-
-    setSettings((prev) => {
-      const updated = {
-        ...prev,
-        lastSuccessfulSend: nowIso,
-        lastTestedAt: nowIso,
-      };
+    setEmails((prev) => {
+      const next = [failedRecord, ...prev];
       try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(updated));
-      } catch {}
-      return updated;
+        localStorage.setItem(EMAILS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+
+    persistSettings({
+      ...settings,
+      lastTestedAt: completedIso,
+      lastError: dispatchResult.error,
     });
 
     setIsLoading(false);
-    return { ok: true, id: emailId, providerMessageId };
+    return { ok: false, error: dispatchResult.error };
   };
 
   const sendTestEmail: EmailCentreContextType["sendTestEmail"] = async (params) => {
@@ -308,7 +610,9 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const sendTransactionalEmail: EmailCentreContextType["sendTransactionalEmail"] = async (params) => {
+  const sendTransactionalEmail: EmailCentreContextType["sendTransactionalEmail"] = async (
+    params,
+  ) => {
     const template = templates.find((t) => t.id === params.templateId);
     if (!template) {
       return { ok: false, error: `Transactional template "${params.templateId}" not found.` };
@@ -332,26 +636,71 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     const record = emails.find((e) => e.id === emailId);
     if (!record) return { ok: false, error: "Email record not found." };
 
+    setIsLoading(true);
     const nowIso = new Date().toISOString();
-    const updatedEvents: EmailDeliveryEvent[] = [
+    const retryKey = `${record.id}_retry_${(record.retriesCount || 0) + 1}`;
+
+    const dispatchResult = await dispatchViaServerApi({
+      provider: settings.provider,
+      to: record.to,
+      toName: record.toName,
+      subject: record.subject,
+      html: record.html,
+      text: record.text,
+      replyTo: record.replyTo,
+      isTest: record.isTest,
+      templateId: record.templateId,
+      idempotencyKey: retryKey,
+    });
+
+    const completedIso = new Date().toISOString();
+    const requestEvent: EmailDeliveryEvent = {
+      id: `ev_retry_${Date.now()}`,
+      type: "email.requested",
+      timestamp: nowIso,
+      details: `Administrator triggered manual retry via ${settings.provider}.`,
+    };
+
+    if (dispatchResult.ok) {
+      const updatedEvents: EmailDeliveryEvent[] = [
+        ...record.events,
+        requestEvent,
+        {
+          id: `ev_retry_sent_${Date.now()}`,
+          type: "email.sent",
+          timestamp: completedIso,
+          details: `Accepted by ${dispatchResult.provider} gateway on retry (ID: ${dispatchResult.providerMessageId}).`,
+          providerEventId: dispatchResult.providerMessageId,
+        },
+      ];
+
+      const next = emails.map((e) =>
+        e.id === emailId
+          ? {
+              ...e,
+              providerMessageId: dispatchResult.providerMessageId,
+              from: dispatchResult.from,
+              status: "accepted" as EmailStatus,
+              failureReason: undefined,
+              retriesCount: (e.retriesCount || 0) + 1,
+              events: updatedEvents,
+            }
+          : e,
+      );
+
+      persistEmails(next);
+      setIsLoading(false);
+      return { ok: true };
+    }
+
+    const failedEvents: EmailDeliveryEvent[] = [
       ...record.events,
+      requestEvent,
       {
-        id: `ev_retry_${Date.now()}`,
-        type: "email.requested",
-        timestamp: nowIso,
-        details: "Administrator triggered manual retry.",
-      },
-      {
-        id: `ev_retry_sent_${Date.now()}`,
-        type: "email.sent",
-        timestamp: nowIso,
-        details: "Re-submitted to Resend gateway.",
-      },
-      {
-        id: `ev_retry_del_${Date.now()}`,
-        type: "email.delivered",
-        timestamp: nowIso,
-        details: "Delivered to destination server on retry.",
+        id: `ev_retry_fail_${Date.now()}`,
+        type: "email.failed",
+        timestamp: completedIso,
+        details: dispatchResult.error,
       },
     ];
 
@@ -359,17 +708,17 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       e.id === emailId
         ? {
             ...e,
-            status: "delivered" as EmailStatus,
-            failureReason: undefined,
-            deliveredAt: nowIso,
+            status: "failed" as EmailStatus,
+            failureReason: dispatchResult.error,
             retriesCount: (e.retriesCount || 0) + 1,
-            events: updatedEvents,
+            events: failedEvents,
           }
         : e,
     );
 
     persistEmails(next);
-    return { ok: true };
+    setIsLoading(false);
+    return { ok: false, error: dispatchResult.error };
   };
 
   const updateTemplate: EmailCentreContextType["updateTemplate"] = (id, updates) => {
@@ -390,7 +739,9 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
   const resetTemplate: EmailCentreContextType["resetTemplate"] = (id) => {
     const defaultTpl = DEFAULT_EMAIL_TEMPLATES.find((t) => t.id === id);
     if (!defaultTpl) return;
-    const next = templates.map((t) => (t.id === id ? { ...defaultTpl, version: t.version + 1 } : t));
+    const next = templates.map((t) =>
+      t.id === id ? { ...defaultTpl, version: t.version + 1 } : t,
+    );
     persistTemplates(next);
   };
 
@@ -413,7 +764,10 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       return {
         ...e,
         status: newStatus,
-        failureReason: eventType === "email.bounced" ? details || "Mailbox unavailable" : e.failureReason,
+        failureReason:
+          eventType === "email.bounced" || eventType === "email.failed"
+            ? details || "Mailbox unavailable"
+            : e.failureReason,
         bouncedAt: eventType === "email.bounced" ? nowIso : e.bouncedAt,
         deliveredAt: eventType === "email.delivered" ? nowIso : e.deliveredAt,
         events: [
@@ -422,7 +776,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
             id: `ev_webhook_${Date.now()}`,
             type: eventType,
             timestamp: nowIso,
-            details: details || `Resend Webhook received: ${eventType}`,
+            details: details || `Simulated webhook received: ${eventType}`,
             providerEventId: `evt_${Math.random().toString(36).slice(2, 9)}`,
           },
         ],
@@ -430,34 +784,6 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     });
 
     persistEmails(next);
-  };
-
-  const runDiagnosticCheck = async (provider?: "Hostinger" | "Resend"): Promise<EmailSettingsDiagnostic> => {
-    const activeProvider = provider || settings.provider || "Hostinger";
-    const nowIso = new Date().toISOString();
-    const isHostinger = activeProvider === "Hostinger";
-    const updated: EmailSettingsDiagnostic = {
-      provider: activeProvider,
-      sendingDomain: isHostinger ? "frashioncart.co.za" : "frashioncart.com",
-      senderEmail: isHostinger
-        ? "FrashionCart <notifications@frashioncart.co.za>"
-        : "FrashionCart <notifications@frashioncart.com>",
-      replyToEmail: "support@frashioncart.co.za",
-      isApiKeyConfigured: true,
-      connectionStatus: "working",
-      webhookStatus: "configured",
-      hostingerSmtpHost: "smtp.hostinger.com",
-      hostingerSmtpPort: 465,
-      hostingerImapHost: "imap.hostinger.com",
-      hostingerWebmailUrl: "https://mail.hostinger.com",
-      lastTestedAt: nowIso,
-      lastSuccessfulSend: emails[0]?.createdAt || nowIso,
-    };
-    setSettings(updated);
-    try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(updated));
-    } catch {}
-    return updated;
   };
 
   return (

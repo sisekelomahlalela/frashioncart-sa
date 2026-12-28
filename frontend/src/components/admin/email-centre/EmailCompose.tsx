@@ -24,7 +24,7 @@ export function EmailCompose({
   initialTemplateId?: string;
   onEmailSent?: (emailId: string) => void;
 }) {
-  const { templates, sendAdminEmail, sendTestEmail, isLoading } = useEmailCentre();
+  const { templates, settings, sendAdminEmail, isLoading } = useEmailCentre();
   const { user } = useAuth();
 
   const [recipient, setRecipient] = useState("");
@@ -32,7 +32,7 @@ export function EmailCompose({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(initialTemplateId || "none");
   const [subject, setSubject] = useState("");
   const [bodyText, setBodyText] = useState("");
-  const [category, setCategory] = useState<"customer" | "order" | "seller" | "admin" | "custom">("custom");
+  const [category, setCategory] = useState<"customer" | "order" | "seller" | "admin" | "security" | "custom">("custom");
   const [previewTab, setPreviewTab] = useState<"visual" | "html">("visual");
 
   const [feedback, setFeedback] = useState<{
@@ -42,6 +42,12 @@ export function EmailCompose({
     providerId?: string;
   } | null>(null);
 
+  useEffect(() => {
+    if (initialTemplateId) {
+      setSelectedTemplateId(initialTemplateId);
+    }
+  }, [initialTemplateId]);
+
   // When template selection changes, populate subject & body
   useEffect(() => {
     if (selectedTemplateId && selectedTemplateId !== "none") {
@@ -49,58 +55,73 @@ export function EmailCompose({
       if (tpl) {
         setSubject(tpl.subject);
         setBodyText(tpl.defaultBody);
-        setCategory(tpl.category as any);
+        setCategory(tpl.category);
       }
     }
   }, [selectedTemplateId, templates]);
 
   // Quick recipient selector presets
   const recipientPresets = [
-    { label: "Thandeka Mthembu (Customer)", email: "thandeka.mthembu@gmail.com", name: "Thandeka Mthembu" },
-    { label: "Rich Mnisi Studio (Seller)", email: "designer@richmnisi.com", name: "Rich Mnisi Studio" },
-    { label: "Viviers Studio (Applicant)", email: "leanne@viviers.studio", name: "Leanne Viviers" },
-    { label: "Internal Admin Concierge", email: "support@frashioncart.com", name: "Admin Operations" },
+    { label: "Admin Concierge", email: settings.replyToEmail, name: "FrashionCart Concierge" },
+    ...(user?.email
+      ? [{ label: `My Inbox (${user.email})`, email: user.email, name: user.fullName || "Administrator" }]
+      : []),
   ];
 
-  // Rendered preview HTML
-  const renderedPreview = useMemo(() => {
-    let cleanContent = bodyText;
-    // Replace standard placeholders with dummy preview values
+  const interpolateEmailContent = (raw: string, isTestPreview: boolean) => {
+    const safeName = recipientName.trim() || (isTestPreview ? "Valued Client" : "Customer");
     const replacements: Record<string, string> = {
-      customerName: recipientName || "Valued Client",
-      applicantName: recipientName || "Designer Applicant",
-      sellerName: recipientName || "Merchant Partner",
-      brandName: "Rich Mnisi Atelier",
-      orderNumber: "FC-20261011-99A1",
-      orderDate: new Date().toLocaleDateString("en-ZA"),
-      totalAmount: "R4,850.00",
-      amount: "R4,850.00",
-      paymentMethod: "PayFast Instant EFT",
-      shippingAddress: "14 Kloof Street, Gardens, Cape Town, 8001",
-      carrier: "The Courier Guy",
-      trackingNumber: "TCG-ZA-889123",
+      customerName: safeName,
+      applicantName: safeName,
+      sellerName: safeName,
+      userName: safeName,
+      email: recipient.trim() || settings.replyToEmail,
+      userEmail: recipient.trim() || settings.replyToEmail,
+      applicantEmail: recipient.trim() || settings.replyToEmail,
       actionUrl: "https://frashioncart.com",
+      timestamp: new Date().toLocaleString("en-ZA"),
+      ...(isTestPreview
+        ? {
+            brandName: "Rich Mnisi Atelier",
+            orderNumber: "FC-20261011-99A1",
+            orderDate: new Date().toLocaleDateString("en-ZA"),
+            totalAmount: "R4,850.00",
+            amount: "R4,850.00",
+            paymentMethod: "PayFast Instant EFT",
+            shippingAddress: "14 Kloof Street, Gardens, Cape Town, 8001",
+            carrier: "The Courier Guy",
+            trackingNumber: "TCG-ZA-889123",
+          }
+        : {}),
     };
 
+    let cleanContent = raw;
     for (const [k, v] of Object.entries(replacements)) {
       const reg = new RegExp(`{{\\s*${k}\\s*}}`, "g");
       cleanContent = cleanContent.replace(reg, v);
     }
+    return cleanContent;
+  };
+
+  // Rendered preview HTML
+  const renderedPreview = useMemo(() => {
+    const cleanContent = interpolateEmailContent(bodyText, true);
+    const cleanSubject = interpolateEmailContent(subject, true);
 
     return renderBrandedEmailHtml({
-      title: subject || "FrashionCart S.A. Notification",
+      title: cleanSubject || "FrashionCart S.A. Notification",
       contentHtml: cleanContent || "<p>Write your message content in the editor to preview...</p>",
       ctaText: cleanContent.includes("https://") ? "View in Portal" : undefined,
       ctaUrl: "https://frashioncart.com",
     });
-  }, [bodyText, subject, recipientName]);
+  }, [bodyText, subject, recipientName, recipient, settings.replyToEmail]);
 
   const handleSend = async (isTest: boolean) => {
     setFeedback(null);
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(recipient.trim())) {
-      setFeedback({ type: "error", message: `Please provide a valid recipient email address.` });
+      setFeedback({ type: "error", message: "Please provide a valid recipient email address." });
       return;
     }
 
@@ -114,13 +135,21 @@ export function EmailCompose({
       return;
     }
 
-    const finalSubject = isTest ? `[TEST] ${subject.trim()}` : subject.trim();
+    const preparedSubject = interpolateEmailContent(subject.trim(), isTest);
+    const preparedBody = interpolateEmailContent(bodyText, isTest);
+    const finalSubject = isTest ? `[TEST] ${preparedSubject}` : preparedSubject;
+    const finalHtml = renderBrandedEmailHtml({
+      title: preparedSubject,
+      contentHtml: preparedBody,
+      ctaText: preparedBody.includes("https://") ? "View in Portal" : undefined,
+      ctaUrl: "https://frashioncart.com",
+    });
 
     const res = await sendAdminEmail({
       to: recipient.trim(),
       toName: recipientName.trim() || undefined,
       subject: finalSubject,
-      html: renderedPreview,
+      html: finalHtml,
       templateId: selectedTemplateId !== "none" ? selectedTemplateId : undefined,
       category,
       isTest,
@@ -130,8 +159,8 @@ export function EmailCompose({
       setFeedback({
         type: "success",
         message: isTest
-          ? `Test email dispatched to ${recipient}. Resend accepted the message.`
-          : `Email successfully sent to ${recipient}. Recorded in Activity Log.`,
+          ? `Test email accepted by ${settings.provider} for ${recipient}.`
+          : `Email accepted by ${settings.provider} for ${recipient}. Recorded in Activity Log.`,
         emailId: res.id,
         providerId: res.providerMessageId,
       });
@@ -139,7 +168,7 @@ export function EmailCompose({
     } else {
       setFeedback({
         type: "error",
-        message: res.error || "Failed to dispatch email. Check server configuration.",
+        message: res.error || "Failed to dispatch email. Check gateway configuration in Email Settings.",
       });
     }
   };
@@ -154,7 +183,7 @@ export function EmailCompose({
         </div>
         <h2 className="text-xl font-bold text-white mt-1">Compose Email</h2>
         <p className="text-xs text-white/60">
-          Send branded transactional updates, seller notices, or verified test messages via Resend.
+          Send branded transactional updates, seller notices, or verified test messages via {settings.provider}.
         </p>
       </div>
 
@@ -177,7 +206,7 @@ export function EmailCompose({
               <div className="font-semibold">{feedback.message}</div>
               {feedback.providerId && (
                 <div className="mt-1 text-[11px] font-mono text-white/60">
-                  Resend Message ID: {feedback.providerId}
+                  {settings.provider} Message ID: {feedback.providerId}
                 </div>
               )}
             </div>
@@ -332,14 +361,14 @@ export function EmailCompose({
             </div>
 
             {/* Category Selector & From Details */}
-            <div className="flex items-center justify-between border-t border-white/10 pt-3 text-xs text-white/60">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-white/60">
+              <div className="truncate max-w-full">
                 <span className="text-white/40">Sender: </span>
-                <span className="text-white font-mono text-[11px]">notifications@frashioncart.com</span>
+                <span className="text-white font-mono text-[11px]">{settings.senderEmail}</span>
               </div>
-              <div>
+              <div className="truncate max-w-full">
                 <span className="text-white/40">Reply-to: </span>
-                <span className="text-white font-mono text-[11px]">support@frashioncart.com</span>
+                <span className="text-white font-mono text-[11px]">{settings.replyToEmail}</span>
               </div>
             </div>
 
@@ -410,7 +439,7 @@ export function EmailCompose({
             <div className="border-b border-white/10 bg-[#161616] p-3 text-xs text-white/70 space-y-1">
               <div className="flex items-center gap-2">
                 <span className="text-white/40 w-14">From:</span>
-                <span className="text-white font-medium">FrashionCart S.A. &lt;notifications@frashioncart.com&gt;</span>
+                <span className="text-white font-medium">{settings.senderEmail}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-white/40 w-14">To:</span>

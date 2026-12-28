@@ -1,9 +1,16 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import {
+  getEmailProvidersDiagnostic,
+  getHostingerConfig,
   getResendConfig,
-  verifyResendWebhookSignature,
+  resolveDefaultEmailProvider,
+  sendEmail,
+  sendEmailViaHostinger,
   sendEmailViaResend,
+  testHostingerConnection,
+  verifyResendWebhookSignature,
 } from "../../backend/email/service";
+import { handleServerApiRequest } from "../../frontend/src/server/api";
 import {
   DEFAULT_EMAIL_TEMPLATES,
   renderEmailTemplate,
@@ -245,6 +252,102 @@ describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
       // Transition to delivered upon verified webhook
       emailRecord.status = "delivered";
       expect(emailRecord.status).toBe("delivered");
+    });
+  });
+
+  describe("6. Hostinger & Unified Provider Fallback / Diagnostics", () => {
+    it("supports EMAIL_API_KEY, EMAIL_API_ENDPOINT, EMAIL_FROM, and EMAIL_REPLY_TO env aliases", () => {
+      delete process.env.RESEND_API_KEY;
+      delete process.env.RESEND_FROM_EMAIL;
+      delete process.env.RESEND_REPLY_TO;
+      process.env.EMAIL_API_KEY = "re_alias_secret";
+      process.env.EMAIL_API_ENDPOINT = "https://custom.resend.example/emails";
+      process.env.EMAIL_FROM = "FrashionCart <concierge@frashioncart.co.za>";
+      process.env.EMAIL_REPLY_TO = "support@frashioncart.co.za";
+
+      const result = getResendConfig();
+      expect(result.isConfigured).toBe(true);
+      expect(result.config?.apiKey).toBe("re_alias_secret");
+      expect(result.config?.endpoint).toBe("https://custom.resend.example/emails");
+      expect(result.config?.from).toBe("FrashionCart <concierge@frashioncart.co.za>");
+      expect(result.config?.replyTo).toBe("support@frashioncart.co.za");
+      expect(result.config?.domain).toBe("frashioncart.co.za");
+    });
+
+    it("reports Hostinger as unconfigured and fails dispatch/test cleanly without SMTP password", async () => {
+      delete process.env.HOSTINGER_EMAIL_PASSWORD;
+      delete process.env.SMTP_PASSWORD;
+      delete process.env.SMTP_PASS;
+
+      const cfg = getHostingerConfig();
+      expect(cfg.isConfigured).toBe(false);
+      expect(cfg.error).toContain("HOSTINGER_EMAIL_PASSWORD");
+
+      const sendRes = await sendEmailViaHostinger({
+        to: "customer@example.com",
+        subject: "Test",
+        html: "<p>Hello</p>",
+      });
+      expect(sendRes.ok).toBe(false);
+      expect(sendRes.status).toBe("failed");
+
+      const testRes = await testHostingerConnection();
+      expect(testRes.ok).toBe(false);
+      expect(testRes.isConfigured).toBe(false);
+    });
+
+    it("auto-selects Resend when EMAIL_API_KEY is configured and Hostinger password is missing", () => {
+      delete process.env.HOSTINGER_EMAIL_PASSWORD;
+      delete process.env.SMTP_PASSWORD;
+      delete process.env.SMTP_PASS;
+      process.env.EMAIL_API_KEY = "re_live_123";
+
+      expect(resolveDefaultEmailProvider()).toBe("Resend");
+    });
+
+    it("returns unconfigured failure from /api/admin/email/send and /api/admin/email/diagnostic when secrets are absent", async () => {
+      delete process.env.RESEND_API_KEY;
+      delete process.env.EMAIL_API_KEY;
+      delete process.env.HOSTINGER_EMAIL_PASSWORD;
+      delete process.env.SMTP_PASSWORD;
+      delete process.env.SMTP_PASS;
+
+      const diagReq = new Request("https://frashioncart.com/api/admin/email/diagnostic?provider=Hostinger");
+      const diagResp = await handleServerApiRequest(diagReq, new URL(diagReq.url));
+      expect(diagResp?.status).toBe(503);
+      const diagJson = (await diagResp?.json()) as { ok: boolean; activeProvider: string; isConfigured: boolean };
+      expect(diagJson.ok).toBe(false);
+      expect(diagJson.activeProvider).toBe("Hostinger");
+      expect(diagJson.isConfigured).toBe(false);
+
+      const sendReq = new Request("https://frashioncart.com/api/admin/email/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "Hostinger",
+          to: "customer@example.com",
+          subject: "Hello",
+          html: "<p>Hi</p>",
+        }),
+      });
+      const sendResp = await handleServerApiRequest(sendReq, new URL(sendReq.url));
+      expect(sendResp?.status).toBe(400);
+      const sendJson = (await sendResp?.json()) as { ok: boolean; error: string };
+      expect(sendJson.ok).toBe(false);
+      expect(sendJson.error).toContain("HOSTINGER_EMAIL_PASSWORD");
+
+      const directRes = await sendEmail({
+        provider: "Hostinger",
+        to: "customer@example.com",
+        subject: "Hello",
+        html: "<p>Hi</p>",
+      });
+      expect(directRes.ok).toBe(false);
+      expect(directRes.provider).toBe("Hostinger");
+
+      const providersDiag = await getEmailProvidersDiagnostic("Hostinger");
+      expect(providersDiag.ok).toBe(false);
+      expect(providersDiag.providers.resend.isConfigured).toBe(false);
     });
   });
 });

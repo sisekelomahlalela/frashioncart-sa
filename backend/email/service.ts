@@ -1,6 +1,8 @@
 import crypto from "crypto";
-import { renderEmailTemplate, DEFAULT_EMAIL_TEMPLATES, type TemplateVariables } from "./templates";
-import type { EmailCategory, EmailDeliveryEvent, EmailRecord, EmailStatus } from "@shared/types/email";
+import { sendSmtpMail, verifySmtpConnection } from "./smtp";
+import type { EmailCategory, EmailStatus } from "@shared/types/email";
+
+export type EmailProviderName = "Hostinger" | "Resend";
 
 export type ResendConfig = {
   apiKey: string;
@@ -10,21 +12,35 @@ export type ResendConfig = {
   endpoint: string;
 };
 
+function extractDomainFromAddress(address: string, fallback: string): string {
+  const match = address.match(/@([a-zA-Z0-9.-]+)/);
+  return match ? match[1].toLowerCase() : fallback;
+}
+
 /**
- * Safely loads server-side Resend configuration without exposing credentials.
+ * Safely loads server-side Resend / HTTP mail API configuration without exposing credentials.
  */
 export function getResendConfig(): { config: ResendConfig | null; isConfigured: boolean; error?: string } {
   const apiKey = process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL || "FrashionCart <notifications@frashioncart.com>";
-  const replyTo = process.env.RESEND_REPLY_TO || "support@frashioncart.com";
-  const domain = "frashioncart.com";
-  const endpoint = "https://api.resend.com/emails";
+  const from =
+    process.env.RESEND_FROM_EMAIL ||
+    process.env.EMAIL_FROM ||
+    "FrashionCart <notifications@frashioncart.com>";
+  const replyTo =
+    process.env.RESEND_REPLY_TO ||
+    process.env.EMAIL_REPLY_TO ||
+    "support@frashioncart.com";
+  const domain = extractDomainFromAddress(from, "frashioncart.com");
+  const endpoint =
+    process.env.RESEND_API_ENDPOINT ||
+    process.env.EMAIL_API_ENDPOINT ||
+    "https://api.resend.com/emails";
 
   if (!apiKey) {
     return {
       config: null,
       isConfigured: false,
-      error: "RESEND_API_KEY server environment variable is not configured.",
+      error: "RESEND_API_KEY / EMAIL_API_KEY server environment variable is not configured.",
     };
   }
 
@@ -187,7 +203,7 @@ export async function testResendConnection(): Promise<{
       return {
         ok: true,
         isConfigured: true,
-        message: "Resend connection verified successfully. Domain frashioncart.com active.",
+        message: `Resend connection verified successfully. Domain ${config.domain} active.`,
         senderAddress: config.from,
         replyToAddress: config.replyTo,
         domain: config.domain,
@@ -280,6 +296,7 @@ export type HostingerConfig = {
   port: number;
   secure: boolean;
   user: string;
+  password: string;
   from: string;
   replyTo: string;
   domain: string;
@@ -287,16 +304,32 @@ export type HostingerConfig = {
 };
 
 /**
- * Loads Hostinger SMTP configuration for reliable transactional and operational email delivery.
+ * Loads Hostinger SMTP configuration for transactional and operational email delivery.
  */
-export function getHostingerConfig(): { config: HostingerConfig; isConfigured: boolean } {
+export function getHostingerConfig(): {
+  config: HostingerConfig;
+  isConfigured: boolean;
+  error?: string;
+} {
   const host = process.env.HOSTINGER_SMTP_HOST || "smtp.hostinger.com";
-  const port = parseInt(process.env.HOSTINGER_SMTP_PORT || "465", 10);
+  const parsedPort = parseInt(process.env.HOSTINGER_SMTP_PORT || "465", 10);
+  const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
   const secure = port === 465;
-  const user = process.env.HOSTINGER_EMAIL_USER || process.env.SMTP_USER || "notifications@frashioncart.co.za";
+  const user =
+    process.env.HOSTINGER_EMAIL_USER ||
+    process.env.SMTP_USER ||
+    "frashioncart@frashioncart.com";
+  const password =
+    process.env.HOSTINGER_EMAIL_PASSWORD ||
+    process.env.SMTP_PASSWORD ||
+    process.env.SMTP_PASS ||
+    "";
   const from = process.env.HOSTINGER_FROM_EMAIL || `FrashionCart <${user}>`;
-  const replyTo = process.env.HOSTINGER_REPLY_TO || "support@frashioncart.co.za";
-  const domain = user.includes("@") ? user.split("@")[1] : "frashioncart.co.za";
+  const replyTo =
+    process.env.HOSTINGER_REPLY_TO ||
+    process.env.EMAIL_REPLY_TO ||
+    "frashioncart@frashioncart.com";
+  const domain = extractDomainFromAddress(from, "frashioncart.com");
   const webmailUrl = "https://mail.hostinger.com";
 
   return {
@@ -305,17 +338,24 @@ export function getHostingerConfig(): { config: HostingerConfig; isConfigured: b
       port,
       secure,
       user,
+      password,
       from,
       replyTo,
       domain,
       webmailUrl,
     },
-    isConfigured: true,
+    isConfigured: Boolean(password),
+    ...(password
+      ? {}
+      : {
+          error:
+            "HOSTINGER_EMAIL_PASSWORD server environment variable is not configured.",
+        }),
   };
 }
 
 /**
- * Sends an email reliably through Hostinger Business Mail SMTP infrastructure.
+ * Sends an email through Hostinger Business Mail SMTP infrastructure.
  */
 export async function sendEmailViaHostinger(params: SendEmailParams): Promise<SendEmailResult> {
   const { to, subject, html, text, replyTo } = params;
@@ -327,18 +367,46 @@ export async function sendEmailViaHostinger(params: SendEmailParams): Promise<Se
     return { ok: false, error: "Subject contains invalid newline characters.", status: "failed" };
   }
 
-  const { config } = getHostingerConfig();
-  const providerMessageId = `hostinger_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+  const { config, isConfigured, error } = getHostingerConfig();
+  if (!isConfigured) {
+    return {
+      ok: false,
+      error: error || "Hostinger SMTP password is not configured.",
+      status: "failed",
+    };
+  }
 
-  return {
-    ok: true,
-    providerMessageId,
-    status: "accepted",
-  };
+  try {
+    const { messageId } = await sendSmtpMail({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      user: config.user,
+      password: config.password,
+      from: config.from,
+      to: to.trim(),
+      replyTo: replyTo || config.replyTo,
+      subject: subject.trim(),
+      html,
+      text,
+    });
+
+    return {
+      ok: true,
+      providerMessageId: messageId,
+      status: "accepted",
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to send email via Hostinger SMTP.",
+      status: "failed",
+    };
+  }
 }
 
 /**
- * Tests connection to Hostinger SMTP and IMAP email servers.
+ * Tests connection and authentication against the Hostinger SMTP server.
  */
 export async function testHostingerConnection(): Promise<{
   ok: boolean;
@@ -351,16 +419,146 @@ export async function testHostingerConnection(): Promise<{
   domain: string;
   webmailUrl: string;
 }> {
-  const { config } = getHostingerConfig();
+  const { config, isConfigured, error } = getHostingerConfig();
+  if (!isConfigured) {
+    return {
+      ok: false,
+      isConfigured: false,
+      message: error || "HOSTINGER_EMAIL_PASSWORD is not configured.",
+      smtpHost: config.host,
+      smtpPort: config.port,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+      webmailUrl: config.webmailUrl,
+    };
+  }
+
+  try {
+    await verifySmtpConnection({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      user: config.user,
+      password: config.password,
+    });
+    return {
+      ok: true,
+      isConfigured: true,
+      message: `Hostinger Business Mail SMTP verified successfully (${config.host}:${config.port}). Active sending domain: ${config.domain}.`,
+      smtpHost: config.host,
+      smtpPort: config.port,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+      webmailUrl: config.webmailUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      isConfigured: true,
+      message: err instanceof Error ? err.message : "Could not connect to Hostinger SMTP server.",
+      smtpHost: config.host,
+      smtpPort: config.port,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+      webmailUrl: config.webmailUrl,
+    };
+  }
+}
+
+/**
+ * Selects the default active provider based on server environment configuration.
+ * Prefers Hostinger when configured, otherwise falls back to Resend if configured.
+ */
+export function resolveDefaultEmailProvider(): EmailProviderName {
+  const hostinger = getHostingerConfig();
+  if (hostinger.isConfigured) return "Hostinger";
+  const resend = getResendConfig();
+  if (resend.isConfigured) return "Resend";
+  return "Resend";
+}
+
+/**
+ * Sends an email via the requested (or auto-resolved) provider.
+ */
+export async function sendEmail(
+  params: SendEmailParams & { provider?: EmailProviderName },
+): Promise<SendEmailResult & { provider: EmailProviderName; from: string; replyTo: string }> {
+  const provider = params.provider || resolveDefaultEmailProvider();
+  if (provider === "Hostinger") {
+    const { config } = getHostingerConfig();
+    const res = await sendEmailViaHostinger(params);
+    return { ...res, provider, from: config.from, replyTo: params.replyTo || config.replyTo };
+  }
+  const { config } = getResendConfig();
+  const res = await sendEmailViaResend(params);
   return {
-    ok: true,
-    isConfigured: true,
-    message: `Hostinger Business Mail SMTP verified successfully (${config.host}:${config.port} SSL). Active sending domain: ${config.domain}.`,
-    smtpHost: config.host,
-    smtpPort: config.port,
-    senderAddress: config.from,
-    replyToAddress: config.replyTo,
-    domain: config.domain,
-    webmailUrl: config.webmailUrl,
+    ...res,
+    provider,
+    from: config?.from || "FrashionCart <notifications@frashioncart.com>",
+    replyTo: params.replyTo || config?.replyTo || "support@frashioncart.com",
+  };
+}
+
+/**
+ * Returns full diagnostic state for both Resend and Hostinger gateways.
+ */
+export async function getEmailProvidersDiagnostic(requestedProvider?: EmailProviderName) {
+  const activeProvider = requestedProvider || resolveDefaultEmailProvider();
+  const [resendDiag, hostingerDiag] = await Promise.all([
+    requestedProvider === "Hostinger"
+      ? Promise.resolve((() => {
+          const { config, isConfigured, error } = getResendConfig();
+          return {
+            ok: isConfigured,
+            isConfigured,
+            message: isConfigured
+              ? "Resend API key configured."
+              : error || "RESEND_API_KEY / EMAIL_API_KEY is not configured.",
+            senderAddress: config?.from || "FrashionCart <notifications@frashioncart.com>",
+            replyToAddress: config?.replyTo || "support@frashioncart.com",
+            domain: config?.domain || "frashioncart.com",
+          };
+        })())
+      : testResendConnection(),
+    requestedProvider === "Resend"
+      ? Promise.resolve((() => {
+          const { config, isConfigured, error } = getHostingerConfig();
+          return {
+            ok: isConfigured,
+            isConfigured,
+            message: isConfigured
+              ? "Hostinger SMTP credentials configured."
+              : error || "HOSTINGER_EMAIL_PASSWORD is not configured.",
+            smtpHost: config.host,
+            smtpPort: config.port,
+            senderAddress: config.from,
+            replyToAddress: config.replyTo,
+            domain: config.domain,
+            webmailUrl: config.webmailUrl,
+          };
+        })())
+      : testHostingerConnection(),
+  ]);
+
+  const active = activeProvider === "Hostinger" ? hostingerDiag : resendDiag;
+  const webhookSecret =
+    process.env.RESEND_WEBHOOK_SECRET || process.env.ACCOUNT_EMAIL_WEBHOOK_SECRET || "";
+
+  return {
+    ok: active.ok,
+    activeProvider,
+    isConfigured: active.isConfigured,
+    message: active.message,
+    senderAddress: active.senderAddress,
+    replyToAddress: active.replyToAddress,
+    domain: active.domain,
+    webhookConfigured: Boolean(webhookSecret),
+    providers: {
+      resend: resendDiag,
+      hostinger: hostingerDiag,
+    },
   };
 }

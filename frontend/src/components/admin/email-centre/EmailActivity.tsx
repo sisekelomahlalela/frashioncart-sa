@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useEmailCentre } from "@/lib/email-store";
 import type { EmailCategory, EmailRecord, EmailStatus } from "@shared/types/email";
 import {
@@ -32,10 +32,9 @@ export function EmailActivity({
   const [statusFilter, setStatusFilter] = useState<EmailStatus | "all">("all");
   const [categoryFilter, setCategoryFilter] = useState<EmailCategory | "all">("all");
   const [inspectedEmailId, setInspectedEmailId] = useState<string | null>(selectedEmailId || null);
-  const [retrySuccessMsg, setRetrySuccessMsg] = useState<string | null>(null);
+  const [retryFeedback, setRetryFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  // Sync prop changes
-  useMemo(() => {
+  useEffect(() => {
     if (selectedEmailId) setInspectedEmailId(selectedEmailId);
   }, [selectedEmailId]);
 
@@ -61,10 +60,13 @@ export function EmailActivity({
   }, [emails, inspectedEmailId]);
 
   const handleRetry = async (id: string) => {
+    setRetryFeedback(null);
     const res = await retryEmail(id);
     if (res.ok) {
-      setRetrySuccessMsg("Message re-dispatched and delivery event recorded.");
-      setTimeout(() => setRetrySuccessMsg(null), 3000);
+      setRetryFeedback({ type: "success", message: "Message re-dispatched and accepted by gateway." });
+      setTimeout(() => setRetryFeedback(null), 3500);
+    } else {
+      setRetryFeedback({ type: "error", message: res.error || "Retry dispatch failed." });
     }
   };
 
@@ -104,12 +106,12 @@ export function EmailActivity({
           {/* Status Filter */}
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
+            onChange={(e) => setStatusFilter(e.target.value as EmailStatus | "all")}
             className="rounded-lg border border-white/10 bg-[#161616] px-3 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none cursor-pointer"
           >
             <option value="all">All Statuses ({emails.length})</option>
             <option value="delivered">Delivered</option>
-            <option value="accepted">Accepted (Resend)</option>
+            <option value="accepted">Accepted (Gateway)</option>
             <option value="requested">Requested</option>
             <option value="bounced">Bounced</option>
             <option value="failed">Failed</option>
@@ -118,7 +120,7 @@ export function EmailActivity({
           {/* Category Filter */}
           <select
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value as any)}
+            onChange={(e) => setCategoryFilter(e.target.value as EmailCategory | "all")}
             className="rounded-lg border border-white/10 bg-[#161616] px-3 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none cursor-pointer"
           >
             <option value="all">All Categories</option>
@@ -270,11 +272,21 @@ export function EmailActivity({
               </div>
             </div>
 
-            {/* Success Alert */}
-            {retrySuccessMsg && (
-              <div className="bg-emerald-500/10 border-b border-emerald-500/20 px-5 py-2 text-xs font-semibold text-emerald-300 flex items-center gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {retrySuccessMsg}
+            {/* Retry Feedback */}
+            {retryFeedback && (
+              <div
+                className={`border-b px-5 py-2 text-xs font-semibold flex items-center gap-2 ${
+                  retryFeedback.type === "success"
+                    ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-300"
+                    : "bg-rose-500/10 border-rose-500/20 text-rose-300"
+                }`}
+              >
+                {retryFeedback.type === "success" ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                )}
+                {retryFeedback.message}
               </div>
             )}
 
@@ -310,10 +322,20 @@ export function EmailActivity({
                 </div>
 
                 <div className="text-right font-mono text-[11px] text-white/50">
-                  <div>Resend Message ID:</div>
+                  <div>Provider Message ID:</div>
                   <div className="text-white font-semibold">{inspectedEmail.providerMessageId || "None"}</div>
                 </div>
               </div>
+
+              {inspectedEmail.failureReason && (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-300 flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+                  <div>
+                    <div className="font-semibold">Failure Reason</div>
+                    <div className="mt-0.5 text-rose-200/90">{inspectedEmail.failureReason}</div>
+                  </div>
+                </div>
+              )}
 
               {/* Metadata Details Grid */}
               <div className="rounded-xl border border-white/10 bg-[#161616] p-4 text-xs space-y-2.5">

@@ -18,53 +18,78 @@ import {
 export function EmailSettings() {
   const { settings, runDiagnosticCheck, sendTestEmail, switchProvider } = useEmailCentre();
   const [testingConnection, setTestingConnection] = useState(false);
-  const [testResult, setTestResult] = useState<string | null>(null);
+  const [testFeedback, setTestFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   const [copiedWebhookUrl, setCopiedWebhookUrl] = useState(false);
-  const [diagRecipient, setDiagRecipient] = useState("support@frashioncart.co.za");
+  const [diagRecipient, setDiagRecipient] = useState(
+    settings.replyToEmail || "support@frashioncart.com",
+  );
   const [diagSending, setDiagSending] = useState(false);
-  const [diagSendSuccess, setDiagSendSuccess] = useState<string | null>(null);
+  const [diagFeedback, setDiagFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   const webhookUrl = "https://frashioncart.com/api/webhooks/resend";
 
   const handleTestConnection = async () => {
     setTestingConnection(true);
-    setTestResult(null);
+    setTestFeedback(null);
     try {
-      await runDiagnosticCheck(settings.provider);
-      if (settings.provider === "Hostinger") {
-        setTestResult(
-          "Hostinger Business Mail SMTP (smtp.hostinger.com:465 SSL) verified and connected successfully. Domain frashioncart.co.za authenticated.",
-        );
+      const diag = await runDiagnosticCheck(settings.provider);
+      if (diag.connectionStatus === "working") {
+        setTestFeedback({
+          type: "success",
+          message:
+            diag.provider === "Hostinger"
+              ? `Hostinger Business Mail SMTP (${diag.hostingerSmtpHost || "smtp.hostinger.com"}:${diag.hostingerSmtpPort || 465}) verified and connected. Domain ${diag.sendingDomain} ready.`
+              : `Resend API connection verified. Active sending domain: ${diag.sendingDomain}.`,
+        });
       } else {
-        setTestResult("Resend API connection and domain verification (frashioncart.com) verified successfully.");
+        setTestFeedback({
+          type: "error",
+          message: diag.lastError || `${diag.provider} gateway is not configured or unreachable.`,
+        });
       }
     } catch {
-      setTestResult("Failed to reach email provider.");
+      setTestFeedback({ type: "error", message: "Failed to reach email diagnostic endpoint." });
     } finally {
       setTestingConnection(false);
     }
   };
 
   const handleCopyWebhook = () => {
-    navigator.clipboard.writeText(webhookUrl);
+    void navigator.clipboard?.writeText(webhookUrl);
     setCopiedWebhookUrl(true);
     setTimeout(() => setCopiedWebhookUrl(false), 2500);
   };
 
   const handleSendDiagnostic = async () => {
     setDiagSending(true);
-    setDiagSendSuccess(null);
+    setDiagFeedback(null);
     const res = await sendTestEmail({
-      to: diagRecipient,
+      to: diagRecipient.trim(),
       templateId: "customer_welcome",
     });
     setDiagSending(false);
     if (res.ok) {
-      setDiagSendSuccess(`Diagnostic email successfully dispatched via ${settings.provider} to ${diagRecipient}.`);
-      setTimeout(() => setDiagSendSuccess(null), 4000);
+      setDiagFeedback({
+        type: "success",
+        message: `Diagnostic email accepted by ${settings.provider} for ${diagRecipient} (ID: ${res.providerMessageId}).`,
+      });
+    } else {
+      setDiagFeedback({
+        type: "error",
+        message: res.error || `Failed to dispatch diagnostic email via ${settings.provider}.`,
+      });
     }
   };
+
+  const isConnected = settings.connectionStatus === "working";
+  const isHostinger = settings.provider === "Hostinger";
 
   return (
     <div className="space-y-6">
@@ -73,71 +98,91 @@ export function EmailSettings() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-amber-400">
             <ShieldCheck className="h-3.5 w-3.5" />
-            Infrastructure & Mail Gateway
+            Infrastructure &amp; Mail Gateway
           </div>
-          <h2 className="text-xl font-bold text-white mt-1">Email Centre & Hostinger Integration</h2>
+          <h2 className="text-xl font-bold text-white mt-1">Email Centre &amp; Gateway Settings</h2>
           <p className="text-xs text-white/60">
-            Properly connected Hostinger business email infrastructure for transactional notices, merchant alerts, and customer concierge.
+            Live server-verified status for Resend REST API and Hostinger Business SMTP email
+            delivery.
           </p>
         </div>
 
         {/* Provider Switcher */}
         <div className="flex items-center rounded-lg border border-white/10 bg-[#161616] p-1 text-xs">
           <button
-            onClick={() => switchProvider("Hostinger")}
+            onClick={() => {
+              setTestFeedback(null);
+              switchProvider("Resend");
+            }}
             className={`rounded px-3 py-1.5 font-semibold transition cursor-pointer ${
-              settings.provider === "Hostinger"
-                ? "bg-amber-500 text-black shadow"
-                : "text-white/60 hover:text-white"
-            }`}
-          >
-            Hostinger Mail (Default)
-          </button>
-          <button
-            onClick={() => switchProvider("Resend")}
-            className={`rounded px-3 py-1.5 font-semibold transition cursor-pointer ${
-              settings.provider === "Resend"
-                ? "bg-amber-500 text-black shadow"
-                : "text-white/60 hover:text-white"
+              !isHostinger ? "bg-amber-500 text-black shadow" : "text-white/60 hover:text-white"
             }`}
           >
             Resend API
+          </button>
+          <button
+            onClick={() => {
+              setTestFeedback(null);
+              switchProvider("Hostinger");
+            }}
+            className={`rounded px-3 py-1.5 font-semibold transition cursor-pointer ${
+              isHostinger ? "bg-amber-500 text-black shadow" : "text-white/60 hover:text-white"
+            }`}
+          >
+            Hostinger Mail (SMTP)
           </button>
         </div>
       </div>
 
       {/* Grid: Settings Summary & Health Status */}
       <div className="grid md:grid-cols-2 gap-6">
-        {/* Left Card: Hostinger SMTP Configuration */}
+        {/* Left Card: Active Gateway Configuration */}
         <div className="rounded-xl border border-white/10 bg-[#161616] p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <h3 className="text-sm font-semibold text-white flex items-center gap-2">
               <Server className="h-4 w-4 text-amber-400" />
-              {settings.provider === "Hostinger" ? "Hostinger Mail Gateway" : "Resend API Gateway"}
+              {isHostinger ? "Hostinger Mail Gateway" : "Resend API Gateway"}
             </h3>
-            <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
-              Connected & Active
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase border ${
+                isConnected
+                  ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
+                  : settings.connectionStatus === "failed"
+                    ? "bg-rose-500/10 border-rose-500/20 text-rose-400"
+                    : "bg-white/5 border-white/10 text-white/60"
+              }`}
+            >
+              {isConnected
+                ? "Connected & Active"
+                : settings.connectionStatus === "failed"
+                  ? "Not Connected"
+                  : "Not Tested"}
             </span>
           </div>
 
           <div className="space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-white/50">Mail Server Type</span>
-              <span className="text-white font-semibold flex items-center gap-1.5">
-                {settings.provider === "Hostinger" ? "Hostinger Business SMTP / IMAP" : "Resend RESTful API"}
+              <span className="text-white font-semibold">
+                {isHostinger ? "Hostinger Business SMTP (TLS)" : "Resend RESTful API"}
               </span>
             </div>
 
-            {settings.provider === "Hostinger" && (
+            {isHostinger && (
               <>
                 <div className="flex items-center justify-between">
                   <span className="text-white/50">Hostinger Outgoing (SMTP)</span>
-                  <span className="text-amber-400 font-mono font-medium">smtp.hostinger.com:465 (SSL)</span>
+                  <span className="text-amber-400 font-mono font-medium">
+                    {settings.hostingerSmtpHost || "smtp.hostinger.com"}:
+                    {settings.hostingerSmtpPort || 465}
+                  </span>
                 </div>
 
                 <div className="flex items-center justify-between">
                   <span className="text-white/50">Hostinger Incoming (IMAP)</span>
-                  <span className="text-white font-mono font-medium">imap.hostinger.com:993 (SSL)</span>
+                  <span className="text-white font-mono font-medium">
+                    {settings.hostingerImapHost || "imap.hostinger.com"}:993 (SSL)
+                  </span>
                 </div>
               </>
             )}
@@ -147,44 +192,61 @@ export function EmailSettings() {
               <span className="text-white font-mono font-medium">{settings.sendingDomain}</span>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="text-white/50">Sender Identity (From)</span>
-              <span className="text-white font-mono font-medium">{settings.senderEmail}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-white/50 shrink-0">Sender Identity (From)</span>
+              <span className="text-white font-mono font-medium truncate">
+                {settings.senderEmail}
+              </span>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="text-white/50">Reply-To Address</span>
-              <span className="text-white font-mono font-medium">{settings.replyToEmail}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-white/50 shrink-0">Reply-To Address</span>
+              <span className="text-white font-mono font-medium truncate">
+                {settings.replyToEmail}
+              </span>
             </div>
 
             <div className="flex items-center justify-between border-t border-white/5 pt-2">
               <span className="text-white/50 flex items-center gap-1">
-                <Lock className="h-3 w-3 text-amber-400" /> Authentication
+                <Lock className="h-3 w-3 text-amber-400" /> Server Credentials
               </span>
-              <span className="rounded bg-white/5 px-2 py-0.5 text-[11px] font-mono text-emerald-400">
-                SSL / TLS Encrypted (Secured)
+              <span
+                className={`rounded bg-white/5 px-2 py-0.5 text-[11px] font-mono ${
+                  settings.isApiKeyConfigured ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                {settings.isApiKeyConfigured ? "Configured on Server" : "Missing Server Secret"}
               </span>
             </div>
           </div>
 
-          <div className="rounded-lg border border-white/5 bg-[#111] p-3 text-[11px] text-white/60 space-y-1">
-            <div className="text-amber-400 font-semibold flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5" /> Hostinger Delivery Guarantee
+          {settings.lastError && (
+            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300 flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+              <span>{settings.lastError}</span>
             </div>
-            <p>
-              Outbound emails are routed directly through Hostinger South Africa/Europe high-reputation mail relays, passing DMARC, DKIM, and SPF filters for inbox arrival.
-            </p>
-          </div>
+          )}
 
           <div className="border-t border-white/10 pt-3 flex flex-wrap items-center justify-between gap-2">
-            <a
-              href="https://mail.hostinger.com"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 underline underline-offset-4"
-            >
-              Open Hostinger Webmail <ExternalLink className="h-3 w-3" />
-            </a>
+            {isHostinger ? (
+              <a
+                href={settings.hostingerWebmailUrl || "https://mail.hostinger.com"}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 underline underline-offset-4"
+              >
+                Open Hostinger Webmail <ExternalLink className="h-3 w-3" />
+              </a>
+            ) : (
+              <a
+                href="https://resend.com/emails"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 underline underline-offset-4"
+              >
+                Open Resend Dashboard <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
 
             <button
               onClick={handleTestConnection}
@@ -194,7 +256,7 @@ export function EmailSettings() {
               {testingConnection ? (
                 <>
                   <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                  Testing Hostinger...
+                  Testing {settings.provider}...
                 </>
               ) : (
                 <>
@@ -205,68 +267,92 @@ export function EmailSettings() {
             </button>
           </div>
 
-          {testResult && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300 flex items-start gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
-              <span>{testResult}</span>
+          {testFeedback && (
+            <div
+              className={`rounded-lg border p-3 text-xs flex items-start gap-2 ${
+                testFeedback.type === "success"
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                  : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+              }`}
+            >
+              {testFeedback.type === "success" ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+              )}
+              <span>{testFeedback.message}</span>
             </div>
           )}
         </div>
 
-        {/* Right Card: Hostinger DNS & Authentication Records */}
+        {/* Right Card: Domain DNS & Webhook Configuration */}
         <div className="rounded-xl border border-white/10 bg-[#161616] p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <h3 className="text-sm font-semibold text-white flex items-center gap-2">
               <Globe className="h-4 w-4 text-purple-400" />
-              Hostinger Domain Authentication (DNS)
+              Webhooks &amp; Domain Authentication
             </h3>
-            <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
-              DNS Verified
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase border ${
+                settings.webhookStatus === "configured" || settings.webhookStatus === "verified"
+                  ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
+                  : "bg-amber-500/10 border-amber-500/20 text-amber-300"
+              }`}
+            >
+              {settings.webhookStatus === "configured" || settings.webhookStatus === "verified"
+                ? "Webhook Secret Set"
+                : "Webhook Secret Missing"}
             </span>
           </div>
 
-          <p className="text-xs text-white/60 leading-relaxed">
-            Verified DNS records registered on Hostinger nameservers to authorize transactional emails from <span className="font-mono text-white">frashioncart.co.za</span>.
-          </p>
+          <div className="rounded border border-white/10 bg-[#111] p-3 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-mono text-amber-400">Resend / Svix Webhook Endpoint</span>
+              <button
+                type="button"
+                onClick={handleCopyWebhook}
+                className="inline-flex items-center gap-1 rounded border border-white/10 px-2 py-0.5 text-[10px] text-white/70 hover:text-white hover:bg-white/5 cursor-pointer"
+              >
+                {copiedWebhookUrl ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-400" /> Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" /> Copy URL
+                  </>
+                )}
+              </button>
+            </div>
+            <div className="font-mono text-[10px] text-white/80 bg-black/40 p-1.5 rounded break-all">
+              {webhookUrl}
+            </div>
+          </div>
 
           <div className="space-y-2 text-xs">
             <div className="rounded border border-white/10 bg-[#111] p-2.5 space-y-1">
               <div className="flex justify-between font-mono text-[11px] text-amber-400">
                 <span>SPF Record (TXT)</span>
-                <span className="text-emerald-400">Valid</span>
+                <span className="text-white/50">{settings.sendingDomain}</span>
               </div>
               <div className="font-mono text-[10px] text-white/80 bg-black/40 p-1.5 rounded">
-                v=spf1 include:_spf.mail.hostinger.com ~all
+                {isHostinger
+                  ? "v=spf1 include:_spf.mail.hostinger.com ~all"
+                  : "v=spf1 include:amazonses.com ~all"}
               </div>
             </div>
 
             <div className="rounded border border-white/10 bg-[#111] p-2.5 space-y-1">
               <div className="flex justify-between font-mono text-[11px] text-amber-400">
-                <span>MX Records (Mail Routing)</span>
-                <span className="text-emerald-400">Active</span>
-              </div>
-              <div className="font-mono text-[10px] text-white/80 bg-black/40 p-1.5 rounded space-y-0.5">
-                <div>mx1.hostinger.com (Priority 10)</div>
-                <div>mx2.hostinger.com (Priority 20)</div>
-              </div>
-            </div>
-
-            <div className="rounded border border-white/10 bg-[#111] p-2.5 space-y-1">
-              <div className="flex justify-between font-mono text-[11px] text-amber-400">
-                <span>DKIM Signature</span>
-                <span className="text-emerald-400">2048-bit RSA Enabled</span>
+                <span>DKIM Authentication</span>
+                <span className="text-white/50">2048-bit RSA</span>
               </div>
               <div className="font-mono text-[10px] text-white/80 bg-black/40 p-1.5 rounded">
-                hostingermail._domainkey.frashioncart.co.za
+                {isHostinger
+                  ? `hostingermail1._domainkey.${settings.sendingDomain}`
+                  : `resend._domainkey.${settings.sendingDomain}`}
               </div>
             </div>
-          </div>
-
-          <div className="rounded-lg border border-white/5 bg-[#111] p-3 text-[11px] text-white/60">
-            <div className="text-white font-medium mb-1">Hostinger Webhook & Callback Integration</div>
-            <p>
-              Delivery receipts and return-authorization notifications sync directly between Hostinger Mail and the FrashionCart dashboard.
-            </p>
           </div>
         </div>
       </div>
@@ -279,7 +365,8 @@ export function EmailSettings() {
             Send Live End-to-End Diagnostic Email via {settings.provider}
           </h3>
           <p className="text-xs text-white/60 mt-0.5">
-            Test live delivery by sending a verified luxury welcome message from <span className="text-amber-400 font-mono">{settings.senderEmail}</span> to your inbox.
+            Test real delivery by dispatching a branded message from{" "}
+            <span className="text-amber-400 font-mono">{settings.senderEmail}</span> to your inbox.
           </p>
         </div>
 
@@ -293,7 +380,7 @@ export function EmailSettings() {
           />
           <button
             onClick={handleSendDiagnostic}
-            disabled={diagSending || !diagRecipient}
+            disabled={diagSending || !diagRecipient.trim()}
             className="flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-5 py-2 text-xs font-bold text-black hover:bg-amber-400 disabled:opacity-40 transition-colors shadow-md shadow-amber-500/15 cursor-pointer shrink-0"
           >
             {diagSending ? (
@@ -310,19 +397,32 @@ export function EmailSettings() {
           </button>
         </div>
 
-        {diagSendSuccess && (
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>{diagSendSuccess} Check your inbox to verify typography, South African branding, and formatting.</span>
+        {diagFeedback && (
+          <div
+            className={`rounded-lg border p-3 text-xs flex items-center gap-2 ${
+              diagFeedback.type === "success"
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+            }`}
+          >
+            {diagFeedback.type === "success" ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+            )}
+            <span>{diagFeedback.message}</span>
           </div>
         )}
       </div>
 
-      {/* Deployment Environment Variables Configuration Instructions */}
+      {/* Deployment Environment Variables Reference */}
       <div className="rounded-xl border border-white/10 bg-[#161616] p-5 space-y-3">
-        <h3 className="text-sm font-semibold text-white">Hostinger & Server Deployment Environment Variables</h3>
+        <h3 className="text-sm font-semibold text-white">
+          {isHostinger ? "Hostinger SMTP" : "Resend API"} Environment Variables
+        </h3>
         <p className="text-xs text-white/60">
-          Set these variables in your hosting environment for production SMTP mail delivery:
+          Configured in Vercel under Project Settings &rarr; Environment Variables (server-side
+          only):
         </p>
 
         <div className="overflow-x-auto">
@@ -330,37 +430,88 @@ export function EmailSettings() {
             <thead>
               <tr className="border-b border-white/10 text-white/40">
                 <th className="py-2 font-medium">Variable Key</th>
-                <th className="py-2 font-medium">Configured Value</th>
-                <th className="py-2 font-medium">Protocol</th>
-                <th className="py-2 font-medium">Status</th>
+                <th className="py-2 font-medium">Expected Value</th>
+                <th className="py-2 font-medium">Role</th>
+                <th className="py-2 font-medium">Server Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5 font-mono text-[11px]">
-              <tr>
-                <td className="py-2.5 text-amber-400">HOSTINGER_SMTP_HOST</td>
-                <td className="py-2.5 text-white/70">smtp.hostinger.com</td>
-                <td className="py-2.5 text-white/50">SMTP (Outbound)</td>
-                <td className="py-2.5 text-emerald-400">Configured (Port 465)</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 text-amber-400">HOSTINGER_EMAIL_USER</td>
-                <td className="py-2.5 text-white/70">notifications@frashioncart.co.za</td>
-                <td className="py-2.5 text-white/50">SMTP Auth</td>
-                <td className="py-2.5 text-emerald-400">Active Mailbox</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 text-amber-400">HOSTINGER_EMAIL_PASSWORD</td>
-                <td className="py-2.5 text-white/70">•••••••••••••••• (Hostinger Mail App Password)</td>
-                <td className="py-2.5 text-white/50">SSL Auth</td>
-                <td className="py-2.5 text-rose-400">Encrypted Secret</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 text-amber-400">HOSTINGER_REPLY_TO</td>
-                <td className="py-2.5 text-white/70">support@frashioncart.co.za</td>
-                <td className="py-2.5 text-white/50">RFC Header</td>
-                <td className="py-2.5 text-emerald-400">Concierge Desk</td>
-              </tr>
-            </tbody>
+            {isHostinger ? (
+              <tbody className="divide-y divide-white/5 font-mono text-[11px]">
+                <tr>
+                  <td className="py-2.5 text-amber-400">HOSTINGER_SMTP_HOST</td>
+                  <td className="py-2.5 text-white/70">
+                    {settings.hostingerSmtpHost || "smtp.hostinger.com"}
+                  </td>
+                  <td className="py-2.5 text-white/50">SMTP Host</td>
+                  <td className="py-2.5 text-white/70">Defaulted / Env</td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 text-amber-400">HOSTINGER_EMAIL_USER</td>
+                  <td className="py-2.5 text-white/70">frashioncart@frashioncart.com</td>
+                  <td className="py-2.5 text-white/50">SMTP Username</td>
+                  <td className="py-2.5 text-white/70">Defaulted / Env</td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 text-amber-400">HOSTINGER_EMAIL_PASSWORD</td>
+                  <td className="py-2.5 text-white/70">••••••••</td>
+                  <td className="py-2.5 text-white/50">SMTP Password</td>
+                  <td
+                    className={`py-2.5 ${settings.isApiKeyConfigured ? "text-emerald-400" : "text-rose-400"}`}
+                  >
+                    {settings.isApiKeyConfigured ? "Configured" : "Missing on Server"}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 text-amber-400">HOSTINGER_REPLY_TO</td>
+                  <td className="py-2.5 text-white/70">{settings.replyToEmail}</td>
+                  <td className="py-2.5 text-white/50">Reply-To Header</td>
+                  <td className="py-2.5 text-white/70">Active</td>
+                </tr>
+              </tbody>
+            ) : (
+              <tbody className="divide-y divide-white/5 font-mono text-[11px]">
+                <tr>
+                  <td className="py-2.5 text-amber-400">EMAIL_API_KEY / RESEND_API_KEY</td>
+                  <td className="py-2.5 text-white/70">re_••••••••</td>
+                  <td className="py-2.5 text-white/50">Resend Auth Key</td>
+                  <td
+                    className={`py-2.5 ${settings.isApiKeyConfigured ? "text-emerald-400" : "text-rose-400"}`}
+                  >
+                    {settings.isApiKeyConfigured ? "Configured" : "Missing on Server"}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 text-amber-400">EMAIL_FROM / RESEND_FROM_EMAIL</td>
+                  <td className="py-2.5 text-white/70">{settings.senderEmail}</td>
+                  <td className="py-2.5 text-white/50">Sender Identity</td>
+                  <td className="py-2.5 text-emerald-400">Active</td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 text-amber-400">EMAIL_REPLY_TO / RESEND_REPLY_TO</td>
+                  <td className="py-2.5 text-white/70">{settings.replyToEmail}</td>
+                  <td className="py-2.5 text-white/50">Reply-To Header</td>
+                  <td className="py-2.5 text-emerald-400">Active</td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 text-amber-400">ACCOUNT_EMAIL_WEBHOOK_SECRET</td>
+                  <td className="py-2.5 text-white/70">whsec_••••••••</td>
+                  <td className="py-2.5 text-white/50">Svix Verification</td>
+                  <td
+                    className={`py-2.5 ${
+                      settings.webhookStatus === "configured" ||
+                      settings.webhookStatus === "verified"
+                        ? "text-emerald-400"
+                        : "text-amber-300"
+                    }`}
+                  >
+                    {settings.webhookStatus === "configured" ||
+                    settings.webhookStatus === "verified"
+                      ? "Configured"
+                      : "Not Configured"}
+                  </td>
+                </tr>
+              </tbody>
+            )}
           </table>
         </div>
       </div>
