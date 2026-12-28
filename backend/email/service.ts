@@ -210,11 +210,26 @@ export async function testResendConnection(): Promise<{
       };
     }
 
-    const data = (await response.json().catch(() => ({}))) as { message?: string };
+    const data = (await response.json().catch(() => ({}))) as { message?: string; name?: string };
+    const apiMessage = data.message || "";
+    if (
+      (response.status === 401 || response.status === 403) &&
+      (/restricted to only send/i.test(apiMessage) || data.name === "restricted_api_key")
+    ) {
+      return {
+        ok: true,
+        isConfigured: true,
+        message: `Resend sending-scoped API key verified successfully. Ready to send via ${config.domain}.`,
+        senderAddress: config.from,
+        replyToAddress: config.replyTo,
+        domain: config.domain,
+      };
+    }
+
     return {
       ok: false,
       isConfigured: true,
-      message: data.message || `Provider returned status ${response.status}`,
+      message: apiMessage || `Provider returned status ${response.status}`,
       senderAddress: config.from,
       replyToAddress: config.replyTo,
       domain: config.domain,

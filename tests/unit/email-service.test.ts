@@ -8,6 +8,7 @@ import {
   sendEmailViaHostinger,
   sendEmailViaResend,
   testHostingerConnection,
+  testResendConnection,
   verifyResendWebhookSignature,
 } from "../../backend/email/service";
 import { handleServerApiRequest } from "../../frontend/src/server/api";
@@ -348,6 +349,30 @@ describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
       const providersDiag = await getEmailProvidersDiagnostic("Hostinger");
       expect(providersDiag.ok).toBe(false);
       expect(providersDiag.providers.resend.isConfigured).toBe(false);
+    });
+
+    it("treats Resend sending-only API keys as verified when /domains returns restricted_api_key", async () => {
+      process.env.EMAIL_API_KEY = "re_send_only_123";
+      process.env.EMAIL_FROM = "FrashionCart <notifications@frashioncart.com>";
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            statusCode: 401,
+            name: "restricted_api_key",
+            message: "This API key is restricted to only send emails",
+          }),
+          { status: 401, headers: { "Content-Type": "application/json" } },
+        )) as typeof fetch;
+
+      try {
+        const res = await testResendConnection();
+        expect(res.ok).toBe(true);
+        expect(res.isConfigured).toBe(true);
+        expect(res.message).toContain("sending-scoped API key verified");
+      } finally {
+        globalThis.fetch = origFetch;
+      }
     });
   });
 });
