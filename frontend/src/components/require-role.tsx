@@ -21,17 +21,23 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
   }
 
   if (!user) {
+    const isSellerArea = roles.includes("seller") && !roles.includes("admin");
     return (
       <div className="min-h-screen bg-background">
         <SiteHeader />
         <div className="mx-auto max-w-md px-6 py-24 text-center">
           <h1 className="font-display text-3xl mb-4">Sign in required</h1>
-          <p className="text-sm text-muted-foreground mb-6">Sign in to access this feature.</p>
+          <p className="text-sm text-muted-foreground mb-6">
+            {isSellerArea
+              ? "Sign in with Google or your FrashionCart account to access seller onboarding and your storefront."
+              : "Sign in to access this feature."}
+          </p>
           <Link
             to="/login"
+            search={isSellerArea ? { intent: "seller" } : undefined}
             className="inline-block bg-foreground px-6 py-3 text-[11px] uppercase tracking-widest text-background"
           >
-            Sign in to your account
+            {isSellerArea ? "Sign in or continue with Google" : "Sign in to your account"}
           </Link>
         </div>
         <SiteFooter />

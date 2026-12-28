@@ -70,6 +70,7 @@ type AuthContextType = {
     brandName?: string;
   }) => Promise<AuthResult>;
   loginLocally: (options?: { sellerIntent?: boolean; role?: Role }) => Promise<AuthResult>;
+  loginWithGoogle: (options?: { sellerIntent?: boolean; brandName?: string }) => Promise<AuthResult>;
   loginAdmin: (email: string, password: string) => Promise<AuthResult>;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
@@ -93,6 +94,45 @@ const AuthContext = createContext<AuthContextType | null>(null);
 const USER_STORAGE_KEY = "frashioncart.local.user";
 const ACCOUNTS_STORAGE_KEY = "frashioncart.accounts";
 const SELLER_APPLICATIONS_KEY = "frashioncart.local.seller-applications";
+const OAUTH_INTENT_KEY = "frashioncart.auth.oauth_intent";
+
+type OAuthIntentPayload = {
+  sellerIntent: boolean;
+  brandName?: string;
+  createdAt: number;
+};
+
+function readOAuthIntent(): OAuthIntentPayload | null {
+  try {
+    const raw = localStorage.getItem(OAUTH_INTENT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<OAuthIntentPayload>;
+    if (typeof parsed.createdAt === "number" && Date.now() - parsed.createdAt > 15 * 60 * 1000) {
+      localStorage.removeItem(OAUTH_INTENT_KEY);
+      return null;
+    }
+    return {
+      sellerIntent: Boolean(parsed.sellerIntent),
+      brandName: typeof parsed.brandName === "string" ? parsed.brandName : "",
+      createdAt: parsed.createdAt || Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function splitDisplayName(fullNameRaw: string, email: string): { firstName: string; lastName: string; fullName: string } {
+  const clean = fullNameRaw.trim();
+  if (clean) {
+    const parts = clean.split(/\s+/);
+    const firstName = parts[0] || "Account";
+    const lastName = parts.slice(1).join(" ") || "Member";
+    return { firstName, lastName, fullName: clean };
+  }
+  const prefix = email.split("@")[0]?.replace(/[._-]+/g, " ").trim() || "FrashionCart";
+  const firstName = prefix.charAt(0).toUpperCase() + prefix.slice(1);
+  return { firstName, lastName: "Member", fullName: firstName };
+}
 
 function getSeedAccounts(): StoredAccount[] {
   return [
@@ -211,13 +251,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Ensure accounts store initialized
     readStoredAccounts();
     setUser(readStoredUser());
-    setReady(true);
 
-    // Sync remote profiles from Supabase if configured
-    void fetchRemoteProfiles().then((remote) => {
+    let cancelled = false;
+
+    const hydrateOAuthSession = async (
+      sbUser: {
+        id: string;
+        email?: string;
+        user_metadata?: Record<string, unknown>;
+        app_metadata?: Record<string, unknown>;
+      } | null,
+    ) => {
+      if (cancelled || !sbUser?.email) {
+        if (!cancelled) setReady(true);
+        return;
+      }
+
+      const cleanEmail = sbUser.email.trim().toLowerCase();
+      const storedIntent = readOAuthIntent();
+      const urlIntentSeller =
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("intent") === "seller";
+      const sessionSellerIntent =
+        typeof sessionStorage !== "undefined" &&
+        sessionStorage.getItem("frashioncart.auth.seller-intent") === "true";
+
+      const wantsSeller = Boolean(
+        storedIntent?.sellerIntent || urlIntentSeller || sessionSellerIntent,
+      );
+      const pendingBrandName = storedIntent?.brandName?.trim() || null;
+
+      try {
+        localStorage.removeItem(OAUTH_INTENT_KEY);
+      } catch {}
+
+      const remote = await fetchRemoteProfiles();
+      if (cancelled) return;
+
+      const local = readStoredAccounts();
+      const merged = [...local];
       if (remote && remote.length > 0) {
-        const local = readStoredAccounts();
-        const merged = [...local];
         for (const r of remote) {
           const idx = merged.findIndex(
             (m) => m.id === r.id || m.email.toLowerCase() === r.email.toLowerCase(),
@@ -230,13 +303,147 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         persistAccounts(merged);
       }
-    });
 
+      const existing = merged.find(
+        (acc) => acc.id === sbUser.id || acc.email.toLowerCase() === cleanEmail,
+      );
+
+      const meta = sbUser.user_metadata || {};
+      const avatarFromGoogle =
+        (typeof meta.avatar_url === "string" && meta.avatar_url) ||
+        (typeof meta.picture === "string" && meta.picture) ||
+        null;
+      const metaFullName =
+        (typeof meta.full_name === "string" && meta.full_name) ||
+        (typeof meta.name === "string" && meta.name) ||
+        [meta.given_name, meta.family_name].filter((v) => typeof v === "string" && v).join(" ");
+      const parsedName = splitDisplayName(metaFullName, cleanEmail);
+
+      let hydratedUser: User;
+      if (existing) {
+        const { password: _, ...withoutPassword } = existing;
+        const alreadySellerOrApplied =
+          withoutPassword.role === "seller" ||
+          withoutPassword.role === "admin" ||
+          withoutPassword.role === "super_admin" ||
+          Boolean(withoutPassword.sellerApplicationId);
+        hydratedUser = {
+          ...withoutPassword,
+          emailVerified: true,
+          avatarUrl: withoutPassword.avatarUrl || avatarFromGoogle,
+          pendingSellerOnboarding:
+            withoutPassword.pendingSellerOnboarding ||
+            (wantsSeller && !alreadySellerOrApplied),
+          brandStatus:
+            withoutPassword.brandStatus || (wantsSeller && !alreadySellerOrApplied ? "pending" : null),
+          brandName: withoutPassword.brandName || pendingBrandName,
+          storeName: withoutPassword.storeName || withoutPassword.brandName || pendingBrandName,
+        };
+      } else {
+        hydratedUser = {
+          id: sbUser.id,
+          email: cleanEmail,
+          emailVerified: true,
+          role: "customer",
+          firstName:
+            (typeof meta.given_name === "string" && meta.given_name.trim()) ||
+            parsedName.firstName,
+          lastName:
+            (typeof meta.family_name === "string" && meta.family_name.trim()) ||
+            parsedName.lastName,
+          fullName: parsedName.fullName,
+          phone: null,
+          avatarUrl: avatarFromGoogle,
+          isActive: true,
+          sellerProfileId: null,
+          sellerStatus: null,
+          brandStatus: wantsSeller ? "pending" : null,
+          storeName: pendingBrandName,
+          brandPublicId: null,
+          sellerApplicationId: null,
+          sellerApplicationStatus: null,
+          sellerApplicationNumber: null,
+          sellerApplicationActionReason: null,
+          sellerApplicationRejectionReason: null,
+          brandId: null,
+          brandName: pendingBrandName,
+          brandLocation: null,
+          brandTagline: null,
+          pendingSellerOnboarding: wantsSeller,
+          addresses: [],
+          createdAt: new Date().toISOString(),
+        };
+      }
+
+      const nextAccounts = existing
+        ? merged.map((acc) =>
+            acc.id === existing.id || acc.email.toLowerCase() === cleanEmail
+              ? { ...acc, ...hydratedUser }
+              : acc,
+          )
+        : [...merged, hydratedUser];
+      persistAccounts(nextAccounts);
+      persistUser(hydratedUser);
+      setUser(hydratedUser);
+      setReady(true);
+      void upsertRemoteProfile(hydratedUser);
+    };
+
+    const sb = getSupabase();
+    if (sb) {
+      void sb.auth.getSession().then(({ data }) => {
+        if (data.session?.user) {
+          void hydrateOAuthSession(data.session.user);
+        } else {
+          void fetchRemoteProfiles().then((remote) => {
+            if (!cancelled && remote && remote.length > 0) {
+              const local = readStoredAccounts();
+              const merged = [...local];
+              for (const r of remote) {
+                const idx = merged.findIndex(
+                  (m) => m.id === r.id || m.email.toLowerCase() === r.email.toLowerCase(),
+                );
+                if (idx >= 0) {
+                  merged[idx] = { ...merged[idx], ...r };
+                } else {
+                  merged.push(r as StoredAccount);
+                }
+              }
+              persistAccounts(merged);
+            }
+          });
+          if (!cancelled) setReady(true);
+        }
+      });
+
+      const {
+        data: { subscription },
+      } = sb.auth.onAuthStateChange((event, session) => {
+        if ((event === "SIGNED_IN" || event === "USER_UPDATED") && session?.user) {
+          void hydrateOAuthSession(session.user);
+        }
+      });
+
+      const handleStorage = () => {
+        setUser(readStoredUser());
+      };
+      window.addEventListener("storage", handleStorage);
+      return () => {
+        cancelled = true;
+        subscription.unsubscribe();
+        window.removeEventListener("storage", handleStorage);
+      };
+    }
+
+    setReady(true);
     const handleStorage = () => {
       setUser(readStoredUser());
     };
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   const updateUser = useCallback((update: (current: User) => User) => {
@@ -447,6 +654,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const loginWithGoogle: AuthContextType["loginWithGoogle"] = async (options = {}) => {
+    const sb = getSupabase();
+    if (!sb) {
+      return {
+        ok: false,
+        error: "Google sign-in is not configured yet. Please use email and password.",
+      };
+    }
+
+    try {
+      const sellerIntent = Boolean(options.sellerIntent);
+      const intentPayload: OAuthIntentPayload = {
+        sellerIntent,
+        brandName: options.brandName?.trim() || "",
+        createdAt: Date.now(),
+      };
+      localStorage.setItem(OAUTH_INTENT_KEY, JSON.stringify(intentPayload));
+      if (sellerIntent) {
+        sessionStorage.setItem("frashioncart.auth.seller-intent", "true");
+      } else {
+        sessionStorage.removeItem("frashioncart.auth.seller-intent");
+      }
+
+      const redirectTo = `${window.location.origin}/login${sellerIntent ? "?intent=seller" : ""}`;
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          queryParams: {
+            prompt: "select_account",
+          },
+        },
+      });
+
+      if (error) {
+        localStorage.removeItem(OAUTH_INTENT_KEY);
+        return { ok: false, error: error.message };
+      }
+
+      return { ok: true };
+    } catch (error) {
+      localStorage.removeItem(OAUTH_INTENT_KEY);
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Could not start Google sign-in.",
+      };
+    }
+  };
+
   const loginAdmin = async (email: string, password: string): Promise<AuthResult> => {
     try {
       const cleanEmail = email.trim().toLowerCase();
@@ -638,8 +894,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    try {
+      localStorage.removeItem(OAUTH_INTENT_KEY);
+      sessionStorage.removeItem("frashioncart.auth.seller-intent");
+    } catch {}
     persistUser(null);
     setUser(null);
+    const sb = getSupabase();
+    if (sb) {
+      await sb.auth.signOut().catch(() => undefined);
+    }
   };
 
   const addAddress = async (address: Omit<Address, "id">) => {
@@ -845,6 +1109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         register,
         loginLocally,
+        loginWithGoogle,
         loginAdmin,
         refreshUser,
         logout,
