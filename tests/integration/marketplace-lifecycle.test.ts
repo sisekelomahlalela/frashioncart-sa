@@ -597,7 +597,9 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
     expect(yocoOrdResp?.status).toBe(201);
     const yocoOrder = ((await yocoOrdResp?.json()) as { order: { id: string; totalAmount: number } }).order;
 
-    // Buyer 2 cannot view Buyer 1's order status (IDOR)
+    // Unauthenticated & Buyer 2 cannot view Buyer 1's order status (IDOR)
+    const unauthOrderStatus = await apiReq(`/api/orders/${yocoOrder.id}/status`);
+    expect(unauthOrderStatus?.status).toBe(401);
     const idorOrderStatus = await apiReq(`/api/orders/${yocoOrder.id}/status`, {
       token: buyer2.token,
     });

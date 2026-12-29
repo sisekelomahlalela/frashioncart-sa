@@ -395,11 +395,13 @@ async function routeServerApiRequest(
 
   const orderStatusMatch = pathname.match(/^\/api\/orders\/([^/]+)\/status$/);
   if (orderStatusMatch && method === "GET") {
+    const session = await requireAuthSession(request);
+    if (session instanceof Response) return session;
     const orderId = decodeURIComponent(orderStatusMatch[1]);
     const order = marketplaceEngine.orders.get(orderId);
     if (!order) return jsonResponse({ ok: false, error: "Order not found." }, 404);
-    const session = await resolveRequestSession(request);
-    if (session && order.customerId !== session.sub && !isAdminRole(session.role)) {
+    const isSellerOwner = order.items.some((item) => item.sellerId === session.sub);
+    if (order.customerId !== session.sub && !isSellerOwner && !isAdminRole(session.role)) {
       return jsonResponse({ ok: false, error: "Forbidden." }, 403);
     }
     return jsonResponse({
