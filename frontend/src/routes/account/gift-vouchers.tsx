@@ -3,6 +3,7 @@ import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 import { Gift, Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
 import { useState } from "react";
+import { useMessaging } from "@/lib/messaging-store";
 import { formatZAR } from "@/lib/mock-data";
 
 export const Route = createFileRoute("/account/gift-vouchers")({
@@ -15,9 +16,9 @@ export const Route = createFileRoute("/account/gift-vouchers")({
 });
 
 function GiftVouchersPage() {
+  const { walletBalance, redeemGiftVoucher } = useMessaging();
   const [voucherCode, setVoucherCode] = useState("");
   const [redeeming, setRedeeming] = useState(false);
-  const [balance, setBalance] = useState<number>(0);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const handleRedeem = (e: React.FormEvent) => {
@@ -27,17 +28,22 @@ function GiftVouchersPage() {
     setRedeeming(true);
     setMessage(null);
 
-    setTimeout(() => {
-      setRedeeming(false);
-      const codeUpper = voucherCode.trim().toUpperCase();
-      if (codeUpper === "GIFT500" || codeUpper === "VOUCHER500") {
-        setBalance((prev) => prev + 500);
-        setMessage({ type: "success", text: `R500.00 Gift Voucher (${codeUpper}) redeemed successfully to your account wallet!` });
-        setVoucherCode("");
-      } else {
-        setMessage({ type: "error", text: "Invalid or already redeemed gift voucher code. Please check the 16-character code on your voucher." });
-      }
-    }, 500);
+    const res = redeemGiftVoucher(voucherCode);
+    setRedeeming(false);
+    if (res.ok && res.amount) {
+      setMessage({
+        type: "success",
+        text: `R${res.amount.toFixed(2)} Gift Voucher (${voucherCode.trim().toUpperCase()}) redeemed and persisted to your account wallet!`,
+      });
+      setVoucherCode("");
+    } else {
+      setMessage({
+        type: "error",
+        text:
+          res.error ||
+          "Invalid or already redeemed gift voucher code. Please check the code on your voucher.",
+      });
+    }
   };
 
   return (
@@ -57,7 +63,7 @@ function GiftVouchersPage() {
             </div>
             <div>
               <div className="eyebrow">Active Voucher Balance</div>
-              <div className="font-display text-3xl mt-0.5">{formatZAR(balance)}</div>
+              <div className="font-display text-3xl mt-0.5">{formatZAR(walletBalance)}</div>
             </div>
           </div>
           <Link

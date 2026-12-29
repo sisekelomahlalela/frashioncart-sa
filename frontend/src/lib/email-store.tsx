@@ -152,7 +152,8 @@ function getDefaultSettings(provider: "Hostinger" | "Resend" = "Resend"): EmailS
 }
 
 export function EmailCentreProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, getAuthHeaders } = useAuth();
+  const isAdminSession = user?.role === "admin" || user?.role === "super_admin";
   const [emails, setEmails] = useState<EmailRecord[]>([]);
   const [templates, setTemplates] = useState<EmailTemplateDefinition[]>(DEFAULT_EMAIL_TEMPLATES);
   const [isLoading, setIsLoading] = useState(false);
@@ -171,13 +172,16 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
 
   const runDiagnosticCheck = useCallback(
     async (provider?: "Hostinger" | "Resend"): Promise<EmailSettingsDiagnostic> => {
+      if (!isAdminSession) {
+        return settings;
+      }
       const query = provider ? `?provider=${encodeURIComponent(provider)}` : "";
       const nowIso = new Date().toISOString();
 
       try {
         const response = await fetch(`/api/admin/email/diagnostic${query}`, {
           method: "GET",
-          headers: { Accept: "application/json" },
+          headers: { Accept: "application/json", ...getAuthHeaders() },
         });
         const data = (await response.json().catch(() => ({}))) as DiagnosticApiResponse;
 
@@ -238,7 +242,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
         return failed;
       }
     },
-    [persistSettings, settings],
+    [getAuthHeaders, isAdminSession, persistSettings, settings],
   );
 
   const switchProvider = (provider: "Hostinger" | "Resend") => {
@@ -289,10 +293,14 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       setEmails([]);
     }
 
-    // Run real diagnostic check on mount without mocking "working"
+    if (!isAdminSession) {
+      return;
+    }
+
+    // Run real diagnostic check only when signed in as an administrator
     void fetch(`/api/admin/email/diagnostic${savedProvider ? `?provider=${savedProvider}` : ""}`, {
       method: "GET",
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...getAuthHeaders() },
     })
       .then(async (res) => {
         const data = (await res.json().catch(() => ({}))) as DiagnosticApiResponse;
@@ -326,7 +334,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         // Ignore silent mount network failures; explicit diagnostic check handles error state
       });
-  }, []);
+  }, [getAuthHeaders, isAdminSession]);
 
   const persistEmails = (next: EmailRecord[]) => {
     setEmails(next);
@@ -367,10 +375,22 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       }
     | { ok: false; provider: "Hostinger" | "Resend"; error: string }
   > => {
+    if (!isAdminSession) {
+      return {
+        ok: false,
+        provider: payload.provider,
+        error: "Administrator authorization required to dispatch outbound server emails.",
+      };
+    }
+
     try {
       const response = await fetch("/api/admin/email/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          ...getAuthHeaders(),
+        },
         body: JSON.stringify(payload),
       });
       const data = (await response.json().catch(() => ({}))) as SendApiResponse;

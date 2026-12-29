@@ -97,6 +97,7 @@ function ReviewsPage() {
     setReviews(next);
     try {
       localStorage.setItem(USER_REVIEWS_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event("frashioncart.reviews-updated"));
     } catch (e) {
       console.error(e);
     }

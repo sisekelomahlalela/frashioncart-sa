@@ -6,11 +6,8 @@ import { useCart } from "@/lib/cart-store";
 import { useAuth } from "@/lib/auth-store";
 import { useOrders, type Order, type PaymentMethod } from "@/lib/orders-store";
 import { formatZAR } from "@/lib/mock-data";
-import { calculateOrderTotals } from "@shared/constants/pricing";
-import {
-  createPayFastPaymentPayload,
-  type PayFastCheckoutData,
-} from "@backend/payments/payfast";
+import { calculateOrderTotals, validateCouponCode } from "@shared/constants/pricing";
+import type { PayFastCheckoutData } from "@backend/payments/payfast";
 import {
   X,
   Minus,
@@ -47,8 +44,8 @@ function CartPage() {
     savedDetailed,
     hasMissingSize,
   } = useCart();
-  const { user } = useAuth();
-  const { createOrder, markOrderPaid, orders } = useOrders();
+  const { user, getAuthHeaders } = useAuth();
+  const { createOrder, markOrderPaid, markOrderPaymentFailed, orders } = useOrders();
   const navigate = useNavigate();
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -57,13 +54,14 @@ function CartPage() {
   const [paymentNotice, setPaymentNotice] = useState<string>("");
   const [couponCode, setCouponCode] = useState("");
   const [couponApplied, setCouponApplied] = useState(false);
+  const [couponMessage, setCouponMessage] = useState("");
   const [couponErr, setCouponErr] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("payfast");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handledReturnRef = useRef<string | null>(null);
 
-  // Check for PayFast return query parameters (?payment=success&orderId=...)
+  // Verify PayFast return against authoritative server status (never trust query params alone)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -71,28 +69,56 @@ function CartPage() {
       const payment = urlParams.get("payment");
       const orderId = urlParams.get("orderId");
 
-      if (payment === "success" && orderId) {
+      if (payment === "success" && orderId && handledReturnRef.current !== orderId) {
+        handledReturnRef.current = orderId;
         const matched = orders.find((o) => o.id === orderId);
-        if (handledReturnRef.current !== orderId) {
-          handledReturnRef.current = orderId;
-          void markOrderPaid(orderId);
-          setPaymentNotice(
-            "Payment verified successfully via PayFast gateway! Your order is confirmed.",
-          );
+        void fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+          headers: { Accept: "application/json", ...getAuthHeaders() },
+        })
+          .then(async (res) => {
+            if (!res.ok) {
+              setPaymentNotice(
+                "Returned from PayFast. Your payment is awaiting server webhook confirmation.",
+              );
+              return;
+            }
+            const data = (await res.json().catch(() => ({}))) as {
+              paymentStatus?: string;
+              status?: string;
+            };
+            if (data.paymentStatus === "paid") {
+              await markOrderPaid(orderId);
+              setPaymentNotice(
+                "Payment verified by server webhook! Your order is confirmed.",
+              );
+              if (matched) {
+                setPlacedOrder({ ...matched, paymentStatus: "paid", status: "confirmed" });
+              }
+            } else {
+              setPaymentNotice(
+                "Payment submitted at gateway. Confirmation will complete once PayFast ITN verifies.",
+              );
+              if (matched) setPlacedOrder(matched);
+            }
+          })
+          .catch(() => {
+            setPaymentNotice(
+              "Returned from PayFast. Order status will update automatically once server ITN completes.",
+            );
+          });
+      } else if (payment === "cancelled" && handledReturnRef.current !== `cancelled:${orderId || ""}`) {
+        handledReturnRef.current = `cancelled:${orderId || ""}`;
+        if (orderId) {
+          void markOrderPaymentFailed(orderId, "Cancelled at PayFast gateway");
         }
-        if (matched) {
-          setPlacedOrder({ ...matched, paymentStatus: "paid", status: "confirmed" });
-        }
-      } else if (payment === "cancelled" && handledReturnRef.current !== "cancelled") {
-        handledReturnRef.current = "cancelled";
         setPaymentNotice(
-          "Payment was cancelled at the PayFast gateway. You can retry checkout anytime.",
+          "Payment was cancelled at the PayFast gateway. Reserved stock has been released and you can retry checkout anytime.",
         );
       }
     } catch {
       // Ignore malformed return query parameters
     }
-  }, [orders, markOrderPaid]);
+  }, [getAuthHeaders, markOrderPaid, markOrderPaymentFailed, orders]);
 
   // Address state
   const defaultAddress = user?.addresses[0];
@@ -127,13 +153,17 @@ function CartPage() {
 
   const handleApplyCoupon = (e: React.FormEvent) => {
     e.preventDefault();
-    const code = couponCode.trim().toUpperCase();
-    if (code === "WELCOME10" || code === "FREESHIP" || code === "LUXE200") {
-      setAppliedCoupon(code);
+    const validation = validateCouponCode(subtotal, couponCode);
+    if (validation.valid && validation.normalizedCode) {
+      setAppliedCoupon(validation.normalizedCode);
       setCouponApplied(true);
+      setCouponMessage(validation.description || "Discount applied!");
       setCouponErr("");
     } else {
-      setCouponErr("Invalid code. Try 'WELCOME10' for 10% off or 'FREESHIP' for free delivery.");
+      setAppliedCoupon(null);
+      setCouponApplied(false);
+      setCouponMessage("");
+      setCouponErr(validation.error || "Invalid coupon code.");
     }
   };
 
@@ -188,37 +218,27 @@ function CartPage() {
       setCheckoutOpen(false);
       setPlacedOrder(res.order);
 
-      // If online card / PayFast / Instant EFT gateway selected, prepare gateway payload via server API first
+      // If online card / PayFast / Instant EFT gateway selected, prepare authoritative server checkout payload
       if (paymentMethod === "payfast" || paymentMethod === "card" || paymentMethod === "yoco") {
-        const pfRequest = {
-          orderId: res.order.id,
-          orderNumber: res.order.orderNumber,
-          amount: res.order.totalAmount,
-          customer: {
-            firstName: addressForm.fullName.split(" ")[0] || "Valued",
-            lastName: addressForm.fullName.split(" ").slice(1).join(" ") || "Client",
-            email: emailToUse,
-            phone: addressForm.phone,
-          },
-        };
         try {
           const resp = await fetch("/api/payments/payfast/checkout", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(pfRequest),
+            headers: {
+              "Content-Type": "application/json",
+              ...getAuthHeaders(),
+            },
+            body: JSON.stringify({ orderId: res.order.id }),
           });
           if (resp.ok) {
             setPayFastData((await resp.json()) as PayFastCheckoutData);
           } else {
-            setPayFastData(await createPayFastPaymentPayload(pfRequest));
+            const errJson = (await resp.json().catch(() => ({}))) as { error?: string };
+            setPaymentNotice(
+              errJson.error || "Payment gateway initialization is unavailable for this order.",
+            );
           }
         } catch (err) {
-          console.warn("Falling back to local PayFast payload:", err);
-          try {
-            setPayFastData(await createPayFastPaymentPayload(pfRequest));
-          } catch (fallbackErr) {
-            console.error("PayFast payload generation error:", fallbackErr);
-          }
+          console.warn("PayFast server checkout initialization error:", err);
         }
       }
     } else {
@@ -263,7 +283,7 @@ function CartPage() {
             <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
               Your order has been officially recorded with FrashionCart S.A. A detailed
               confirmation receipt has been dispatched to{" "}
-              <strong className="text-foreground">{placedOrder.customerEmail}</strong>, and
+              <strong className="text-foreground break-all">{placedOrder.customerEmail}</strong>, and
               the independent designer ateliers have received fulfillment notifications.
             </p>
 
@@ -559,7 +579,7 @@ function CartPage() {
                   {couponErr && <div className="text-xs text-destructive mt-2">{couponErr}</div>}
                   {couponApplied && (
                     <div className="text-xs text-primary mt-2 flex items-center gap-1">
-                      <CheckCircle2 className="h-3 w-3" /> 10% discount applied!
+                      <CheckCircle2 className="h-3 w-3" /> {couponMessage || "Discount applied!"}
                     </div>
                   )}
                 </form>

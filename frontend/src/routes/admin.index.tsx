@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { categoriesForProduct, formatZAR, type Product } from "@/lib/mock-data";
 import { useProducts } from "@/lib/products-store";
 import { useOrders, type Order, type OrderItem, type OrderStatus, type PaymentStatus } from "@/lib/orders-store";
@@ -91,9 +91,16 @@ type DateRange = "all" | "today" | "7days" | "30days" | "month";
 
 function AdminDashboard() {
   const { user, logout, deleteSellerStorefront } = useAuth();
-  const { all: products, removeProduct, updateProduct, removeProductsByBrand } = useProducts();
+  const { allUnfiltered: products, removeProduct, updateProduct, removeProductsByBrand } = useProducts();
   const { orders, updateOrderItemStatus, cancelOrder, markCodPaymentCollected } = useOrders();
   const admin = useAdmin();
+  const [reviewsRevision, setReviewsRevision] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setReviewsRevision((n) => n + 1);
+    window.addEventListener("frashioncart.reviews-updated", bump);
+    return () => window.removeEventListener("frashioncart.reviews-updated", bump);
+  }, []);
 
   const [tab, setTab] = useState<Tab>("overview");
   const [dateRange, setDateRange] = useState<DateRange>("all");
@@ -104,6 +111,9 @@ function AdminDashboard() {
   const [selectedSellerApp, setSelectedSellerApp] = useState<any | null>(null);
   const [sellerActionReason, setSellerActionReason] = useState("");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [productEditPrice, setProductEditPrice] = useState<string>("");
+  const [productEditStock, setProductEditStock] = useState<string>("");
+  const [productEditName, setProductEditName] = useState<string>("");
   const [productActionReason, setProductActionReason] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [trackingCarrier, setTrackingCarrier] = useState("The Courier Guy");
@@ -289,7 +299,15 @@ function AdminDashboard() {
         const brandName = acc.brandName || acc.storeName || acc.fullName || "Independent Brand";
         const designer = acc.fullName || `${acc.firstName} ${acc.lastName}`.trim();
         const email = acc.email;
-        const status = acc.role === "seller" ? "approved" : (acc.brandStatus || "under_review");
+        const isSuspended =
+          acc.isActive === false ||
+          acc.sellerStatus === "suspended" ||
+          acc.brandStatus === "suspended";
+        const status = isSuspended
+          ? "suspended"
+          : acc.role === "seller"
+            ? "approved"
+            : acc.brandStatus || "under_review";
         const type = "Individual / Atelier";
         const location = acc.addresses?.[0]?.city
           ? `${acc.addresses[0].city}, ${acc.addresses[0].province || "South Africa"}`
@@ -345,11 +363,12 @@ function AdminDashboard() {
     });
 
     orders.forEach((o) => {
-      if (o.status !== "cancelled") {
+      if (o.status !== "cancelled" && o.status !== "refunded") {
         o.items.forEach((item) => {
+          if (item.status === "cancelled" || item.status === "refunded") return;
           const brandKey = item.brandName.toLowerCase();
           const existing = map.get(brandKey) || {
-            id: `seller_${brandKey.replace(/\s+/g, "_")}`,
+            id: item.sellerId || `seller_${brandKey.replace(/\s+/g, "_")}`,
             name: item.brandName,
             gross: 0,
             ordersCount: 0,
@@ -390,11 +409,12 @@ function AdminDashboard() {
     );
     const orderCustomers = new Map<
       string,
-      { name: string; email: string; city: string; orders: number; spend: number }
+      { id: string; name: string; email: string; city: string; orders: number; spend: number; active: boolean }
     >();
 
     accounts.forEach((acc) => {
       orderCustomers.set(acc.email.toLowerCase(), {
+        id: acc.id,
         name: acc.fullName || `${acc.firstName} ${acc.lastName}`.trim() || acc.email,
         email: acc.email,
         city: acc.addresses?.[0]?.city
@@ -402,30 +422,35 @@ function AdminDashboard() {
           : "South Africa",
         orders: 0,
         spend: 0,
+        active: acc.isActive !== false,
       });
     });
 
     orders.forEach((o) => {
       const key = o.customerEmail.toLowerCase();
       const existing = orderCustomers.get(key) || {
+        id: o.customerId,
         name: o.customerName,
         email: o.customerEmail,
         city: `${o.shippingAddress.city}, ${o.shippingAddress.province || "South Africa"}`,
         orders: 0,
         spend: 0,
+        active: true,
       };
       existing.orders += 1;
-      existing.spend += o.totalAmount;
+      if (o.status !== "cancelled" && o.status !== "refunded") {
+        existing.spend += o.totalAmount;
+      }
       orderCustomers.set(key, existing);
     });
 
     return Array.from(orderCustomers.values());
-  }, [orders]);
+  }, [orders, admin.auditLogs]);
 
   // Dynamic reviews list from product reviews store
   const reviewsList = useMemo(() => {
     return listAllProductReviews(products);
-  }, [products]);
+  }, [products, reviewsRevision]);
 
   return (
     <div className="min-h-screen bg-[#0d0d0d] text-white flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
@@ -859,7 +884,17 @@ function AdminDashboard() {
                         >
                           Review Dossier
                         </button>
-                        {seller.status !== "approved" ? (
+                        {seller.status === "suspended" ? (
+                          <button
+                            onClick={async () => {
+                              await admin.reactivateSeller(seller.id, "Reinstated by Admin Dashboard");
+                              showNotification(`Seller ${seller.brandName} reactivated and listings restored.`);
+                            }}
+                            className="rounded bg-emerald-500 px-3 py-2 text-xs font-semibold text-black hover:bg-emerald-400 transition cursor-pointer"
+                          >
+                            Reactivate
+                          </button>
+                        ) : seller.status !== "approved" ? (
                           <button
                             onClick={async () => {
                               await admin.approveSeller(seller.id, "Verified by Admin Dashboard");
@@ -872,14 +907,8 @@ function AdminDashboard() {
                         ) : (
                           <button
                             onClick={async () => {
-                              admin.logAdminAction({
-                                category: "seller",
-                                action: "SELLER_SUSPENDED",
-                                targetId: seller.id,
-                                targetName: seller.brandName,
-                                details: `Suspended seller account #${seller.id}.`,
-                              });
-                              showNotification(`Seller ${seller.brandName} suspended.`);
+                              await admin.suspendSeller(seller.id, "Admin compliance review");
+                              showNotification(`Seller ${seller.brandName} suspended and listings hidden.`);
                             }}
                             className="rounded border border-amber-500/30 px-2.5 py-2 text-xs text-amber-400 hover:bg-amber-950/40 transition cursor-pointer"
                           >
@@ -1025,9 +1054,14 @@ function AdminDashboard() {
                             <td className="py-3.5 px-4 text-right">
                               <div className="flex items-center justify-end gap-2">
                                 <button
-                                  onClick={() => setSelectedProduct(product)}
+                                  onClick={() => {
+                                    setSelectedProduct(product);
+                                    setProductEditName(product.name);
+                                    setProductEditPrice(String(product.price));
+                                    setProductEditStock(String(product.stock));
+                                  }}
                                   className="rounded p-1.5 text-white/60 hover:text-white hover:bg-white/5 transition cursor-pointer"
-                                  title="Inspect product listing"
+                                  title="Inspect & edit product listing"
                                 >
                                   <Eye className="h-4 w-4" />
                                 </button>
@@ -1042,19 +1076,34 @@ function AdminDashboard() {
                                     Approve
                                   </button>
                                 ) : (
-                                  <button
-                                    onClick={async () => {
-                                      await admin.setProductModeration(
-                                        product.id,
-                                        "suspended",
-                                        "Policy compliance review",
-                                      );
-                                      showNotification(`Product "${product.name}" suspended.`);
-                                    }}
-                                    className="rounded border border-red-500/30 px-2 py-1 text-[11px] text-red-400 hover:bg-red-950/40 transition cursor-pointer"
-                                  >
-                                    Suspend
-                                  </button>
+                                  <>
+                                    <button
+                                      onClick={async () => {
+                                        await admin.setProductModeration(
+                                          product.id,
+                                          "suspended",
+                                          "Policy compliance review",
+                                        );
+                                        showNotification(`Product "${product.name}" suspended.`);
+                                      }}
+                                      className="rounded border border-amber-500/30 px-2 py-1 text-[11px] text-amber-400 hover:bg-amber-950/40 transition cursor-pointer"
+                                    >
+                                      Suspend
+                                    </button>
+                                    <button
+                                      onClick={async () => {
+                                        await admin.setProductModeration(
+                                          product.id,
+                                          "rejected",
+                                          "Listing does not meet marketplace quality rules",
+                                        );
+                                        showNotification(`Product "${product.name}" rejected.`);
+                                      }}
+                                      className="rounded border border-red-500/30 px-2 py-1 text-[11px] text-red-400 hover:bg-red-950/40 transition cursor-pointer"
+                                    >
+                                      Reject
+                                    </button>
+                                  </>
                                 )}
                                 <button
                                   type="button"
@@ -1473,21 +1522,63 @@ function AdminDashboard() {
                         <td className="py-3.5 px-4 text-white/70">{c.city}</td>
                         <td className="py-3.5 px-4 font-mono">{c.orders} orders</td>
                         <td className="py-3.5 px-4 font-mono font-semibold text-white">{formatZAR(c.spend)}</td>
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3.5 px-4 text-right space-x-2">
                           <button
                             onClick={() => {
+                              const payload = {
+                                generatedAt: new Date().toISOString(),
+                                customer: {
+                                  id: c.id,
+                                  name: c.name,
+                                  email: c.email,
+                                  city: c.city,
+                                  active: c.active,
+                                },
+                                ordersCount: c.orders,
+                                lifetimeSpendZAR: c.spend,
+                                orders: orders.filter(
+                                  (o) => o.customerEmail.toLowerCase() === c.email.toLowerCase(),
+                                ),
+                              };
+                              const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                                type: "application/json",
+                              });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement("a");
+                              a.href = url;
+                              a.download = `popia-export-${c.email.replace(/[^a-z0-9]/gi, "_")}.json`;
+                              a.click();
+                              URL.revokeObjectURL(url);
                               admin.logAdminAction({
                                 category: "customer",
                                 action: "POPIA_DATA_EXPORT_GENERATED",
                                 targetId: c.email,
                                 targetName: c.name,
-                                details: `Generated POPIA section 23 personal data export dossier for ${c.email}.`,
+                                details: `Downloaded POPIA section 23 personal data export dossier for ${c.email}.`,
                               });
-                              showNotification(`POPIA dossier exported for ${c.name}.`);
+                              showNotification(`POPIA dossier downloaded for ${c.name}.`);
                             }}
                             className="inline-flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-white/80 hover:bg-white/10 hover:text-white transition cursor-pointer"
                           >
                             <Download className="h-3 w-3" /> POPIA Export
+                          </button>
+                          <button
+                            onClick={async () => {
+                              if (c.active) {
+                                await admin.suspendCustomer(c.id, "Admin compliance action");
+                                showNotification(`Customer ${c.name} suspended.`);
+                              } else {
+                                await admin.reactivateCustomer(c.id, "Admin reactivation");
+                                showNotification(`Customer ${c.name} reactivated.`);
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] transition cursor-pointer ${
+                              c.active
+                                ? "border-amber-500/30 text-amber-400 hover:bg-amber-950/40"
+                                : "border-emerald-500/30 text-emerald-400 hover:bg-emerald-950/40"
+                            }`}
+                          >
+                            {c.active ? "Suspend" : "Reactivate"}
                           </button>
                         </td>
                       </tr>
@@ -1686,14 +1777,18 @@ function AdminDashboard() {
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                            rev.status === "rejected"
+                              ? "bg-red-500/10 text-red-400 border border-red-500/20"
+                              : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                          }`}
+                        >
+                          {rev.status}
+                        </span>
                         <button
-                          onClick={() => {
-                            admin.logAdminAction({
-                              category: "review",
-                              action: "REVIEW_APPROVED",
-                              targetId: rev.id,
-                              details: `Approved review for ${rev.productName}.`,
-                            });
+                          onClick={async () => {
+                            await admin.moderateReview(rev.id, "published");
                             showNotification("Review verified and published.");
                           }}
                           className="rounded bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-400 hover:bg-emerald-500/30 transition cursor-pointer"
@@ -1701,13 +1796,8 @@ function AdminDashboard() {
                           Approve
                         </button>
                         <button
-                          onClick={() => {
-                            admin.logAdminAction({
-                              category: "review",
-                              action: "REVIEW_HIDDEN",
-                              targetId: rev.id,
-                              details: `Hidden review for ${rev.productName}.`,
-                            });
+                          onClick={async () => {
+                            await admin.moderateReview(rev.id, "rejected", "Hidden by Admin Moderator");
                             showNotification("Review hidden from public catalog.");
                           }}
                           className="rounded border border-red-500/30 px-2.5 py-1 text-[11px] text-red-400 hover:bg-red-950/40 transition cursor-pointer"
@@ -2290,6 +2380,44 @@ function AdminDashboard() {
               </div>
             </div>
 
+            <div className="grid grid-cols-3 gap-3 border-t border-white/10 pt-3 text-xs">
+              <div>
+                <label className="text-[10px] uppercase tracking-wider text-white/50 block mb-1">
+                  Title
+                </label>
+                <input
+                  type="text"
+                  value={productEditName}
+                  onChange={(e) => setProductEditName(e.target.value)}
+                  className="w-full rounded border border-white/10 bg-black px-2.5 py-1.5 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] uppercase tracking-wider text-white/50 block mb-1">
+                  Price (ZAR)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={productEditPrice}
+                  onChange={(e) => setProductEditPrice(e.target.value)}
+                  className="w-full rounded border border-white/10 bg-black px-2.5 py-1.5 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] uppercase tracking-wider text-white/50 block mb-1">
+                  Stock Units
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={productEditStock}
+                  onChange={(e) => setProductEditStock(e.target.value)}
+                  className="w-full rounded border border-white/10 bg-black px-2.5 py-1.5 text-white"
+                />
+              </div>
+            </div>
+
             <div className="flex items-center justify-between border-t border-white/10 pt-4">
               <button
                 type="button"
@@ -2308,13 +2436,43 @@ function AdminDashboard() {
               >
                 Delete Product
               </button>
-              <button
-                type="button"
-                onClick={() => setSelectedProduct(null)}
-                className="rounded border border-white/10 px-4 py-2 text-xs uppercase tracking-widest text-white/70 hover:bg-white/5 cursor-pointer"
-              >
-                Close
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const priceVal = Number(productEditPrice);
+                    const stockVal = Number(productEditStock);
+                    if (!Number.isFinite(priceVal) || priceVal <= 0 || !Number.isFinite(stockVal) || stockVal < 0) {
+                      showNotification("Enter a valid positive price and non-negative stock.");
+                      return;
+                    }
+                    updateProduct(selectedProduct.id, {
+                      name: productEditName.trim() || selectedProduct.name,
+                      price: priceVal,
+                      stock: stockVal,
+                    });
+                    admin.logAdminAction({
+                      category: "product",
+                      action: "PRODUCT_EDITED",
+                      targetId: selectedProduct.id,
+                      targetName: productEditName.trim() || selectedProduct.name,
+                      details: `Updated price to R${priceVal} and stock to ${stockVal} units.`,
+                    });
+                    setSelectedProduct(null);
+                    showNotification("Product details saved.");
+                  }}
+                  className="rounded bg-amber-500 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-black hover:bg-amber-400 cursor-pointer"
+                >
+                  Save Changes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedProduct(null)}
+                  className="rounded border border-white/10 px-4 py-2 text-xs uppercase tracking-widest text-white/70 hover:bg-white/5 cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -2500,16 +2658,23 @@ function AdminDashboard() {
               </button>
               <button
                 onClick={async () => {
+                  const sellerFin = sellerFinancials.find((s) => s.id === payoutModalSeller.id);
+                  const sellerAcc = getRegisteredAccounts().find(
+                    (a) =>
+                      a.id === payoutModalSeller.id ||
+                      a.brandName?.toLowerCase() === payoutModalSeller.name.toLowerCase(),
+                  );
+                  const acctLast4 = sellerAcc?.bankDetails?.accountNumberMasked || "Pending KYC";
                   await admin.processPayout({
                     sellerId: payoutModalSeller.id,
                     brandName: payoutModalSeller.name,
                     amount: payoutAmount,
-                    ordersCount: 5,
+                    ordersCount: sellerFin?.ordersCount ?? 0,
                     paymentMethod: "eft",
                     referenceNumber: payoutRef || `FC-EFT-${Date.now().toString().slice(-6)}`,
-                    bankName: "Standard Bank South Africa",
-                    accountNumberMasked: "••••••••4819",
-                    notes: "Bi-weekly merchant payout settlement",
+                    bankName: sellerAcc?.bankDetails?.bankName || "On-file ZA Settlement Account",
+                    accountNumberMasked: acctLast4,
+                    notes: "Merchant payout settlement",
                   });
                   setPayoutModalSeller(null);
                   showNotification(`Payout of ${formatZAR(payoutAmount)} disbursed to ${payoutModalSeller.name}.`);

@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
-import { Wallet, ArrowDownLeft, Sparkles, CheckCircle2, Clock, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { Wallet, ArrowDownLeft, Sparkles, RotateCcw } from "lucide-react";
+import { useMessaging } from "@/lib/messaging-store";
 import { formatZAR } from "@/lib/mock-data";
 
 export const Route = createFileRoute("/account/credits")({
@@ -25,10 +25,9 @@ type CreditTransaction = {
 };
 
 function CreditsPage() {
-  const [transactions] = useState<CreditTransaction[]>([]);
-  const availableBalance = transactions
-    .filter((t) => t.status === "available")
-    .reduce((sum, t) => sum + t.amount, 0);
+  const { walletBalance, walletTransactions } = useMessaging();
+  const availableBalance = walletBalance;
+  const transactions = walletTransactions;
 
   return (
     <AccountLayout title="Credits & Refunds">
@@ -76,19 +75,20 @@ function CreditsPage() {
                       <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
                     </div>
                     <div>
-                      <div className="font-medium text-sm text-foreground">{tx.title}</div>
+                      <div className="font-medium text-sm text-foreground">{tx.description}</div>
                       <div className="text-muted-foreground mt-0.5 font-mono">
-                        Ref: {tx.reference} · {new Date(tx.date).toLocaleDateString("en-ZA")}
+                        Ref: {tx.reference || tx.id} ·{" "}
+                        {new Date(tx.createdAt).toLocaleDateString("en-ZA")}
                       </div>
                     </div>
                   </div>
 
                   <div className="text-right">
-                    <div className="font-mono text-sm font-medium text-emerald-600">
-                      +{formatZAR(tx.amount)}
+                    <div className={`font-mono text-sm font-medium ${tx.amount >= 0 ? "text-emerald-600" : "text-foreground"}`}>
+                      {tx.amount >= 0 ? `+${formatZAR(tx.amount)}` : formatZAR(tx.amount)}
                     </div>
                     <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                      {tx.status}
+                      {tx.type.replace("_", " ")}
                     </span>
                   </div>
                 </div>

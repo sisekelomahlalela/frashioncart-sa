@@ -8,10 +8,10 @@ import {
   type AdminSellerApplication,
   type SellerApplicationStatus,
 } from "./seller-applications";
-import { getProductReviews, type ProductReview } from "./reviews";
+import { getProductReviews, moderateProductReview, type ProductReview } from "./reviews";
 import { useOptionalEmailCentre } from "./email-store";
 import type { Product } from "./mock-data";
-import { upsertRemoteProfile, fetchRemoteReturns } from "./supabase/service";
+import { upsertRemoteProfile, fetchRemoteReturns, updateRemoteReturnStatus } from "./supabase/service";
 
 export type AdminAuditCategory =
   | "auth"
@@ -108,6 +108,7 @@ export type LedgerAdjustment = {
 export type SupportTicket = {
   id: string;
   ticketNumber: string;
+  customerId?: string;
   customerName: string;
   customerEmail: string;
   subject: string;
@@ -247,8 +248,13 @@ type AdminContextType = {
   approveSeller: (applicationId: string, reviewerNotes?: string) => Promise<void>;
   rejectSeller: (applicationId: string, reason: string) => Promise<void>;
   requestSellerChanges: (applicationId: string, reason: string) => Promise<void>;
-  // Product moderation
+  suspendSeller: (sellerId: string, reason?: string) => Promise<void>;
+  reactivateSeller: (sellerId: string, notes?: string) => Promise<void>;
+  suspendCustomer: (customerId: string, reason?: string) => Promise<void>;
+  reactivateCustomer: (customerId: string, notes?: string) => Promise<void>;
+  // Product & review moderation
   setProductModeration: (productId: string, status: ModerationStatus, reason?: string) => Promise<void>;
+  moderateReview: (reviewId: string, status: "published" | "rejected", reason?: string) => Promise<void>;
   // Returns & Refunds
   approveReturn: (returnId: string, instructions?: string) => Promise<void>;
   rejectReturn: (returnId: string, reason: string) => Promise<void>;
@@ -282,9 +288,9 @@ type AdminContextType = {
 const AdminContext = createContext<AdminContextType | null>(null);
 
 export function AdminProvider({ children }: { children: ReactNode }) {
-  const { user, refreshUser } = useAuth();
-  const { orders } = useOrders();
-  const { all: products } = useProducts();
+  const { user, refreshUser, setAccountActiveStatus, getAuthHeaders } = useAuth();
+  const { orders, reconcileRefund } = useOrders();
+  const { allUnfiltered: products } = useProducts();
   const emailCentre = useOptionalEmailCentre();
 
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
@@ -492,6 +498,19 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         setSupportTickets([]);
       }
 
+      const handleTicketSync = () => {
+        try {
+          const raw = localStorage.getItem(TICKETS_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as SupportTicket[];
+            if (Array.isArray(parsed)) setSupportTickets(parsed);
+          }
+        } catch {
+          // ignore
+        }
+      };
+      window.addEventListener("frashioncart.tickets-updated", handleTicketSync);
+
       const storedStaff = localStorage.getItem(STAFF_STORAGE_KEY);
       if (storedStaff) {
         const parsed = JSON.parse(storedStaff) as StaffMember[];
@@ -530,6 +549,60 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       console.error("Could not load admin storage", e);
     }
   }, []);
+
+  // Hydrate authoritative server admin records (payouts, returns, tickets, settings, audit logs) when admin signs in
+  useEffect(() => {
+    if (!user || (user.role !== "admin" && user.role !== "super_admin")) return;
+    void fetch("/api/admin/overview", { headers: { Accept: "application/json", ...getAuthHeaders() } })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          payouts?: SellerPayout[];
+          returns?: ReturnRequest[];
+          tickets?: SupportTicket[];
+          settings?: Partial<MarketplaceSettings>;
+          auditLogs?: AdminAuditLog[];
+        };
+        if (!data.ok) return;
+        if (Array.isArray(data.payouts) && data.payouts.length > 0) {
+          setSellerPayouts((prev) => {
+            const map = new Map<string, SellerPayout>();
+            for (const p of data.payouts!) map.set(p.id, p);
+            for (const p of prev) if (!map.has(p.id)) map.set(p.id, p);
+            return Array.from(map.values());
+          });
+        }
+        if (Array.isArray(data.returns) && data.returns.length > 0) {
+          setReturnRequests((prev) => {
+            const map = new Map<string, ReturnRequest>();
+            for (const r of data.returns!) map.set(r.id, r);
+            for (const r of prev) if (!map.has(r.id)) map.set(r.id, r);
+            return Array.from(map.values());
+          });
+        }
+        if (Array.isArray(data.tickets) && data.tickets.length > 0) {
+          setSupportTickets((prev) => {
+            const map = new Map<string, SupportTicket>();
+            for (const t of data.tickets!) map.set(t.id, t);
+            for (const t of prev) if (!map.has(t.id)) map.set(t.id, t);
+            return Array.from(map.values());
+          });
+        }
+        if (data.settings) {
+          setSettings((prev) => ({ ...prev, ...data.settings }));
+        }
+        if (Array.isArray(data.auditLogs) && data.auditLogs.length > 0) {
+          setAuditLogs((prev) => {
+            const map = new Map<string, AdminAuditLog>();
+            for (const a of data.auditLogs!) map.set(a.id, a);
+            for (const a of prev) if (!map.has(a.id)) map.set(a.id, a);
+            return Array.from(map.values());
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, [getAuthHeaders, user?.id, user?.role]);
 
   const logAdminAction: AdminContextType["logAdminAction"] = ({
     category,
@@ -763,6 +836,76 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const suspendSeller = async (sellerId: string, reason?: string) => {
+    setAccountActiveStatus(sellerId, false, "suspended");
+    try {
+      await fetch(`/api/admin/sellers/${encodeURIComponent(sellerId)}/suspend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ reason }),
+      });
+    } catch {
+      // ignore offline
+    }
+    window.dispatchEvent(new Event("frashioncart.governance-updated"));
+    await refreshUser();
+    logAdminAction({
+      category: "seller",
+      action: "SELLER_SUSPENDED",
+      targetId: sellerId,
+      details: `Suspended seller account #${sellerId}; storefront listings hidden from buyer catalog.`,
+      reason,
+    });
+  };
+
+  const reactivateSeller = async (sellerId: string, notes?: string) => {
+    setAccountActiveStatus(sellerId, true, "approved");
+    try {
+      await fetch(`/api/admin/sellers/${encodeURIComponent(sellerId)}/reactivate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ notes }),
+      });
+    } catch {
+      // ignore offline
+    }
+    window.dispatchEvent(new Event("frashioncart.governance-updated"));
+    await refreshUser();
+    logAdminAction({
+      category: "seller",
+      action: "SELLER_REACTIVATED",
+      targetId: sellerId,
+      details: `Reactivated seller account #${sellerId}; approved listings restored to buyer catalog.`,
+      reason: notes,
+    });
+  };
+
+  const suspendCustomer = async (customerId: string, reason?: string) => {
+    setAccountActiveStatus(customerId, false);
+    window.dispatchEvent(new Event("frashioncart.governance-updated"));
+    await refreshUser();
+    logAdminAction({
+      category: "customer",
+      action: "CUSTOMER_SUSPENDED",
+      targetId: customerId,
+      details: `Suspended buyer account #${customerId} while preserving statutory order audit records.`,
+      reason,
+    });
+  };
+
+  const reactivateCustomer = async (customerId: string, notes?: string) => {
+    setAccountActiveStatus(customerId, true);
+    window.dispatchEvent(new Event("frashioncart.governance-updated"));
+    await refreshUser();
+    logAdminAction({
+      category: "customer",
+      action: "CUSTOMER_REACTIVATED",
+      targetId: customerId,
+      details: `Reactivated buyer account #${customerId}.`,
+      reason: notes,
+    });
+  };
+
   const setProductModeration: AdminContextType["setProductModeration"] = async (productId, status, reason) => {
     const actorName = user?.fullName || "Admin Moderator";
     const entry = {
@@ -775,14 +918,44 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     setProductModerationState(next);
     try {
       localStorage.setItem(MODERATION_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event("frashioncart.governance-updated"));
     } catch (err) {
       console.error(err);
+    }
+    try {
+      await fetch(`/api/admin/products/${encodeURIComponent(productId)}/moderation`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ status, reason }),
+      });
+    } catch {
+      // ignore offline
     }
     logAdminAction({
       category: "product",
       action: `PRODUCT_${status.toUpperCase()}`,
       targetId: productId,
       details: `Product listing status updated to '${status}'.`,
+      reason,
+    });
+  };
+
+  const moderateReview: AdminContextType["moderateReview"] = async (reviewId, status, reason) => {
+    moderateProductReview(reviewId, status);
+    try {
+      await fetch(`/api/admin/reviews/${encodeURIComponent(reviewId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ status, reason }),
+      });
+    } catch {
+      // ignore offline
+    }
+    logAdminAction({
+      category: "review",
+      action: status === "published" ? "REVIEW_APPROVED" : "REVIEW_HIDDEN",
+      targetId: reviewId,
+      details: `Review #${reviewId} marked '${status}'.`,
       reason,
     });
   };
@@ -810,6 +983,11 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
+    void updateRemoteReturnStatus(
+      returnId,
+      "approved",
+      instructions || "Return approved. Waybill generated for courier collection.",
+    );
     logAdminAction({
       category: "return",
       action: "RETURN_REQUEST_APPROVED",
@@ -842,6 +1020,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
+    void updateRemoteReturnStatus(returnId, "rejected", reason);
     logAdminAction({
       category: "return",
       action: "RETURN_REQUEST_REJECTED",
@@ -853,6 +1032,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const processRefund = async (returnId: string, notes?: string) => {
     const actorName = user?.fullName || "Finance Admin";
+    const targetReturn = returnRequests.find((r) => r.id === returnId);
     setReturnRequests((prev) => {
       const next = prev.map((r) =>
         r.id === returnId
@@ -874,6 +1054,33 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
+    void updateRemoteReturnStatus(
+      returnId,
+      "refunded",
+      notes || "Payment provider refund settled to customer card/bank account.",
+    );
+    if (targetReturn?.orderId) {
+      try {
+        await fetch("/api/admin/refunds", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+          body: JSON.stringify({
+            orderId: targetReturn.orderId,
+            itemId: targetReturn.itemId,
+            returnId,
+            reason: notes || `Return #${returnId} refunded (${targetReturn.productName})`,
+            restock: true,
+          }),
+        });
+      } catch {
+        // ignore offline
+      }
+      await reconcileRefund(
+        targetReturn.orderId,
+        targetReturn.itemId,
+        notes || `Return #${returnId} refunded (${targetReturn.productName})`,
+      );
+    }
     logAdminAction({
       category: "finance",
       action: "REFUND_PROCESSED",
@@ -885,7 +1092,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const processPayout: AdminContextType["processPayout"] = async (params) => {
     const actorName = user?.fullName || "Settlement Officer";
-    const payout: SellerPayout = {
+    let payout: SellerPayout = {
       id: `pay-${Date.now().toString(36)}`,
       payoutNumber: `PAY-2026-${Math.floor(1000 + Math.random() * 9000)}`,
       sellerId: params.sellerId,
@@ -901,6 +1108,19 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       processedBy: actorName,
       notes: params.notes,
     };
+    try {
+      const resp = await fetch("/api/admin/payouts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify(params),
+      });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as { payout?: SellerPayout };
+        if (data.payout?.id) payout = data.payout;
+      }
+    } catch {
+      // ignore offline
+    }
     setSellerPayouts((prev) => {
       const next = [payout, ...prev];
       try {
@@ -928,11 +1148,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       );
       try {
         localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event("frashioncart.tickets-updated"));
       } catch (e) {
         console.error(e);
       }
       return next;
     });
+    try {
+      await fetch(`/api/admin/tickets/${encodeURIComponent(ticketId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ status }),
+      });
+    } catch {
+      // ignore offline
+    }
     logAdminAction({
       category: "support",
       action: "TICKET_STATUS_UPDATED",
@@ -948,6 +1178,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       );
       try {
         localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event("frashioncart.tickets-updated"));
       } catch (e) {
         console.error(e);
       }
@@ -982,11 +1213,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       });
       try {
         localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event("frashioncart.tickets-updated"));
       } catch (e) {
         console.error(e);
       }
       return next;
     });
+    try {
+      await fetch(`/api/admin/tickets/${encodeURIComponent(ticketId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ replyText: text, isInternal }),
+      });
+    } catch {
+      // ignore offline
+    }
     logAdminAction({
       category: "support",
       action: isInternal ? "TICKET_NOTE_ADDED" : "TICKET_REPLY_SENT",
@@ -1066,6 +1307,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
+    try {
+      await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify(patch),
+      });
+    } catch {
+      // ignore offline
+    }
     logAdminAction({
       category: "settings",
       action: "MARKETPLACE_CONFIG_UPDATED",
@@ -1133,7 +1383,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         approveSeller,
         rejectSeller,
         requestSellerChanges,
+        suspendSeller,
+        reactivateSeller,
+        suspendCustomer,
+        reactivateCustomer,
         setProductModeration,
+        moderateReview,
         approveReturn,
         rejectReturn,
         processRefund,

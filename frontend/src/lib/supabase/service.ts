@@ -102,6 +102,36 @@ export async function insertRemoteProduct(product: Product & { ownerId: string }
   }
 }
 
+export async function updateRemoteProduct(
+  productId: string,
+  patch: Partial<Product> & { status?: "active" | "draft" | "archived" | "out_of_stock" }
+): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+
+  try {
+    const dbPatch: Database["public"]["Tables"]["products"]["Update"] = {
+      updated_at: new Date().toISOString(),
+    };
+    if (patch.name !== undefined) dbPatch.name = patch.name;
+    if (patch.price !== undefined) dbPatch.price = patch.price;
+    if (patch.stock !== undefined) dbPatch.stock = Math.max(0, patch.stock);
+    if (patch.description !== undefined) dbPatch.description = patch.description;
+    if (patch.category !== undefined) dbPatch.category = patch.category;
+    if (patch.categories !== undefined) dbPatch.categories = patch.categories;
+    if (patch.sizes !== undefined) dbPatch.sizes = patch.sizes;
+    if (patch.colors !== undefined) dbPatch.colors = patch.colors as any;
+    if (patch.discountPct !== undefined) dbPatch.discount_pct = patch.discountPct ?? 0;
+    if (patch.image !== undefined) dbPatch.image = patch.image;
+    if (patch.status !== undefined) dbPatch.status = patch.status;
+
+    const { error } = await sb.from("products").update(dbPatch).eq("id", productId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function updateRemoteProductStock(productId: string, newStock: number): Promise<boolean> {
   const sb = getSupabase();
   if (!sb) return false;
@@ -123,16 +153,16 @@ export async function deleteRemoteProduct(productId: string): Promise<boolean> {
   if (!sb) return false;
 
   try {
-    // 1. Soft-delete status to ensure active queries immediately omit this product
+    // 1. Archive status (valid CHECK constraint value) to immediately omit from active queries
     await sb
       .from("products")
-      .update({ status: "deleted", updated_at: new Date().toISOString() })
+      .update({ status: "archived", updated_at: new Date().toISOString() })
       .eq("id", productId);
 
     // 2. Hard-delete row to completely remove record from database
     const { error } = await sb.from("products").delete().eq("id", productId);
     if (error) {
-      console.warn("[Supabase] Soft-deleted product (hard-delete restricted):", error.message);
+      console.warn("[Supabase] Archived product (hard-delete restricted):", error.message);
     }
     return true;
   } catch (err) {
@@ -150,14 +180,14 @@ export async function deleteRemoteProductsByBrand(brandName: string, ownerId?: s
     if (ownerId) {
       await sb
         .from("products")
-        .update({ status: "deleted", updated_at: new Date().toISOString() })
+        .update({ status: "archived", updated_at: new Date().toISOString() })
         .eq("owner_id", ownerId);
       await sb.from("products").delete().eq("owner_id", ownerId);
     }
     if (cleanBrand) {
       await sb
         .from("products")
-        .update({ status: "deleted", updated_at: new Date().toISOString() })
+        .update({ status: "archived", updated_at: new Date().toISOString() })
         .ilike("brand", cleanBrand);
       await sb.from("products").delete().ilike("brand", cleanBrand);
     }
@@ -578,6 +608,28 @@ export async function insertRemoteReturn(ret: ReturnRequest): Promise<boolean> {
       waybill_number: ret.waybillNumber ?? null,
     });
 
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function updateRemoteReturnStatus(
+  returnId: string,
+  status: string,
+  notes?: string,
+): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+  try {
+    const mapped = status === "rejected" ? "declined" : status;
+    const { error } = await sb
+      .from("return_requests")
+      .update({
+        status: mapped,
+        ...(notes !== undefined ? { notes } : {}),
+      })
+      .eq("id", returnId);
     return !error;
   } catch {
     return false;

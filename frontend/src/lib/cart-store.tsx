@@ -81,23 +81,41 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [saved]);
 
   const add: CartContextType["add"] = (productId, opts = {}) => {
+    const product = all.find((p) => p.id === productId);
+    if (!product || product.stock <= 0) return;
     const { qty = 1, size, color } = opts;
+    if (qty <= 0) return;
     setItems((prev) => {
       const existing = prev.find(
         (i) => i.productId === productId && i.size === size && i.color === color,
       );
-      if (existing)
-        return prev.map((i) => (i.lineId === existing.lineId ? { ...i, qty: i.qty + qty } : i));
-      return [...prev, { lineId: genLineId(productId, size, color), productId, qty, size, color }];
+      if (existing) {
+        const capped = Math.min(product.stock, existing.qty + qty);
+        return prev.map((i) => (i.lineId === existing.lineId ? { ...i, qty: capped } : i));
+      }
+      return [
+        ...prev,
+        {
+          lineId: genLineId(productId, size, color),
+          productId,
+          qty: Math.min(product.stock, qty),
+          size,
+          color,
+        },
+      ];
     });
   };
   const remove = (lineId: string) => setItems((prev) => prev.filter((i) => i.lineId !== lineId));
   const setQty = (lineId: string, qty: number) =>
-    setItems((prev) =>
-      qty <= 0
-        ? prev.filter((i) => i.lineId !== lineId)
-        : prev.map((i) => (i.lineId === lineId ? { ...i, qty } : i)),
-    );
+    setItems((prev) => {
+      if (qty <= 0) return prev.filter((i) => i.lineId !== lineId);
+      return prev.map((i) => {
+        if (i.lineId !== lineId) return i;
+        const product = all.find((p) => p.id === i.productId);
+        const maxStock = product ? product.stock : qty;
+        return { ...i, qty: Math.max(1, Math.min(maxStock, qty)) };
+      });
+    });
   const clear = () => setItems([]);
 
   const moveToSaved = (lineId: string) => {

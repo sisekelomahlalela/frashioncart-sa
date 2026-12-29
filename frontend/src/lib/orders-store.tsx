@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { calculateOrderTotals } from "@shared/constants/pricing";
 import { useOptionalEmailCentre } from "@/lib/email-store";
+import { useAuth, type Address } from "@/lib/auth-store";
 import { LEGACY_MOCK_PRODUCT_IDS, LEGACY_MOCK_NAMES } from "@/lib/clean-slate";
 import type { CartLine } from "@/lib/cart-store";
-import type { Address } from "@/lib/auth-store";
 import type { Product } from "@/lib/mock-data";
 import p1 from "@/assets/p1.jpg";
 import p2 from "@/assets/p2.jpg";
@@ -95,6 +95,8 @@ type OrdersContextType = {
   ) => Promise<{ ok: boolean; error?: string }>;
   markCodPaymentCollected: (orderId: string) => Promise<void>;
   markOrderPaid: (orderId: string, pfPaymentId?: string) => Promise<void>;
+  markOrderPaymentFailed: (orderId: string, reason?: string) => Promise<void>;
+  reconcileRefund: (orderId: string, itemId?: string, reason?: string) => Promise<void>;
   getOrdersByCustomer: (customerId: string) => Order[];
   getOrdersBySeller: (sellerOwnerId: string, brandName?: string | null) => Order[];
   getSellerMetrics: (
@@ -122,6 +124,7 @@ import { useOptionalProducts } from "@/lib/products-store";
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
+  const { user, getAuthHeaders } = useAuth();
   const productsCtx = useOptionalProducts();
   const decrementStock = productsCtx?.decrementStock ?? (() => {});
   const incrementStock = productsCtx?.incrementStock ?? (() => {});
@@ -161,7 +164,28 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       setOrders([]);
     }
 
-    // Connect to Supabase when configured
+    // Connect to backend API and Supabase when configured
+    if (user?.id) {
+      void fetch("/api/orders", { headers: { Accept: "application/json", ...getAuthHeaders() } })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json().catch(() => ({}))) as { orders?: Order[] };
+          const serverOrders = data.orders;
+          if (!serverOrders || serverOrders.length === 0) return;
+          setOrders((prev) => {
+            const map = new Map<string, Order>();
+            for (const o of serverOrders) map.set(o.id, o);
+            for (const o of prev) if (!map.has(o.id)) map.set(o.id, o);
+            const merged = Array.from(map.values());
+            try {
+              localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(merged));
+            } catch {}
+            return merged;
+          });
+        })
+        .catch(() => undefined);
+    }
+
     void fetchRemoteOrders().then((remote) => {
       if (remote && remote.length > 0) {
         const cleanRemote = remote.filter(
@@ -190,7 +214,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         });
       }
     });
-  }, []);
+  }, [getAuthHeaders, user?.id]);
 
   const persist = (next: Order[]) => {
     setOrders(next);
@@ -207,6 +231,9 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     }
 
     for (const line of input.cartLines) {
+      if (line.qty <= 0) {
+        return { ok: false, error: `Invalid quantity for ${line.product.name}.` };
+      }
       if (line.product.stock !== undefined && line.qty > line.product.stock) {
         return {
           ok: false,
@@ -222,51 +249,102 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       return s + authPrice * line.qty;
     }, 0);
     const totals = calculateOrderTotals(subtotal, input.couponCode);
-    const shippingFee = totals.shippingFee;
-    const discountAmount = totals.discountAmount;
-    const totalAmount = totals.totalAmount;
+    const isCod = input.paymentMethod === "cod";
+    if (isCod && totals.totalAmount > 15000) {
+      return {
+        ok: false,
+        error: "Cash on Delivery is capped at R15,000. Please use PayFast, Card, or EFT.",
+      };
+    }
+
+    let shippingFee = totals.shippingFee;
+    let discountAmount = totals.discountAmount;
+    let totalAmount = totals.totalAmount;
 
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const randomHex = Math.random().toString(36).substring(2, 8).toUpperCase();
-    const orderNumber = `FC-${dateStr}-${randomHex}`;
-    const orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    let orderNumber = `FC-${dateStr}-${randomHex}`;
+    let orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
-    const orderItems: OrderItem[] = input.cartLines.map((line, idx) => {
-      const authPrice = line.product.discountPct
-        ? Math.round(line.product.price * (1 - line.product.discountPct / 100))
-        : line.product.price;
-      const lineTotal = authPrice * line.qty;
-      const commissionRate = 10; // 10% marketplace commission rule
-      const commissionAmount = Math.round(lineTotal * 0.1 * 100) / 100;
-      const sellerEarning = Math.round((lineTotal - commissionAmount) * 100) / 100;
+    let serverOrder: Order | undefined;
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify({
+          customerEmail: input.customerEmail,
+          customerName: input.customerName,
+          items: input.cartLines.map((line) => ({
+            productId: line.product.id,
+            quantity: line.qty,
+            size: line.size,
+            color: line.color,
+          })),
+          shippingAddress: input.shippingAddress,
+          paymentMethod: input.paymentMethod,
+          couponCode: input.couponCode,
+          notes: input.notes,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { order?: Order };
+        if (data.order?.id) {
+          serverOrder = data.order;
+          orderId = data.order.id;
+          orderNumber = data.order.orderNumber;
+          shippingFee = data.order.shippingFee;
+          discountAmount = data.order.discountAmount;
+          totalAmount = data.order.totalAmount;
+        }
+      } else if ([400, 403, 409].includes(res.status)) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        if (errData.error) {
+          return { ok: false, error: errData.error };
+        }
+      }
+    } catch {
+      // Offline / SSR fallback continues cleanly with local order creation
+    }
 
-      return {
-        id: `item_${orderId}_${idx + 1}`,
-        orderId,
-        sellerId:
-          (line.product as Product & { ownerId?: string }).ownerId ||
-          line.product.brandSlug ||
-          "brand_fc",
-        brandName: line.product.brand,
-        brandSlug: line.product.brandSlug,
-        productId: line.product.id,
-        productName: line.product.name,
-        productImage: line.product.image,
-        size: line.size,
-        color: line.color,
-        unitPrice: authPrice,
-        quantity: line.qty,
-        lineTotal,
-        commissionRate,
-        commissionAmount,
-        sellerEarning,
-        status: "confirmed",
-      };
-    });
+    const orderItems: OrderItem[] = serverOrder
+      ? serverOrder.items
+      : input.cartLines.map((line, idx) => {
+          const authPrice = line.product.discountPct
+            ? Math.round(line.product.price * (1 - line.product.discountPct / 100))
+            : line.product.price;
+          const lineTotal = authPrice * line.qty;
+          const commissionRate = 10; // 10% marketplace commission rule
+          const commissionAmount = Math.round(lineTotal * 0.1 * 100) / 100;
+          const sellerEarning = Math.round((lineTotal - commissionAmount) * 100) / 100;
 
-    const isCod = input.paymentMethod === "cod";
+          return {
+            id: `item_${orderId}_${idx + 1}`,
+            orderId,
+            sellerId:
+              (line.product as Product & { ownerId?: string }).ownerId ||
+              line.product.brandSlug ||
+              "brand_fc",
+            brandName: line.product.brand,
+            brandSlug: line.product.brandSlug,
+            productId: line.product.id,
+            productName: line.product.name,
+            productImage: line.product.image,
+            size: line.size,
+            color: line.color,
+            unitPrice: authPrice,
+            quantity: line.qty,
+            lineTotal,
+            commissionRate,
+            commissionAmount,
+            sellerEarning,
+            status: isCod ? "confirmed" : "pending",
+          };
+        });
 
-    const newOrder: Order = {
+    const newOrder: Order = serverOrder || {
       id: orderId,
       orderNumber,
       customerId: input.customerId,
@@ -275,17 +353,14 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       shippingAddress: input.shippingAddress,
       paymentMethod: input.paymentMethod,
       paymentStatus: "pending",
-      status: "pending",
+      status: isCod ? "confirmed" : "pending",
       subtotal,
       shippingFee,
       discountAmount,
       totalAmount,
       notes: input.notes,
       placedAt: new Date().toISOString(),
-      items: orderItems.map((i) => ({
-        ...i,
-        status: "pending",
-      })),
+      items: orderItems,
     };
 
     const nextOrders = [newOrder, ...orders];
@@ -295,50 +370,6 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     // Decrement stock in catalog for ordered items
     for (const line of input.cartLines) {
       decrementStock(line.product.id, line.qty);
-    }
-
-    // Trigger transactional notifications
-    if (emailCentre) {
-      // 1. Order confirmation to customer
-      void emailCentre.sendTransactionalEmail({
-        templateId: "order_confirmation",
-        to: input.customerEmail,
-        toName: input.customerName,
-        variables: {
-          customerName: input.customerName,
-          orderNumber,
-          orderDate: new Date().toLocaleDateString("en-ZA"),
-          totalAmount: `R${totalAmount.toLocaleString()}`,
-          paymentMethod: isCod ? "Cash on Delivery (Pending Delivery)" : input.paymentMethod.toUpperCase(),
-          shippingAddress: `${input.shippingAddress.street}, ${input.shippingAddress.city}, ${input.shippingAddress.postalCode}`,
-          itemCount: String(newOrder.items.length),
-        },
-        metadata: { orderId, orderNumber, totalAmount },
-      });
-
-      // 2. New order alert to each unique designer/seller brand
-      const uniqueBrands = Array.from(new Set(newOrder.items.map((i) => i.brandName)));
-      for (const brand of uniqueBrands) {
-        const brandItems = newOrder.items.filter((i) => i.brandName === brand);
-        const sellerEarnings = brandItems.reduce((acc, i) => acc + i.sellerEarning, 0);
-        void emailCentre.sendTransactionalEmail({
-          templateId: "seller_new_order",
-          to: "merchants@frashioncart.com",
-          toName: `${brand} Studio`,
-          variables: {
-            sellerName: brand,
-            brandName: brand,
-            orderNumber,
-            totalAmount: `R${brandItems.reduce((acc, i) => acc + i.lineTotal, 0).toLocaleString()}`,
-            sellerEarnings: `R${sellerEarnings.toLocaleString()}`,
-            itemCount: String(brandItems.length),
-            itemDetails: brandItems
-              .map((i) => `${i.quantity}x ${i.productName} (${i.size || "Standard"})`)
-              .join(", "),
-          },
-          metadata: { orderId, brand, sellerEarnings },
-        });
-      }
     }
 
     return { ok: true, order: newOrder };
@@ -453,13 +484,25 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     if (!targetOrder) return;
 
     // Strict status consistency enforcement:
-    // 1. A cancelled order cannot have items transitioned to delivered or shipped
-    if (targetOrder.status === "cancelled") {
-      console.warn(`Order #${targetOrder.orderNumber} is cancelled; status changes are prohibited.`);
+    // 1. Cancelled or refunded orders cannot have items transitioned
+    if (targetOrder.status === "cancelled" || targetOrder.status === "refunded") {
+      console.warn(`Order #${targetOrder.orderNumber} is ${targetOrder.status}; status changes are prohibited.`);
       return;
     }
 
-    // 2. A delivered order cannot be marked cancelled (must use returns)
+    // 2. Unpaid online orders cannot be shipped or marked delivered
+    if (
+      (status === "shipped" || status === "delivered") &&
+      targetOrder.paymentMethod !== "cod" &&
+      targetOrder.paymentStatus !== "paid"
+    ) {
+      console.warn(
+        `Order #${targetOrder.orderNumber} cannot transition to ${status} until payment is confirmed.`,
+      );
+      return;
+    }
+
+    // 3. A delivered order cannot be marked cancelled (must use returns)
     if (targetOrder.status === "delivered" && status === "cancelled") {
       console.warn(`Delivered order #${targetOrder.orderNumber} cannot be marked cancelled.`);
       return;
@@ -664,6 +707,81 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   };
 
+  const markOrderPaymentFailed: OrdersContextType["markOrderPaymentFailed"] = async (
+    orderId,
+    reason,
+  ) => {
+    const existing = orders.find((o) => o.id === orderId);
+    if (!existing || existing.paymentStatus === "paid" || existing.status === "cancelled") return;
+
+    const note = reason || "Payment cancelled or failed at gateway; reserved inventory restored.";
+    const nextOrders = orders.map((o) =>
+      o.id === orderId
+        ? {
+            ...o,
+            status: "cancelled" as OrderStatus,
+            paymentStatus: "failed" as PaymentStatus,
+            notes: [o.notes, note].filter(Boolean).join(" | "),
+            items: o.items.map((i) => ({ ...i, status: "cancelled" as OrderStatus })),
+          }
+        : o,
+    );
+    persist(nextOrders);
+
+    for (const item of existing.items) {
+      incrementStock(item.productId, item.quantity);
+    }
+
+    void updateRemoteOrderStatus(orderId, {
+      status: "cancelled",
+      paymentStatus: "failed",
+      notes: note,
+    });
+  };
+
+  const reconcileRefund: OrdersContextType["reconcileRefund"] = async (
+    orderId,
+    itemId,
+    reason,
+  ) => {
+    const existing = orders.find((o) => o.id === orderId);
+    if (!existing || existing.status === "refunded") return;
+
+    const refundedItems: OrderItem[] = [];
+    const nextOrders = orders.map((o) => {
+      if (o.id !== orderId) return o;
+      const updatedItems = o.items.map((item) => {
+        if (itemId && item.id !== itemId) return item;
+        if (item.status !== "refunded") refundedItems.push(item);
+        return { ...item, status: "refunded" as OrderStatus };
+      });
+      const allRefunded = updatedItems.every((i) => i.status === "refunded" || i.status === "cancelled");
+      return {
+        ...o,
+        status: allRefunded ? ("refunded" as OrderStatus) : o.status,
+        paymentStatus: "refunded" as PaymentStatus,
+        notes: [o.notes, reason || "Refund approved and reconciled by Admin"].filter(Boolean).join(" | "),
+        items: updatedItems,
+      };
+    });
+
+    persist(nextOrders);
+
+    for (const item of refundedItems) {
+      incrementStock(item.productId, item.quantity);
+      void updateRemoteOrderItemStatus(orderId, item.id, "refunded");
+    }
+
+    const updated = nextOrders.find((o) => o.id === orderId);
+    if (updated) {
+      void updateRemoteOrderStatus(orderId, {
+        status: updated.status,
+        paymentStatus: "refunded",
+        notes: updated.notes,
+      });
+    }
+  };
+
   const getOrdersByCustomer = (customerId: string) => {
     return orders.filter((o) => o.customerId === customerId);
   };
@@ -686,15 +804,15 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     let pendingCount = 0;
 
     sellerOrders.forEach((order) => {
-      // Exclude cancelled orders from GMV and earnings calculations
-      if (order.status === "cancelled") return;
+      // Exclude cancelled and refunded orders from GMV and earnings calculations
+      if (order.status === "cancelled" || order.status === "refunded") return;
 
       order.items.forEach((item) => {
         if (
           item.sellerId === sellerOwnerId ||
           (brandName && item.brandName.toLowerCase() === brandName.toLowerCase())
         ) {
-          if (item.status === "cancelled") return;
+          if (item.status === "cancelled" || item.status === "refunded") return;
 
           grossSales += item.lineTotal;
           platformCommission += item.commissionAmount;
@@ -714,19 +832,19 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       grossSales,
       platformCommission,
       netEarnings,
-      totalOrders: sellerOrders.filter((o) => o.status !== "cancelled").length,
+      totalOrders: sellerOrders.filter((o) => o.status !== "cancelled" && o.status !== "refunded").length,
       pendingCount,
     };
   };
 
   const getAdminMetrics = () => {
-    const activeOrders = orders.filter((o) => o.status !== "cancelled");
+    const activeOrders = orders.filter((o) => o.status !== "cancelled" && o.status !== "refunded");
     const gmv = activeOrders.reduce((s, o) => s + o.subtotal, 0);
     const platformRevenue = activeOrders.reduce(
       (s, o) =>
         s +
         o.items
-          .filter((item) => item.status !== "cancelled")
+          .filter((item) => item.status !== "cancelled" && item.status !== "refunded")
           .reduce((is, item) => is + item.commissionAmount, 0),
       0,
     );
@@ -749,6 +867,8 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         cancelOrder,
         markCodPaymentCollected,
         markOrderPaid,
+        markOrderPaymentFailed,
+        reconcileRefund,
         getOrdersByCustomer,
         getOrdersBySeller,
         getSellerMetrics,

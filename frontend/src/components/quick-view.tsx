@@ -38,12 +38,13 @@ export function QuickView({
   if (!open) return null;
 
   const requiresSize = product.sizes.length > 1;
-  const canAdd = !requiresSize || !!size;
+  const outOfStock = product.stock === 0;
+  const canAdd = !outOfStock && (!requiresSize || !!size);
   const discounted = priceAfterDiscount(product);
   const hasDiscount = product.discountPct && product.discountPct > 0;
 
   const submit = () => {
-    if (pending) return;
+    if (pending || outOfStock) return;
     if (requiresSize && !size) {
       setSizeErr(true);
       return;
@@ -172,14 +173,16 @@ export function QuickView({
           <div className="mt-auto pt-6 flex gap-2.5">
             <button
               onClick={submit}
-              disabled={pending || added}
+              disabled={pending || added || outOfStock}
               className={`flex-1 py-3.5 text-[11px] tracking-[0.18em] uppercase font-medium transition-all ${
                 added
                   ? "bg-primary/80 text-primary-foreground cursor-default"
-                  : "bg-primary text-primary-foreground hover:opacity-88 disabled:opacity-50 disabled:cursor-not-allowed"
+                  : outOfStock
+                    ? "bg-muted text-muted-foreground cursor-not-allowed"
+                    : "bg-primary text-primary-foreground hover:opacity-88 disabled:opacity-50 disabled:cursor-not-allowed"
               }`}
             >
-              {added ? "✓ Added to bag" : pending ? "Adding…" : "Add to bag"}
+              {added ? "✓ Added to bag" : pending ? "Adding…" : outOfStock ? "Sold out" : "Add to bag"}
             </button>
             <Link
               to="/product/$id"

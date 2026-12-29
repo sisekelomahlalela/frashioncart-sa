@@ -7,13 +7,16 @@ import { slugify } from "./brands";
 import {
   fetchRemoteProducts,
   insertRemoteProduct,
+  updateRemoteProduct,
   updateRemoteProductStock,
   deleteRemoteProduct,
   deleteRemoteProductsByBrand,
 } from "./supabase/service";
+import { getAuthHeaders, getRegisteredAccounts } from "./auth-store";
 
 type ProductsContextType = {
   all: Product[];
+  allUnfiltered: Product[];
   userProducts: Product[];
   byBrandOwner: (ownerId: string, brandName?: string) => Product[];
   byBrandSlug: (slug: string) => Product[];
@@ -23,6 +26,7 @@ type ProductsContextType = {
   removeProductsByBrand: (brandName: string, ownerId?: string) => Promise<void> | void;
   decrementStock: (id: string, quantity: number) => void;
   incrementStock: (id: string, quantity: number) => void;
+  isProductAvailable: (product: Product) => boolean;
 };
 
 type StoredProduct = Product & { ownerId: string };
@@ -101,6 +105,7 @@ function cleanupCartAndWishlist(deletedIds: string[]) {
 export function ProductsProvider({ children }: { children: ReactNode }) {
   const [userProducts, setUserProducts] = useState<StoredProduct[]>([]);
   const [stockOverrides, setStockOverrides] = useState<Record<string, number>>({});
+  const [governanceRevision, setGovernanceRevision] = useState(0);
 
   useEffect(() => {
     const deletedSet = getDeletedProductIds();
@@ -133,7 +138,43 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
       // Stock overrides fallback
     }
 
-    // Connect to Supabase when configured
+    // Connect to backend API and Supabase when configured
+    void fetch("/api/products", { headers: { Accept: "application/json" } })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => ({}))) as { products?: StoredProduct[] };
+        const remote = data.products;
+        if (!remote || remote.length === 0) return;
+        const currentDeleted = getDeletedProductIds();
+        const cleanRemote = remote.filter(
+          (p) =>
+            p &&
+            !currentDeleted.has(String(p.id)) &&
+            !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
+            !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase()),
+        );
+        if (cleanRemote.length === 0) return;
+        setUserProducts((prev) => {
+          const map = new Map<string, StoredProduct>();
+          for (const p of cleanRemote) {
+            map.set(p.id, p);
+          }
+          for (const p of prev) {
+            if (!currentDeleted.has(String(p.id)) && !map.has(p.id)) {
+              map.set(p.id, p);
+            }
+          }
+          const merged = Array.from(map.values()).filter(
+            (p) => !currentDeleted.has(String(p.id)),
+          );
+          try {
+            localStorage.setItem(KEY, JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+      })
+      .catch(() => undefined);
+
     void fetchRemoteProducts().then((remote) => {
       if (remote && remote.length > 0) {
         const currentDeleted = getDeletedProductIds();
@@ -164,6 +205,13 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
         });
       }
     });
+    const handleGovernanceSync = () => setGovernanceRevision((v) => v + 1);
+    window.addEventListener("storage", handleGovernanceSync);
+    window.addEventListener("frashioncart.governance-updated", handleGovernanceSync);
+    return () => {
+      window.removeEventListener("storage", handleGovernanceSync);
+      window.removeEventListener("frashioncart.governance-updated", handleGovernanceSync);
+    };
   }, []);
 
   const persist = (next: StoredProduct[]) => {
@@ -200,6 +248,11 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     };
     persist([product, ...userProducts]);
     void insertRemoteProduct(product);
+    void fetch("/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify(product),
+    }).catch(() => undefined);
     return product;
   };
 
@@ -208,6 +261,12 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     if (typeof patch.image === "string")
       nextPatch.image = sanitizeImageUrl(patch.image) || FALLBACK_IMAGE;
     persist(userProducts.map((p) => (p.id === id ? { ...p, ...nextPatch } : p)));
+    void updateRemoteProduct(id, nextPatch);
+    void fetch(`/api/products/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify(nextPatch),
+    }).catch(() => undefined);
   };
 
   const removeProduct: ProductsContextType["removeProduct"] = async (id: string) => {
@@ -322,7 +381,34 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const all: Product[] = useMemo(() => {
+  const isProductAvailable = (product: Product): boolean => {
+    try {
+      const rawMod = localStorage.getItem("frashioncart.admin.product_moderation");
+      if (rawMod) {
+        const modMap = JSON.parse(rawMod) as Record<string, { status?: string }>;
+        const mod = modMap[product.id];
+        if (mod && mod.status && mod.status !== "published") {
+          return false;
+        }
+      }
+      const ownerId = (product as Product & { ownerId?: string }).ownerId;
+      const accounts = getRegisteredAccounts();
+      const seller = accounts.find(
+        (acc) =>
+          (ownerId && acc.id === ownerId) ||
+          (product.brand && acc.brandName?.toLowerCase() === product.brand.toLowerCase()),
+      );
+      if (
+        seller &&
+        (!seller.isActive || seller.sellerStatus === "suspended" || seller.brandStatus === "suspended" || seller.sellerStatus === "rejected")
+      ) {
+        return false;
+      }
+    } catch {}
+    return true;
+  };
+
+  const allUnfiltered: Product[] = useMemo(() => {
     const deleted = getDeletedProductIds();
     const adjustedProducts = PRODUCTS.map((p) =>
       stockOverrides[p.id] !== undefined ? { ...p, stock: stockOverrides[p.id] } : p,
@@ -336,7 +422,12 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
         !p.isSampleCurated
     );
     return merged.slice().sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
-  }, [userProducts, stockOverrides]);
+  }, [userProducts, stockOverrides, governanceRevision]);
+
+  const all: Product[] = useMemo(
+    () => allUnfiltered.filter((p) => isProductAvailable(p)),
+    [allUnfiltered, governanceRevision],
+  );
 
   const byBrandOwner = (ownerId: string, brandName?: string) => {
     const deleted = getDeletedProductIds();
@@ -365,6 +456,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     <ProductsContext.Provider
       value={{
         all,
+        allUnfiltered,
         userProducts,
         byBrandOwner,
         byBrandSlug,
@@ -374,6 +466,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
         removeProductsByBrand,
         decrementStock,
         incrementStock,
+        isProductAvailable,
       }}
     >
       {children}
