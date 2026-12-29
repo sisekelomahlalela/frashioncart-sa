@@ -17,6 +17,7 @@ import {
   renderEmailTemplate,
 } from "../../backend/email/templates";
 import { renderBrandedEmailHtml, escapeHtml } from "../../backend/email/layout";
+import { createSessionToken } from "../../backend/auth/session";
 import crypto from "crypto";
 
 describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
@@ -306,14 +307,50 @@ describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
       expect(resolveDefaultEmailProvider()).toBe("Resend");
     });
 
-    it("returns unconfigured failure from /api/admin/email/send and /api/admin/email/diagnostic when secrets are absent", async () => {
+    it("rejects unauthenticated or buyer callers and returns unconfigured failure for authenticated admins", async () => {
       delete process.env.RESEND_API_KEY;
       delete process.env.EMAIL_API_KEY;
       delete process.env.HOSTINGER_EMAIL_PASSWORD;
       delete process.env.SMTP_PASSWORD;
       delete process.env.SMTP_PASS;
 
-      const diagReq = new Request("https://frashioncart.com/api/admin/email/diagnostic?provider=Hostinger");
+      // 1. Unauthenticated caller must receive 401
+      const unauthReq = new Request("https://frashioncart.com/api/admin/email/diagnostic?provider=Hostinger");
+      const unauthResp = await handleServerApiRequest(unauthReq, new URL(unauthReq.url));
+      expect(unauthResp?.status).toBe(401);
+
+      // 2. Authenticated buyer must receive 403
+      const buyerToken = createSessionToken({
+        sub: "cust_1",
+        email: "buyer@example.com",
+        role: "customer",
+      });
+      const buyerReq = new Request("https://frashioncart.com/api/admin/email/send", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${buyerToken}`,
+        },
+        body: JSON.stringify({
+          provider: "Hostinger",
+          to: "customer@example.com",
+          subject: "Hello",
+          html: "<p>Hi</p>",
+        }),
+      });
+      const buyerResp = await handleServerApiRequest(buyerReq, new URL(buyerReq.url));
+      expect(buyerResp?.status).toBe(403);
+
+      // 3. Authenticated admin receives unconfigured failure diagnostics (503 / 400)
+      const adminToken = createSessionToken({
+        sub: "staff-super-admin",
+        email: "support@frashioncart.co.za",
+        role: "super_admin",
+      });
+
+      const diagReq = new Request("https://frashioncart.com/api/admin/email/diagnostic?provider=Hostinger", {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
       const diagResp = await handleServerApiRequest(diagReq, new URL(diagReq.url));
       expect(diagResp?.status).toBe(503);
       const diagJson = (await diagResp?.json()) as { ok: boolean; activeProvider: string; isConfigured: boolean };
@@ -323,7 +360,10 @@ describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
 
       const sendReq = new Request("https://frashioncart.com/api/admin/email/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+        },
         body: JSON.stringify({
           provider: "Hostinger",
           to: "customer@example.com",

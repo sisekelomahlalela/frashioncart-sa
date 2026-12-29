@@ -1,0 +1,863 @@
+import crypto from "crypto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { handleServerApiRequest } from "../../frontend/src/server/api";
+import { marketplaceEngine } from "../../frontend/src/server/marketplace-engine";
+import { generatePayFastSignature } from "../../backend/payments/payfast";
+import { resetRateLimiterForTests } from "../../backend/security/rate-limit";
+
+function apiReq(
+  path: string,
+  options: {
+    method?: string;
+    token?: string;
+    body?: unknown;
+    rawBody?: string;
+    headers?: Record<string, string>;
+    ip?: string;
+  } = {},
+) {
+  const url = new URL(`https://frashioncart.com${path}`);
+  const headers: Record<string, string> = {
+    "x-forwarded-for": options.ip || "10.0.0.1",
+    ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+    ...(options.headers || {}),
+  };
+  let body: string | undefined;
+  if (options.rawBody !== undefined) {
+    body = options.rawBody;
+  } else if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(options.body);
+  }
+  const req = new Request(url, {
+    method: options.method || "GET",
+    headers,
+    body,
+  });
+  return handleServerApiRequest(req, url);
+}
+
+describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Security Suite", () => {
+  beforeEach(() => {
+    process.env.ADMIN_ROOT_PASSWORD = "AdminRoot!TestPassword99";
+    process.env.PAYFAST_SANDBOX = "true";
+    process.env.PAYFAST_MERCHANT_ID = "10000100";
+    process.env.PAYFAST_MERCHANT_KEY = "46f0cd694581a";
+    process.env.PAYFAST_PASSPHRASE = "";
+    process.env.YOCO_WEBHOOK_SECRET = "whsec_yoco_test_secret_123456";
+    marketplaceEngine.resetForTests();
+    resetRateLimiterForTests();
+  });
+
+  async function registerAndLoginBuyer(email: string, name = "Thabo Mokoena", ip = "10.0.0.10") {
+    const [firstName, ...rest] = name.split(" ");
+    const regResp = await apiReq("/api/auth/register", {
+      method: "POST",
+      ip,
+      body: {
+        email,
+        password: "BuyerPass!2026",
+        firstName,
+        lastName: rest.join(" ") || "Shopper",
+        phone: "0821234567",
+      },
+    });
+    expect(regResp?.status).toBe(201);
+    const data = (await regResp?.json()) as { token: string; user: { id: string; role: string } };
+    expect(data.user.role).toBe("customer");
+    return data;
+  }
+
+  async function loginRootAdmin() {
+    const resp = await apiReq("/api/auth/admin/login", {
+      method: "POST",
+      ip: "10.0.0.2",
+      body: {
+        email: "support@frashioncart.co.za",
+        password: process.env.ADMIN_ROOT_PASSWORD,
+      },
+    });
+    expect(resp?.status).toBe(200);
+    return (await resp?.json()) as { token: string; user: { id: string; role: string } };
+  }
+
+  async function createApprovedSeller(
+    email: string,
+    brandName: string,
+    adminToken: string,
+    ip = "10.0.0.20",
+  ) {
+    const regResp = await apiReq("/api/auth/register", {
+      method: "POST",
+      ip,
+      body: {
+        email,
+        password: "SellerPass!2026",
+        firstName: brandName,
+        lastName: "Studio",
+        isSeller: true,
+        brandName,
+      },
+    });
+    expect(regResp?.status).toBe(201);
+    const regData = (await regResp?.json()) as { token: string; user: { id: string; sellerStatus: string } };
+    expect(regData.user.sellerStatus).toBe("pending");
+
+    // Seller cannot publish products prior to admin verification
+    const deniedProdResp = await apiReq("/api/products", {
+      method: "POST",
+      token: regData.token,
+      body: {
+        name: "Unauthorized Silk Coat",
+        price: 1200,
+        category: "Outerwear",
+        gender: "Women",
+        sizes: ["S", "M"],
+        colors: [{ name: "Black", hex: "#000000" }],
+        image: "/images/test.jpg",
+        stock: 3,
+      },
+    });
+    expect(deniedProdResp?.status).toBe(403);
+
+    // Admin approves seller
+    const approveResp = await apiReq(`/api/admin/sellers/${regData.user.id}/approve`, {
+      method: "POST",
+      token: adminToken,
+      body: { notes: "CIPC & SARS KYC Verified" },
+    });
+    expect(approveResp?.status).toBe(200);
+
+    // Re-login to obtain updated seller session claim
+    const loginResp = await apiReq("/api/auth/login", {
+      method: "POST",
+      ip,
+      body: { email, password: "SellerPass!2026" },
+    });
+    const loginData = (await loginResp?.json()) as { token: string; user: { id: string; role: string; sellerStatus: string } };
+    expect(loginData.user.role).toBe("seller");
+    expect(loginData.user.sellerStatus).toBe("approved");
+    return loginData;
+  }
+
+  it("1. Unauthenticated visitor permissions: can browse public listings, blocked on all private/admin APIs", async () => {
+    const pub = await apiReq("/api/products");
+    expect(pub?.status).toBe(200);
+
+    const orders = await apiReq("/api/orders");
+    expect(orders?.status).toBe(401);
+
+    const tickets = await apiReq("/api/tickets");
+    expect(tickets?.status).toBe(401);
+
+    const messages = await apiReq("/api/messages");
+    expect(messages?.status).toBe(401);
+
+    const emailDiag = await apiReq("/api/admin/email/diagnostic");
+    expect(emailDiag?.status).toBe(401);
+  });
+
+  it("2. Buyer auth lifecycle: registration, wrong password rejection, password reset & change, and POPIA deletion preserving financial ledger", async () => {
+    const { token, user } = await registerAndLoginBuyer("buyer.auth@example.com");
+
+    // Bad password rejected
+    const badLogin = await apiReq("/api/auth/login", {
+      method: "POST",
+      body: { email: "buyer.auth@example.com", password: "WrongPassword" },
+    });
+    expect(badLogin?.status).toBe(401);
+
+    // Password recovery flow
+    const resetReq = await apiReq("/api/auth/password-reset", {
+      method: "POST",
+      body: { email: "buyer.auth@example.com" },
+    });
+    expect(resetReq?.status).toBe(200);
+    const resetJson = (await resetReq?.json()) as { devResetToken?: string };
+    expect(resetJson.devResetToken).toBeTruthy();
+
+    const resetConfirm = await apiReq("/api/auth/password-reset", {
+      method: "POST",
+      body: { token: resetJson.devResetToken, newPassword: "RecoveredPass!2026" },
+    });
+    expect(resetConfirm?.status).toBe(200);
+
+    const loginNew = await apiReq("/api/auth/login", {
+      method: "POST",
+      body: { email: "buyer.auth@example.com", password: "RecoveredPass!2026" },
+    });
+    expect(loginNew?.status).toBe(200);
+
+    // Create product via admin + seller so buyer has an order before POPIA deletion
+    const admin = await loginRootAdmin();
+    const seller = await createApprovedSeller("atelier.popia@example.com", "Atelier Popia", admin.token);
+    const prodRes = await apiReq("/api/products", {
+      method: "POST",
+      token: seller.token,
+      body: {
+        name: "Kente Coat",
+        price: 1000,
+        category: "Outerwear",
+        gender: "Unisex",
+        sizes: ["M"],
+        colors: [{ name: "Ochre", hex: "#cc8800" }],
+        image: "/images/kente.jpg",
+        stock: 5,
+      },
+    });
+    const prodJson = (await prodRes?.json()) as { product: { id: string } };
+    await apiReq(`/api/admin/products/${prodJson.product.id}/moderation`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { status: "published" },
+    });
+
+    const orderResp = await apiReq("/api/orders", {
+      method: "POST",
+      token,
+      body: {
+        customerEmail: "buyer.auth@example.com",
+        customerName: "Thabo Mokoena",
+        items: [{ productId: prodJson.product.id, quantity: 1 }],
+        shippingAddress: {
+          fullName: "Thabo Mokoena",
+          street: "12 Rivonia Rd",
+          city: "Sandton",
+          province: "Gauteng",
+          postalCode: "2196",
+          phone: "0821234567",
+        },
+        paymentMethod: "cod",
+      },
+    });
+    expect(orderResp?.status).toBe(201);
+    const orderJson = (await orderResp?.json()) as { order: { id: string } };
+
+    // POPIA delete/anonymize account -> clears PII but keeps order financial ledger intact
+    const delResp = await apiReq("/api/account", { method: "DELETE", token });
+    expect(delResp?.status).toBe(200);
+
+    const persistedOrder = marketplaceEngine.orders.get(orderJson.order.id);
+    expect(persistedOrder).toBeDefined();
+    expect(persistedOrder?.customerEmail).toContain("redacted.frashioncart.local");
+    expect(persistedOrder?.customerName).toBe("Deleted Account");
+    expect(persistedOrder?.totalAmount).toBe(1120); // R1000 + R120 FLAT_SHIPPING_FEE
+
+    const deletedUser = marketplaceEngine.users.get(user.id);
+    expect(deletedUser?.isActive).toBe(false);
+  });
+
+  it("3. Full cross-system financial & PayFast ITN lifecycle: authoritative pricing, commission, ITN idempotency, failure restock, and payment gating", async () => {
+    const admin = await loginRootAdmin();
+    const seller = await createApprovedSeller("atelier.fin@example.com", "Maison Cape", admin.token);
+    const buyer = await registerAndLoginBuyer("buyer.fin@example.com");
+
+    const createProd = await apiReq("/api/products", {
+      method: "POST",
+      token: seller.token,
+      body: {
+        name: "Karoo Wool Blazer",
+        price: 1000,
+        category: "Tailoring",
+        gender: "Women",
+        sizes: ["S", "M"],
+        colors: [{ name: "Black", hex: "#111111" }],
+        image: "/images/blazer.jpg",
+        stock: 4,
+      },
+    });
+    const prod = ((await createProd?.json()) as { product: { id: string } }).product;
+
+    // Publish by Admin
+    await apiReq(`/api/admin/products/${prod.id}/moderation`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { status: "published" },
+    });
+
+    // Place order with PayFast & coupon WELCOME10 (10% off R1000 = R100 off; subtotal R1000 -> + R150 shipping = R1050)
+    const createOrd = await apiReq("/api/orders", {
+      method: "POST",
+      token: buyer.token,
+      body: {
+        customerEmail: "buyer.fin@example.com",
+        customerName: "Thabo Mokoena",
+        items: [{ productId: prod.id, quantity: 1, size: "M" }],
+        shippingAddress: {
+          fullName: "Thabo Mokoena",
+          street: "44 Kloof St",
+          city: "Cape Town",
+          province: "Western Cape",
+          postalCode: "8001",
+          phone: "0821112233",
+        },
+        paymentMethod: "payfast",
+        couponCode: "WELCOME10",
+      },
+    });
+    expect(createOrd?.status).toBe(201);
+    const ordJson = (await createOrd?.json()) as {
+      order: {
+        id: string;
+        orderNumber: string;
+        subtotal: number;
+        discountAmount: number;
+        shippingFee: number;
+        totalAmount: number;
+        paymentStatus: string;
+        items: Array<{ id: string; commissionAmount: number; sellerEarning: number }>;
+      };
+    };
+
+    expect(ordJson.order.subtotal).toBe(1000);
+    expect(ordJson.order.discountAmount).toBe(100);
+    expect(ordJson.order.shippingFee).toBe(120);
+    expect(ordJson.order.totalAmount).toBe(1020);
+    expect(ordJson.order.items[0].commissionAmount).toBe(100); // 10% platform commission
+    expect(ordJson.order.items[0].sellerEarning).toBe(900);
+    expect(marketplaceEngine.products.get(prod.id)?.stock).toBe(3);
+
+    // Buyer cannot ship unpaid online order & Seller cannot ship before payment clears
+    const prematureShip = await apiReq(
+      `/api/orders/${ordJson.order.id}/items/${ordJson.order.items[0].id}`,
+      {
+        method: "PATCH",
+        token: seller.token,
+        body: { status: "shipped", carrier: "Courier Guy", trackingNumber: "CG123" },
+      },
+    );
+    expect(prematureShip?.status).toBe(409);
+
+    // Initiate PayFast checkout payload: server computes exact amount "1020.00"
+    const pfInit = await apiReq("/api/payments/payfast/checkout", {
+      method: "POST",
+      token: buyer.token,
+      body: { orderId: ordJson.order.id },
+    });
+    expect(pfInit?.status).toBe(200);
+    const pfData = (await pfInit?.json()) as { fields: Record<string, string> };
+    expect(pfData.fields.amount).toBe("1020.00");
+
+    // Tampered PayFast ITN (amount_gross changed to 10.00) must be rejected
+    const badFields: Record<string, string> = {
+      m_payment_id: ordJson.order.id,
+      pf_payment_id: "PF_TAMPER_1",
+      payment_status: "COMPLETE",
+      item_name: `FrashionCart Order ${ordJson.order.orderNumber}`,
+      amount_gross: "10.00",
+      amount_fee: "-1.00",
+      amount_net: "9.00",
+      custom_str1: ordJson.order.id,
+    };
+    badFields.signature = await generatePayFastSignature(badFields);
+    const tamperedResp = await apiReq("/api/webhooks/payfast", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      rawBody: new URLSearchParams(badFields).toString(),
+    });
+    expect(tamperedResp?.status).toBe(400);
+
+    // Valid PayFast ITN COMPLETE -> order paid & confirmed
+    const validFields: Record<string, string> = {
+      m_payment_id: ordJson.order.id,
+      pf_payment_id: "PF_LIVE_99001",
+      payment_status: "COMPLETE",
+      item_name: `FrashionCart Order ${ordJson.order.orderNumber}`,
+      amount_gross: "1020.00",
+      amount_fee: "-25.00",
+      amount_net: "995.00",
+      custom_str1: ordJson.order.id,
+    };
+    validFields.signature = await generatePayFastSignature(validFields);
+    const itnBody = new URLSearchParams(validFields).toString();
+    const okItn = await apiReq("/api/webhooks/payfast", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      rawBody: itnBody,
+    });
+    expect(okItn?.status).toBe(200);
+    const okItnJson = (await okItn?.json()) as {
+      deduplicated: boolean;
+      orderPaymentStatus: string;
+      orderStatus: string;
+    };
+    expect(okItnJson.deduplicated).toBe(false);
+    expect(okItnJson.orderPaymentStatus).toBe("paid");
+    expect(okItnJson.orderStatus).toBe("confirmed");
+
+    // Replay same ITN -> deduplicated idempotency
+    const replayItn = await apiReq("/api/webhooks/payfast", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      rawBody: itnBody,
+    });
+    expect(replayItn?.status).toBe(200);
+    expect(((await replayItn?.json()) as { deduplicated: boolean }).deduplicated).toBe(true);
+
+    // Now seller CAN ship paid order
+    const shipOk = await apiReq(
+      `/api/orders/${ordJson.order.id}/items/${ordJson.order.items[0].id}`,
+      {
+        method: "PATCH",
+        token: seller.token,
+        body: { status: "shipped", carrier: "Courier Guy", trackingNumber: "CG123" },
+      },
+    );
+    expect(shipOk?.status).toBe(200);
+
+    // Place second order and simulate PayFast FAILED ITN -> stock must restore back to 3!
+    const ord2Resp = await apiReq("/api/orders", {
+      method: "POST",
+      token: buyer.token,
+      body: {
+        customerEmail: "buyer.fin@example.com",
+        customerName: "Thabo Mokoena",
+        items: [{ productId: prod.id, quantity: 2 }],
+        shippingAddress: {
+          fullName: "Thabo Mokoena",
+          street: "44 Kloof St",
+          city: "Cape Town",
+          province: "Western Cape",
+          postalCode: "8001",
+          phone: "0821112233",
+        },
+        paymentMethod: "payfast",
+      },
+    });
+    expect(ord2Resp?.status).toBe(201);
+    const ord2 = ((await ord2Resp?.json()) as { order: { id: string; orderNumber: string; totalAmount: number } }).order;
+    expect(marketplaceEngine.products.get(prod.id)?.stock).toBe(1);
+
+    const failFields: Record<string, string> = {
+      m_payment_id: ord2.id,
+      pf_payment_id: "PF_FAIL_99002",
+      payment_status: "FAILED",
+      item_name: `FrashionCart Order ${ord2.orderNumber}`,
+      amount_gross: ord2.totalAmount.toFixed(2),
+      custom_str1: ord2.id,
+    };
+    failFields.signature = await generatePayFastSignature(failFields);
+    const failItn = await apiReq("/api/webhooks/payfast", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      rawBody: new URLSearchParams(failFields).toString(),
+    });
+    expect(failItn?.status).toBe(200);
+    // Stock restored from 1 back to 3!
+    expect(marketplaceEngine.products.get(prod.id)?.stock).toBe(3);
+  });
+
+  it("4. Concurrent last-unit race condition protection: two buyers racing for final unit cannot oversell", async () => {
+    const admin = await loginRootAdmin();
+    const seller = await createApprovedSeller("atelier.race@example.com", "Last Piece Atelier", admin.token);
+    const buyerA = await registerAndLoginBuyer("buyer.raceA@example.com", "Buyer Alpha", "10.0.1.1");
+    const buyerB = await registerAndLoginBuyer("buyer.raceB@example.com", "Buyer Beta", "10.0.1.2");
+
+    const prodRes = await apiReq("/api/products", {
+      method: "POST",
+      token: seller.token,
+      body: {
+        name: "Bespoke Bead Dress",
+        price: 2500,
+        category: "Dresses",
+        gender: "Women",
+        sizes: ["M"],
+        colors: [{ name: "Ivory", hex: "#fffff0" }],
+        image: "/images/dress.jpg",
+        stock: 1,
+      },
+    });
+    const prod = ((await prodRes?.json()) as { product: { id: string } }).product;
+    await apiReq(`/api/admin/products/${prod.id}/moderation`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { status: "published" },
+    });
+
+    const payloadA = {
+      customerEmail: "buyer.raceA@example.com",
+      customerName: "Buyer Alpha",
+      items: [{ productId: prod.id, quantity: 1 }],
+      shippingAddress: {
+        fullName: "Buyer Alpha",
+        street: "1 Adderley St",
+        city: "Cape Town",
+        province: "Western Cape",
+        postalCode: "8000",
+        phone: "0820001111",
+      },
+      paymentMethod: "cod",
+    };
+    const payloadB = {
+      customerEmail: "buyer.raceB@example.com",
+      customerName: "Buyer Beta",
+      items: [{ productId: prod.id, quantity: 1 }],
+      shippingAddress: {
+        fullName: "Buyer Beta",
+        street: "2 Long St",
+        city: "Cape Town",
+        province: "Western Cape",
+        postalCode: "8000",
+        phone: "0820002222",
+      },
+      paymentMethod: "cod",
+    };
+
+    const [respA, respB] = await Promise.all([
+      apiReq("/api/orders", { method: "POST", token: buyerA.token, body: payloadA, ip: "10.0.2.1" }),
+      apiReq("/api/orders", { method: "POST", token: buyerB.token, body: payloadB, ip: "10.0.2.2" }),
+    ]);
+
+    const statuses = [respA?.status, respB?.status].sort();
+    expect(statuses).toEqual([201, 409]);
+    expect(marketplaceEngine.products.get(prod.id)?.stock).toBe(0);
+  });
+
+  it("5. Seller suspension, reactivation, Yoco webhook verification & cross-tenant IDOR isolation", async () => {
+    const admin = await loginRootAdmin();
+    const sellerA = await createApprovedSeller("sellerA@example.com", "Brand Alpha", admin.token, "10.0.3.1");
+    const sellerB = await createApprovedSeller("sellerB@example.com", "Brand Beta", admin.token, "10.0.3.2");
+    const buyer1 = await registerAndLoginBuyer("buyer1@example.com", "One Buyer", "10.0.3.3");
+    const buyer2 = await registerAndLoginBuyer("buyer2@example.com", "Two Buyer", "10.0.3.4");
+
+    // Seller A creates product
+    const pRes = await apiReq("/api/products", {
+      method: "POST",
+      token: sellerA.token,
+      body: {
+        name: "Suede Jacket",
+        price: 1800,
+        category: "Outerwear",
+        gender: "Men",
+        sizes: ["L"],
+        colors: [{ name: "Tan", hex: "#b98a5a" }],
+        image: "/images/jacket.jpg",
+        stock: 5,
+      },
+    });
+    const prod = ((await pRes?.json()) as { product: { id: string } }).product;
+    await apiReq(`/api/admin/products/${prod.id}/moderation`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { status: "published" },
+    });
+
+    // IDOR: Seller B cannot modify or delete Seller A's product
+    const idorEdit = await apiReq(`/api/products/${prod.id}`, {
+      method: "PATCH",
+      token: sellerB.token,
+      body: { price: 1 },
+    });
+    expect(idorEdit?.status).toBe(403);
+
+    // Admin suspends Seller A -> product vanishes from public listing & Seller A blocked from creating new items
+    const susp = await apiReq(`/api/admin/sellers/${sellerA.user.id}/suspend`, {
+      method: "POST",
+      token: admin.token,
+      body: { reason: "Quality inspection" },
+    });
+    expect(susp?.status).toBe(200);
+
+    const pubListSuspended = (await (await apiReq("/api/products"))?.json()) as {
+      products: Array<{ id: string }>;
+    };
+    expect(pubListSuspended.products.some((p) => p.id === prod.id)).toBe(false);
+
+    // Reactivate Seller A -> product restored
+    const react = await apiReq(`/api/admin/sellers/${sellerA.user.id}/reactivate`, {
+      method: "POST",
+      token: admin.token,
+      body: { notes: "Cleared" },
+    });
+    expect(react?.status).toBe(200);
+    const pubListRestored = (await (await apiReq("/api/products"))?.json()) as {
+      products: Array<{ id: string }>;
+    };
+    expect(pubListRestored.products.some((p) => p.id === prod.id)).toBe(true);
+
+    // Yoco order + HMAC-SHA256 webhook verification
+    const yocoOrdResp = await apiReq("/api/orders", {
+      method: "POST",
+      token: buyer1.token,
+      body: {
+        customerEmail: "buyer1@example.com",
+        customerName: "One Buyer",
+        items: [{ productId: prod.id, quantity: 1 }],
+        shippingAddress: {
+          fullName: "One Buyer",
+          street: "1 Main Rd",
+          city: "Johannesburg",
+          province: "Gauteng",
+          postalCode: "2001",
+          phone: "0825551234",
+        },
+        paymentMethod: "yoco",
+      },
+    });
+    expect(yocoOrdResp?.status).toBe(201);
+    const yocoOrder = ((await yocoOrdResp?.json()) as { order: { id: string; totalAmount: number } }).order;
+
+    // Buyer 2 cannot view Buyer 1's order status (IDOR)
+    const idorOrderStatus = await apiReq(`/api/orders/${yocoOrder.id}/status`, {
+      token: buyer2.token,
+    });
+    expect(idorOrderStatus?.status).toBe(403);
+
+    // Invalid Yoco webhook rejected
+    const yocoBody = JSON.stringify({
+      id: "evt_yoco_001",
+      type: "payment.succeeded",
+      data: {
+        id: "ch_yoco_001",
+        amount: Math.round(yocoOrder.totalAmount * 100),
+        currency: "ZAR",
+        status: "successful",
+        metadata: { order_id: yocoOrder.id },
+      },
+    });
+    const badYoco = await apiReq("/api/webhooks/yoco", {
+      method: "POST",
+      rawBody: yocoBody,
+      headers: { "webhook-signature": "invalid-sig" },
+    });
+    expect(badYoco?.status).toBe(401);
+
+    // Valid Yoco webhook marks paid (Yoco uses lowercase hex HMAC-SHA256)
+    const validYocoSig = crypto
+      .createHmac("sha256", process.env.YOCO_WEBHOOK_SECRET!)
+      .update(yocoBody)
+      .digest("hex");
+    const okYoco = await apiReq("/api/webhooks/yoco", {
+      method: "POST",
+      rawBody: yocoBody,
+      headers: { "webhook-signature": validYocoSig },
+    });
+    expect(okYoco?.status).toBe(200);
+    expect(((await okYoco?.json()) as { paymentStatus: string }).paymentStatus).toBe("paid");
+
+    // Communication privacy: Buyer 1 messages Seller A, Seller A sees & replies, Buyer 2 cannot hijack thread
+    const msgResp = await apiReq("/api/messages", {
+      method: "POST",
+      token: buyer1.token,
+      body: { sellerId: sellerA.user.id, productId: prod.id, text: "Is leather conditioned?" },
+    });
+    expect(msgResp?.status).toBe(200);
+    const thrId = ((await msgResp?.json()) as { thread: { id: string } }).thread.id;
+
+    const hijack = await apiReq("/api/messages", {
+      method: "POST",
+      token: buyer2.token,
+      body: { threadId: thrId, text: "Stealing thread" },
+    });
+    expect(hijack?.status).toBe(403);
+
+    const sellerInbox = (await (await apiReq("/api/messages", { token: sellerA.token }))?.json()) as {
+      threads: Array<{ id: string }>;
+    };
+    expect(sellerInbox.threads.some((t) => t.id === thrId)).toBe(true);
+  });
+
+  it("6. Session logout invalidation & full Admin Governance API lifecycle (overview, payouts, refunds, ticket triage, reviews, settings)", async () => {
+    const admin = await loginRootAdmin();
+    const seller = await createApprovedSeller("gov.seller@example.com", "Gov Atelier", admin.token, "10.0.4.1");
+    const buyer = await registerAndLoginBuyer("gov.buyer@example.com", "Nomsa Khumalo", "10.0.4.2");
+
+    // 1. Logout invalidation: buyer token stops working immediately after /api/auth/logout
+    const preLogout = await apiReq("/api/orders", { token: buyer.token });
+    expect(preLogout?.status).toBe(200);
+    const logoutResp = await apiReq("/api/auth/logout", { method: "POST", token: buyer.token });
+    expect(logoutResp?.status).toBe(200);
+    const postLogout = await apiReq("/api/orders", { token: buyer.token });
+    expect(postLogout?.status).toBe(401);
+
+    // Re-login buyer for ticket + order flow
+    const reLogin = await apiReq("/api/auth/login", {
+      method: "POST",
+      body: { email: "gov.buyer@example.com", password: "BuyerPass!2026" },
+    });
+    const buyerFresh = ((await reLogin?.json()) as { token: string }).token;
+
+    // 2. Seller creates piece, buyer orders via COD
+    const pRes = await apiReq("/api/products", {
+      method: "POST",
+      token: seller.token,
+      body: {
+        name: "Zulu Silk Scarf",
+        price: 1600,
+        category: "Accessories",
+        gender: "Unisex",
+        sizes: ["OS"],
+        colors: [{ name: "Gold", hex: "#c9a15a" }],
+        image: "/images/scarf.jpg",
+        stock: 3,
+      },
+    });
+    const prod = ((await pRes?.json()) as { product: { id: string } }).product;
+
+    const ordRes = await apiReq("/api/orders", {
+      method: "POST",
+      token: buyerFresh,
+      body: {
+        customerEmail: "gov.buyer@example.com",
+        customerName: "Nomsa Khumalo",
+        items: [{ productId: prod.id, quantity: 1 }],
+        shippingAddress: {
+          fullName: "Nomsa Khumalo",
+          street: "88 Vilakazi St",
+          city: "Soweto",
+          province: "Gauteng",
+          postalCode: "1804",
+          phone: "0824445566",
+        },
+        paymentMethod: "cod",
+      },
+    });
+    expect(ordRes?.status).toBe(201);
+    const ord = ((await ordRes?.json()) as { order: { id: string; items: Array<{ id: string }> } }).order;
+    expect(marketplaceEngine.products.get(prod.id)?.stock).toBe(2);
+
+    // 3. Buyer opens support ticket -> Admin adds internal staff note + public reply -> Buyer NEVER sees internal note!
+    const tktResp = await apiReq("/api/tickets", {
+      method: "POST",
+      token: buyerFresh,
+      body: { subject: "Courier ETA", category: "delivery", message: "When does my scarf ship?" },
+    });
+    expect(tktResp?.status).toBe(201);
+    const tktId = ((await tktResp?.json()) as { ticket: { id: string } }).ticket.id;
+
+    // Non-admin blocked from admin endpoints
+    expect((await apiReq("/api/admin/overview", { token: buyerFresh }))?.status).toBe(403);
+
+    await apiReq(`/api/admin/tickets/${tktId}`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { replyText: "Internal flag: VIP priority buyer", isInternal: true },
+    });
+    await apiReq(`/api/admin/tickets/${tktId}`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { status: "in_progress", replyText: "Dispatched with Courier Guy tomorrow morning.", isInternal: false },
+    });
+
+    const buyerTickets = (await (await apiReq("/api/tickets", { token: buyerFresh }))?.json()) as {
+      tickets: Array<{ id: string; messages: Array<{ text: string; isInternal?: boolean }> }>;
+    };
+    const buyerTkt = buyerTickets.tickets.find((t) => t.id === tktId);
+    expect(buyerTkt?.messages.some((m) => m.text.includes("Courier Guy"))).toBe(true);
+    expect(buyerTkt?.messages.some((m) => m.text.includes("VIP priority"))).toBe(false);
+
+    // 4. Admin records Seller Payout, Settings update, Review moderation, and Order Refund (with restock!)
+    const payoutRes = await apiReq("/api/admin/payouts", {
+      method: "POST",
+      token: admin.token,
+      body: {
+        sellerId: seller.user.id,
+        brandName: "Gov Atelier",
+        amount: 1440,
+        ordersCount: 1,
+        bankName: "FNB",
+        accountNumberMasked: "••••8812",
+      },
+    });
+    expect(payoutRes?.status).toBe(201);
+
+    const settingsRes = await apiReq("/api/admin/settings", {
+      method: "PATCH",
+      token: admin.token,
+      body: { enableCodPayments: false, minOrderForFreeShipping: 1200 },
+    });
+    expect(settingsRes?.status).toBe(200);
+
+    const revMod = await apiReq("/api/admin/reviews/rev_sample_1", {
+      method: "PATCH",
+      token: admin.token,
+      body: { status: "rejected", reason: "Off-topic spam" },
+    });
+    expect(revMod?.status).toBe(200);
+
+    const refundRes = await apiReq("/api/admin/refunds", {
+      method: "POST",
+      token: admin.token,
+      body: { orderId: ord.id, itemId: ord.items[0].id, reason: "Approved return", restock: true },
+    });
+    expect(refundRes?.status).toBe(200);
+    expect(marketplaceEngine.orders.get(ord.id)?.paymentStatus).toBe("refunded");
+    expect(marketplaceEngine.products.get(prod.id)?.stock).toBe(3);
+
+    // Overview & Audit trail verify every action recorded
+    const overviewRes = await apiReq("/api/admin/overview", { token: admin.token });
+    expect(overviewRes?.status).toBe(200);
+    const overview = (await overviewRes?.json()) as {
+      metrics: { payoutsCount: number; ordersCount: number };
+      auditLogs: Array<{ action: string }>;
+    };
+    expect(overview.metrics.payoutsCount).toBe(1);
+    expect(overview.auditLogs.some((a) => a.action === "REFUND_PROCESSED")).toBe(true);
+    expect(overview.auditLogs.some((a) => a.action === "SELLER_PAYOUT_EXECUTED")).toBe(true);
+    expect(overview.auditLogs.some((a) => a.action === "PLATFORM_SETTINGS_UPDATED")).toBe(true);
+  });
+
+  it("7. Production fail-closed enforcement: aborts writes and reads with HTTP 503 when durable PostgreSQL or signing secret is unavailable", async () => {
+    const origRequireDb = process.env.REQUIRE_PERSISTENT_DB;
+    const origAllowMem = process.env.ALLOW_MEMORY_STORE;
+    const origSbUrl = process.env.SUPABASE_URL;
+    const origSbService = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const origSessionSecret = process.env.AUTH_SESSION_SECRET;
+    const origNodeEnv = process.env.NODE_ENV;
+
+    try {
+      delete process.env.SUPABASE_URL;
+      delete process.env.VITE_SUPABASE_URL;
+      delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      process.env.REQUIRE_PERSISTENT_DB = "true";
+      delete process.env.ALLOW_MEMORY_STORE;
+      process.env.AUTH_SESSION_SECRET = "temp-secret-for-db-check";
+
+      const prodFail = await apiReq("/api/products");
+      expect(prodFail?.status).toBe(503);
+      const prodJson = (await prodFail?.json()) as { ok: boolean; code: string };
+      expect(prodJson.ok).toBe(false);
+      expect(prodJson.code).toBe("DB_UNAVAILABLE");
+
+      const regFail = await apiReq("/api/auth/register", {
+        method: "POST",
+        body: {
+          email: "unpersisted@example.com",
+          password: "Password!2026",
+          firstName: "No",
+          lastName: "Persist",
+        },
+      });
+      expect(regFail?.status).toBe(503);
+      expect(marketplaceEngine.users.size).toBe(2); // only 2 seeded admins; buyer was NOT created in memory!
+
+      // Health DB reports 503 configured: false
+      const healthDb = await apiReq("/api/health/db");
+      expect(healthDb?.status).toBe(503);
+      const healthJson = (await healthDb?.json()) as { ok: boolean; configured: boolean; strictMode: boolean };
+      expect(healthJson.configured).toBe(false);
+      expect(healthJson.strictMode).toBe(true);
+
+      // Production signing secret missing fails closed cleanly
+      delete process.env.AUTH_SESSION_SECRET;
+      delete process.env.SESSION_SECRET;
+      process.env.NODE_ENV = "production";
+      const secretFail = await apiReq("/api/auth/login", {
+        method: "POST",
+        body: { email: "x@example.com", password: "Password!2026" },
+      });
+      expect(secretFail?.status).toBe(503);
+      expect(((await secretFail?.json()) as { code: string }).code).toBe("AUTH_SECRET_MISSING");
+    } finally {
+      if (origRequireDb !== undefined) process.env.REQUIRE_PERSISTENT_DB = origRequireDb;
+      else delete process.env.REQUIRE_PERSISTENT_DB;
+      if (origAllowMem !== undefined) process.env.ALLOW_MEMORY_STORE = origAllowMem;
+      else delete process.env.ALLOW_MEMORY_STORE;
+      if (origSbUrl !== undefined) process.env.SUPABASE_URL = origSbUrl;
+      if (origSbService !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = origSbService;
+      if (origSessionSecret !== undefined) process.env.AUTH_SESSION_SECRET = origSessionSecret;
+      else delete process.env.AUTH_SESSION_SECRET;
+      process.env.NODE_ENV = origNodeEnv;
+    }
+  });
+});
