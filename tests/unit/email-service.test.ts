@@ -442,7 +442,31 @@ describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
 
       process.env.GOOGLE_WORKSPACE_APP_PASSWORD = "abcd efgh ijkl mnop";
       expect(resolveDefaultEmailProvider()).toBe("GoogleWorkspace");
+
+      // Regression: strips spaces/newlines in App Password & trims SMTP username; rejects whitespace-only secrets
+      process.env.GOOGLE_WORKSPACE_EMAIL = "  frashioncart@frashioncart.com \n";
+      process.env.GOOGLE_WORKSPACE_APP_PASSWORD = " abcd efgh\nijkl  mnop \r\n";
+      const normalized = getGoogleWorkspaceConfig();
+      expect(normalized.isConfigured).toBe(true);
+      expect(normalized.config.user).toBe("frashioncart@frashioncart.com");
+      expect(normalized.config.password).toBe("abcdefghijklmnop");
+      expect(normalized.config.from).toBe("FrashionCart <frashioncart@frashioncart.com>");
+      expect(normalized.config.replyTo).toBe("frashioncart@frashioncart.com");
+
+      process.env.GOOGLE_WORKSPACE_APP_PASSWORD = "   \r\n  ";
+      const blankOnly = getGoogleWorkspaceConfig();
+      expect(blankOnly.isConfigured).toBe(false);
+      expect(blankOnly.config.password).toBe("");
+
+      // Regression: Resend diagnostic fallback is consistent whether Resend is targeted or summarized
+      delete process.env.GOOGLE_WORKSPACE_EMAIL;
       delete process.env.GOOGLE_WORKSPACE_APP_PASSWORD;
+      delete process.env.RESEND_API_KEY;
+      delete process.env.EMAIL_API_KEY;
+      const resendTargeted = await testResendConnection();
+      const gwDiag = await getEmailProvidersDiagnostic("GoogleWorkspace");
+      expect(resendTargeted.senderAddress).toBe(gwDiag.providers.resend.senderAddress);
+      expect(resendTargeted.replyToAddress).toBe(gwDiag.providers.resend.replyToAddress);
     });
   });
 });

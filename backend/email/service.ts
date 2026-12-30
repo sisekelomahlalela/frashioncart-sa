@@ -22,14 +22,16 @@ function extractDomainFromAddress(address: string, fallback: string): string {
  */
 export function getResendConfig(): { config: ResendConfig | null; isConfigured: boolean; error?: string } {
   const apiKey = process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY;
-  const from =
+  const from = (
     process.env.RESEND_FROM_EMAIL ||
     process.env.EMAIL_FROM ||
-    "FrashionCart <notifications@frashioncart.com>";
-  const replyTo =
+    "FrashionCart <notifications@frashioncart.com>"
+  ).trim();
+  const replyTo = (
     process.env.RESEND_REPLY_TO ||
     process.env.EMAIL_REPLY_TO ||
-    "support@frashioncart.com";
+    "frashioncart@frashioncart.com"
+  ).trim();
   const domain = extractDomainFromAddress(from, "frashioncart.com");
   const endpoint =
     process.env.RESEND_API_ENDPOINT ||
@@ -183,8 +185,16 @@ export async function testResendConnection(): Promise<{
       ok: false,
       isConfigured: false,
       message: error || "RESEND_API_KEY is not configured.",
-      senderAddress: "notifications@frashioncart.com",
-      replyToAddress: "support@frashioncart.com",
+      senderAddress: (
+        process.env.RESEND_FROM_EMAIL ||
+        process.env.EMAIL_FROM ||
+        "FrashionCart <notifications@frashioncart.com>"
+      ).trim(),
+      replyToAddress: (
+        process.env.RESEND_REPLY_TO ||
+        process.env.EMAIL_REPLY_TO ||
+        "frashioncart@frashioncart.com"
+      ).trim(),
       domain: "frashioncart.com",
     };
   }
@@ -330,10 +340,11 @@ export function getHostingerConfig(): {
   const parsedPort = parseInt(process.env.HOSTINGER_SMTP_PORT || "465", 10);
   const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
   const secure = port === 465;
-  const user =
+  const user = (
     process.env.HOSTINGER_EMAIL_USER ||
     process.env.SMTP_USER ||
-    "frashioncart@frashioncart.com";
+    "frashioncart@frashioncart.com"
+  ).trim();
   const password =
     process.env.HOSTINGER_EMAIL_PASSWORD ||
     process.env.SMTP_PASSWORD ||
@@ -507,22 +518,26 @@ export function getGoogleWorkspaceConfig(): {
   const parsedPort = parseInt(process.env.GOOGLE_WORKSPACE_SMTP_PORT || "465", 10);
   const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
   const secure = port === 465;
-  const user =
+  const user = (
     process.env.GOOGLE_WORKSPACE_EMAIL ||
     process.env.GOOGLE_WORKSPACE_SMTP_USER ||
-    "frashioncart@frashioncart.com";
-  const password =
+    "frashioncart@frashioncart.com"
+  ).trim();
+  const password = (
     process.env.GOOGLE_WORKSPACE_APP_PASSWORD ||
     process.env.GOOGLE_WORKSPACE_SMTP_PASSWORD ||
-    "";
-  const from =
+    ""
+  ).replace(/\s+/g, "");
+  const from = (
     process.env.GOOGLE_WORKSPACE_FROM_EMAIL ||
     process.env.EMAIL_FROM ||
-    `FrashionCart <${user}>`;
-  const replyTo =
+    `FrashionCart <${user}>`
+  ).trim();
+  const replyTo = (
     process.env.GOOGLE_WORKSPACE_REPLY_TO ||
     process.env.EMAIL_REPLY_TO ||
-    user;
+    user
+  ).trim();
   const domain = extractDomainFromAddress(from, "frashioncart.com");
 
   return {
