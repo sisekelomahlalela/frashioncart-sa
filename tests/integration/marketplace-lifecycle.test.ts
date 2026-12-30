@@ -1070,4 +1070,189 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
     });
     expect(dupCheck.skipped).toBe(true);
   });
+
+  it("9. COD-only lifecycle: Pending status on creation, delivery leaves payment Pending, Finance RBAC collection, refund & restock", async () => {
+    process.env.ADMIN_FINANCE_PASSWORD = "FinanceAdmin!TestPassword99";
+    marketplaceEngine.resetForTests();
+
+    const rootLogin = await apiReq("/api/auth/admin/login", {
+      method: "POST",
+      body: { email: "support@frashioncart.co.za", password: process.env.ADMIN_ROOT_PASSWORD },
+    });
+    const rootToken = ((await rootLogin?.json()) as { token: string }).token;
+
+    const finLogin = await apiReq("/api/auth/admin/login", {
+      method: "POST",
+      body: { email: "finance@frashioncart.co.za", password: process.env.ADMIN_FINANCE_PASSWORD },
+    });
+    const finToken = ((await finLogin?.json()) as { token: string }).token;
+
+    // Seed approved seller and R1,000 product (stock: 5) + high-value R16,000 product
+    const selReg = await apiReq("/api/auth/register", {
+      method: "POST",
+      body: { email: "cod.seller@example.com", password: "Password!2026", firstName: "Cod", lastName: "Seller", isSeller: true, brandName: "COD House" },
+    });
+    const sellerId = ((await selReg?.json()) as { user: { id: string } }).user.id;
+    await apiReq(`/api/admin/sellers/${sellerId}/approve`, { method: "POST", token: rootToken });
+    const selLogin = await apiReq("/api/auth/login", {
+      method: "POST",
+      body: { email: "cod.seller@example.com", password: "Password!2026" },
+    });
+    const sellerToken = ((await selLogin?.json()) as { token: string }).token;
+
+    const p1Res = await apiReq("/api/products", {
+      method: "POST",
+      token: sellerToken,
+      body: {
+        name: "COD Tailored Jacket",
+        brand: "COD House",
+        brandSlug: "cod-house",
+        price: 1000,
+        category: "Outerwear",
+        gender: "Women",
+        sizes: ["M"],
+        colors: [{ name: "Espresso", hex: "#3b2314" }],
+        image: "/images/p1.jpg",
+        stock: 5,
+        description: "COD lifecycle test jacket",
+      },
+    });
+    const prodId = ((await p1Res?.json()) as { product: { id: string } }).product.id;
+
+    const p2Res = await apiReq("/api/products", {
+      method: "POST",
+      token: sellerToken,
+      body: {
+        name: "Couture R16k Gown",
+        brand: "COD House",
+        brandSlug: "cod-house",
+        price: 16000,
+        category: "Dresses",
+        gender: "Women",
+        sizes: ["M"],
+        colors: [{ name: "Gold", hex: "#d4af37" }],
+        image: "/images/p1.jpg",
+        stock: 2,
+        description: "High-value cap test item",
+      },
+    });
+    const highProdId = ((await p2Res?.json()) as { product: { id: string } }).product.id;
+
+    // Register buyer
+    const bReg = await apiReq("/api/auth/register", {
+      method: "POST",
+      body: { email: "cod.buyer@example.com", password: "Password!2026", firstName: "Cod", lastName: "Buyer" },
+    });
+    const buyerToken = ((await bReg?.json()) as { token: string }).token;
+
+    // R15,000 COD cap is enforced cleanly (R16,000 rejected 400)
+    const capRes = await apiReq("/api/orders", {
+      method: "POST",
+      token: buyerToken,
+      body: {
+        customerEmail: "cod.buyer@example.com",
+        customerName: "Cod Buyer",
+        items: [{ productId: highProdId, quantity: 1 }],
+        shippingAddress: { fullName: "Cod Buyer", street: "10 Sandton Dr", city: "Johannesburg", province: "Gauteng", postalCode: "2196", phone: "0821112233" },
+        paymentMethod: "cod",
+      },
+    });
+    expect(capRes?.status).toBe(400);
+
+    // 1. Create COD order -> paymentStatus starts strictly as "pending", stock decrements 5 -> 3
+    const ordRes = await apiReq("/api/orders", {
+      method: "POST",
+      token: buyerToken,
+      body: {
+        customerEmail: "cod.buyer@example.com",
+        customerName: "Cod Buyer",
+        items: [{ productId: prodId, quantity: 2 }],
+        shippingAddress: { fullName: "Cod Buyer", street: "10 Sandton Dr", city: "Johannesburg", province: "Gauteng", postalCode: "2196", phone: "0821112233" },
+        paymentMethod: "cod",
+      },
+    });
+    expect(ordRes?.status).toBe(201);
+    const createdOrder = ((await ordRes?.json()) as { order: { id: string; paymentMethod: string; paymentStatus: string; status: string; items: Array<{ id: string }> } }).order;
+    expect(createdOrder.paymentMethod).toBe("cod");
+    expect(createdOrder.paymentStatus).toBe("pending");
+    expect(createdOrder.status).toBe("pending");
+    expect(marketplaceEngine.products.get(prodId)?.stock).toBe(3);
+
+    // 2. Unpaid COD order cannot be refunded
+    const unpaidRef = await apiReq("/api/admin/refunds", {
+      method: "POST",
+      token: finToken,
+      body: { orderId: createdOrder.id, reason: "Unpaid test" },
+    });
+    expect(unpaidRef?.status).toBe(400);
+
+    // 3. Delivering the COD order does NOT auto-mark payment as "paid"
+    const delivRes = await apiReq(`/api/orders/${createdOrder.id}/items/${createdOrder.items[0].id}`, {
+      method: "PATCH",
+      token: sellerToken,
+      body: { status: "delivered" },
+    });
+    expect(delivRes?.status).toBe(200);
+    const deliveredOrder = ((await delivRes?.json()) as { order: { status: string; paymentStatus: string } }).order;
+    expect(deliveredOrder.status).toBe("delivered");
+    expect(deliveredOrder.paymentStatus).toBe("pending");
+
+    // 4. Non-admin roles CANNOT confirm COD cash collection (401 unauth, 403 buyer, 403 seller)
+    expect((await apiReq(`/api/admin/orders/${createdOrder.id}/cod-collected`, { method: "POST" }))?.status).toBe(401);
+    expect((await apiReq(`/api/admin/orders/${createdOrder.id}/cod-collected`, { method: "POST", token: buyerToken }))?.status).toBe(403);
+    expect((await apiReq(`/api/admin/orders/${createdOrder.id}/cod-collected`, { method: "POST", token: sellerToken }))?.status).toBe(403);
+
+    // 5. Authorized Finance Officer confirms cash collection with receipt reference
+    const collectRes = await apiReq(`/api/admin/orders/${createdOrder.id}/cod-collected`, {
+      method: "POST",
+      token: finToken,
+      body: { receiptNumber: "COD-REF-991" },
+    });
+    expect(collectRes?.status).toBe(200);
+    const paidOrder = ((await collectRes?.json()) as { order: { paymentStatus: string; notes?: string } }).order;
+    expect(paidOrder.paymentStatus).toBe("paid");
+    expect(paidOrder.notes).toContain("COD-REF-991");
+
+    // Finance Officer RBAC still denied non-finance governance
+    expect((await apiReq("/api/admin/settings", { method: "PATCH", token: finToken, body: { vatRate: 10 } }))?.status).toBe(403);
+
+    // 6. Refund collected COD order + restore inventory (3 -> 5)
+    const refRes = await apiReq("/api/admin/refunds", {
+      method: "POST",
+      token: finToken,
+      body: { orderId: createdOrder.id, reason: "Customer return verified", restock: true },
+    });
+    expect(refRes?.status).toBe(200);
+    const refundedOrder = ((await refRes?.json()) as { order: { paymentStatus: string; status: string } }).order;
+    expect(refundedOrder.paymentStatus).toBe("refunded");
+    expect(refundedOrder.status).toBe("refunded");
+    expect(marketplaceEngine.products.get(prodId)?.stock).toBe(5);
+
+    // 7. Second refund attempt on same order is blocked cleanly (409 already refunded) & unpaid COD cancel restores stock (5 -> 4 -> 5)
+    expect((await apiReq("/api/admin/refunds", { method: "POST", token: finToken, body: { orderId: createdOrder.id, reason: "Dup" } }))?.status).toBe(409);
+
+    const ord2Res = await apiReq("/api/orders", {
+      method: "POST",
+      token: buyerToken,
+      body: {
+        customerEmail: "cod.buyer@example.com",
+        customerName: "Cod Buyer",
+        items: [{ productId: prodId, quantity: 1 }],
+        shippingAddress: { fullName: "Cod Buyer", street: "10 Sandton Dr", city: "Johannesburg", province: "Gauteng", postalCode: "2196", phone: "0821112233" },
+        paymentMethod: "cod",
+      },
+    });
+    const ord2Id = ((await ord2Res?.json()) as { order: { id: string } }).order.id;
+    expect(marketplaceEngine.products.get(prodId)?.stock).toBe(4);
+    const cancelRes = await apiReq(`/api/orders/${ord2Id}/cancel`, {
+      method: "POST",
+      token: buyerToken,
+      body: { reason: "Changed mind before delivery" },
+    });
+    expect(cancelRes?.status).toBe(200);
+    const cancelledOrd2 = ((await cancelRes?.json()) as { order: { status: string; paymentStatus: string } }).order;
+    expect(cancelledOrd2.status).toBe("cancelled");
+    expect(cancelledOrd2.paymentStatus).toBe("failed");
+    expect(marketplaceEngine.products.get(prodId)?.stock).toBe(5);
+  });
 });

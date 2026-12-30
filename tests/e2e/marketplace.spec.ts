@@ -227,10 +227,20 @@ test.describe("FrashionCart Real Browser E2E Verification (Buyer, Seller, Admin 
     await page.getByPlaceholder("City").fill("Sandton");
     await page.getByPlaceholder("Postal Code").fill("2196");
     await page.getByPlaceholder("Mobile phone").fill("0829998877");
-    await page.getByRole("button", { name: /Cash on Delivery/i }).click();
+
+    // Verify COD-only checkout alignment: non-COD rails hidden, COD selected by default
+    await expect(page.getByRole("button", { name: /PayFast Gateway/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Credit & Debit Card/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Instant EFT/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Bank Transfer/i })).toHaveCount(0);
+    const codBtn = page.getByRole("button", { name: /Cash on Delivery/i });
+    await expect(codBtn).toBeVisible();
+    await expect(codBtn).toHaveAttribute("aria-pressed", "true");
 
     await page.getByRole("button", { name: /confirm & place order/i }).click();
     await expect(page.getByText(/Order Confirmed/i).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Cash on Delivery \(COD\) Registered/i)).toBeVisible();
+    await expect(page.getByText(/Pending Courier Settlement/i)).toBeVisible();
 
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, `${testInfo.project.name}-order-confirmed.png`),
