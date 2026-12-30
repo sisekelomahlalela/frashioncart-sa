@@ -275,26 +275,32 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
       body: { status: "published" },
     });
 
-    // Place order with PayFast & coupon WELCOME10 (10% off R1000 = R100 off; subtotal R1000 -> + R150 shipping = R1050)
-    const createOrd = await apiReq("/api/orders", {
-      method: "POST",
-      token: buyer.token,
-      body: {
-        customerEmail: "buyer.fin@example.com",
-        customerName: "Thabo Mokoena",
-        items: [{ productId: prod.id, quantity: 1, size: "M" }],
-        shippingAddress: {
-          fullName: "Thabo Mokoena",
-          street: "44 Kloof St",
-          city: "Cape Town",
-          province: "Western Cape",
-          postalCode: "8001",
-          phone: "0821112233",
+    // Place order with PayFast (future gateway regression test enabled explicitly via env) & WELCOME10
+    process.env.ALLOW_ONLINE_PAYMENT_RAILS = "true";
+    let createOrd: Response | null = null;
+    try {
+      createOrd = await apiReq("/api/orders", {
+        method: "POST",
+        token: buyer.token,
+        body: {
+          customerEmail: "buyer.fin@example.com",
+          customerName: "Thabo Mokoena",
+          items: [{ productId: prod.id, quantity: 1, size: "M" }],
+          shippingAddress: {
+            fullName: "Thabo Mokoena",
+            street: "44 Kloof St",
+            city: "Cape Town",
+            province: "Western Cape",
+            postalCode: "8001",
+            phone: "0821112233",
+          },
+          paymentMethod: "payfast",
+          couponCode: "WELCOME10",
         },
-        paymentMethod: "payfast",
-        couponCode: "WELCOME10",
-      },
-    });
+      });
+    } finally {
+      delete process.env.ALLOW_ONLINE_PAYMENT_RAILS;
+    }
     expect(createOrd?.status).toBe(201);
     const ordJson = (await createOrd?.json()) as {
       order: {
@@ -406,24 +412,30 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
     expect(shipOk?.status).toBe(200);
 
     // Place second order and simulate PayFast FAILED ITN -> stock must restore back to 3!
-    const ord2Resp = await apiReq("/api/orders", {
-      method: "POST",
-      token: buyer.token,
-      body: {
-        customerEmail: "buyer.fin@example.com",
-        customerName: "Thabo Mokoena",
-        items: [{ productId: prod.id, quantity: 2 }],
-        shippingAddress: {
-          fullName: "Thabo Mokoena",
-          street: "44 Kloof St",
-          city: "Cape Town",
-          province: "Western Cape",
-          postalCode: "8001",
-          phone: "0821112233",
+    process.env.ALLOW_ONLINE_PAYMENT_RAILS = "true";
+    let ord2Resp: Response | null = null;
+    try {
+      ord2Resp = await apiReq("/api/orders", {
+        method: "POST",
+        token: buyer.token,
+        body: {
+          customerEmail: "buyer.fin@example.com",
+          customerName: "Thabo Mokoena",
+          items: [{ productId: prod.id, quantity: 2 }],
+          shippingAddress: {
+            fullName: "Thabo Mokoena",
+            street: "44 Kloof St",
+            city: "Cape Town",
+            province: "Western Cape",
+            postalCode: "8001",
+            phone: "0821112233",
+          },
+          paymentMethod: "payfast",
         },
-        paymentMethod: "payfast",
-      },
-    });
+      });
+    } finally {
+      delete process.env.ALLOW_ONLINE_PAYMENT_RAILS;
+    }
     expect(ord2Resp?.status).toBe(201);
     const ord2 = ((await ord2Resp?.json()) as { order: { id: string; orderNumber: string; totalAmount: number } }).order;
     expect(marketplaceEngine.products.get(prod.id)?.stock).toBe(1);
@@ -575,25 +587,31 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
     };
     expect(pubListRestored.products.some((p) => p.id === prod.id)).toBe(true);
 
-    // Yoco order + HMAC-SHA256 webhook verification
-    const yocoOrdResp = await apiReq("/api/orders", {
-      method: "POST",
-      token: buyer1.token,
-      body: {
-        customerEmail: "buyer1@example.com",
-        customerName: "One Buyer",
-        items: [{ productId: prod.id, quantity: 1 }],
-        shippingAddress: {
-          fullName: "One Buyer",
-          street: "1 Main Rd",
-          city: "Johannesburg",
-          province: "Gauteng",
-          postalCode: "2001",
-          phone: "0825551234",
+    // Yoco order + HMAC-SHA256 webhook verification (gateway module regression test)
+    process.env.ALLOW_ONLINE_PAYMENT_RAILS = "true";
+    let yocoOrdResp: Response | null = null;
+    try {
+      yocoOrdResp = await apiReq("/api/orders", {
+        method: "POST",
+        token: buyer1.token,
+        body: {
+          customerEmail: "buyer1@example.com",
+          customerName: "One Buyer",
+          items: [{ productId: prod.id, quantity: 1 }],
+          shippingAddress: {
+            fullName: "One Buyer",
+            street: "1 Main Rd",
+            city: "Johannesburg",
+            province: "Gauteng",
+            postalCode: "2001",
+            phone: "0825551234",
+          },
+          paymentMethod: "yoco",
         },
-        paymentMethod: "yoco",
-      },
-    });
+      });
+    } finally {
+      delete process.env.ALLOW_ONLINE_PAYMENT_RAILS;
+    }
     expect(yocoOrdResp?.status).toBe(201);
     const yocoOrder = ((await yocoOrdResp?.json()) as { order: { id: string; totalAmount: number } }).order;
 
@@ -993,17 +1011,23 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
       body: { email: "yoco.buyer@example.com", password: "Password!2026", firstName: "Yoco", lastName: "Buyer" },
     });
     const bToken = ((await bReg?.json()) as { token: string }).token;
-    const ordResp = await apiReq("/api/orders", {
-      method: "POST",
-      token: bToken,
-      body: {
-        customerEmail: "yoco.buyer@example.com",
-        customerName: "Yoco Buyer",
-        items: [{ productId: prodId, quantity: 1 }],
-        shippingAddress: { fullName: "Yoco Buyer", street: "1 Main", city: "Cape Town", province: "Western Cape", postalCode: "8001", phone: "0821234567" },
-        paymentMethod: "yoco",
-      },
-    });
+    process.env.ALLOW_ONLINE_PAYMENT_RAILS = "true";
+    let ordResp: Response | null = null;
+    try {
+      ordResp = await apiReq("/api/orders", {
+        method: "POST",
+        token: bToken,
+        body: {
+          customerEmail: "yoco.buyer@example.com",
+          customerName: "Yoco Buyer",
+          items: [{ productId: prodId, quantity: 1 }],
+          shippingAddress: { fullName: "Yoco Buyer", street: "1 Main", city: "Cape Town", province: "Western Cape", postalCode: "8001", phone: "0821234567" },
+          paymentMethod: "yoco",
+        },
+      });
+    } finally {
+      delete process.env.ALLOW_ONLINE_PAYMENT_RAILS;
+    }
     const orderId = ((await ordResp?.json()) as { order: { id: string } }).order.id;
 
     delete process.env.YOCO_SECRET_KEY;
@@ -1254,5 +1278,252 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
     expect(cancelledOrd2.status).toBe("cancelled");
     expect(cancelledOrd2.paymentStatus).toBe("failed");
     expect(marketplaceEngine.products.get(prodId)?.stock).toBe(5);
+  });
+
+  it("10. Google OAuth session bridge security (buyer/seller roles, invalid/expired/revoked tokens, IDOR) & strict server-side COD-only enforcement", async () => {
+    delete process.env.ALLOW_ONLINE_PAYMENT_RAILS;
+    marketplaceEngine.resetForTests();
+
+    const origSbUrl = process.env.SUPABASE_URL;
+    const origViteSbUrl = process.env.VITE_SUPABASE_URL;
+    const origSbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const origViteAnon = process.env.VITE_SUPABASE_ANON_KEY;
+    const origFetch = globalThis.fetch;
+
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.VITE_SUPABASE_URL = "https://mock-oauth.supabase.co";
+    process.env.VITE_SUPABASE_ANON_KEY = "mock-anon-key";
+
+    // Stub Supabase GoTrue /auth/v1/user server-side verification
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (urlStr.startsWith("https://mock-oauth.supabase.co/auth/v1/user")) {
+        const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+        const auth = headers.get("Authorization") || "";
+        if (auth === "Bearer sb-valid-buyer-jwt") {
+          return new Response(
+            JSON.stringify({
+              id: "sb-oauth-buyer-1",
+              email: "OAuth.Buyer@Example.com",
+              email_confirmed_at: "2026-12-30T10:00:00Z",
+              user_metadata: { given_name: "Thandi", family_name: "Dlamini" },
+              app_metadata: { provider: "google" },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (auth === "Bearer sb-valid-seller-jwt") {
+          return new Response(
+            JSON.stringify({
+              id: "sb-oauth-seller-1",
+              email: "oauth.seller@example.com",
+              email_confirmed_at: "2026-12-30T10:00:00Z",
+              user_metadata: { full_name: "Naledi Khumalo" },
+              app_metadata: { provider: "google" },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (auth === "Bearer sb-unverified-existing-jwt") {
+          return new Response(
+            JSON.stringify({
+              id: "sb-different-id",
+              email: "oauth.buyer@example.com",
+              user_metadata: { name: "Attacker" },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        // Expired or invalid tokens rejected upstream by Supabase Auth
+        return new Response(JSON.stringify({ message: "invalid JWT: token is expired" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const rootLogin = await apiReq("/api/auth/admin/login", {
+        method: "POST",
+        body: { email: "support@frashioncart.co.za", password: process.env.ADMIN_ROOT_PASSWORD },
+      });
+      const rootToken = ((await rootLogin?.json()) as { token: string }).token;
+
+      // 1. Missing, invalid, or expired OAuth tokens rejected 400 / 401
+      expect((await apiReq("/api/auth/oauth", { method: "POST", body: {} }))?.status).toBe(400);
+      expect(
+        (await apiReq("/api/auth/oauth", { method: "POST", body: { accessToken: "expired-or-tampered-jwt" } }))?.status,
+      ).toBe(401);
+
+      // 2. Valid Google OAuth buyer exchange -> ignores client-spoofed role/id/permissions & issues fc_session
+      const oauthBuyerRes = await apiReq("/api/auth/oauth", {
+        method: "POST",
+        body: {
+          accessToken: "sb-valid-buyer-jwt",
+          id: "spoofed-id",
+          email: "spoofed@admin.com",
+          role: "super_admin",
+          permissions: ["*"],
+        },
+      });
+      expect(oauthBuyerRes?.status).toBe(200);
+      expect(oauthBuyerRes?.headers.get("set-cookie")).toContain("fc_session=");
+      const oauthBuyerJson = (await oauthBuyerRes?.json()) as {
+        token: string;
+        user: { id: string; email: string; role: string };
+      };
+      expect(oauthBuyerJson.user.id).toBe("sb-oauth-buyer-1");
+      expect(oauthBuyerJson.user.email).toBe("oauth.buyer@example.com");
+      expect(oauthBuyerJson.user.role).toBe("customer");
+
+      // Unverified OAuth claim for existing email rejected 403 (pre-hijack defense)
+      const unverifiedRes = await apiReq("/api/auth/oauth", {
+        method: "POST",
+        body: { accessToken: "sb-unverified-existing-jwt" },
+      });
+      expect(unverifiedRes?.status).toBe(403);
+
+      // 3. Google OAuth Seller flow: starts as customer pending onboarding -> Admin approves -> re-exchanges OAuth for seller fc_session
+      const oauthSellerInit = await apiReq("/api/auth/oauth", {
+        method: "POST",
+        body: {
+          accessToken: "sb-valid-seller-jwt",
+          sellerIntent: true,
+          brandName: "OAuth Silk Maison",
+        },
+      });
+      expect(oauthSellerInit?.status).toBe(200);
+      const sellerPreJson = (await oauthSellerInit?.json()) as {
+        token: string;
+        user: { id: string; role: string; sellerStatus: string };
+      };
+      expect(sellerPreJson.user.role).toBe("customer");
+      expect(sellerPreJson.user.sellerStatus).toBe("pending");
+
+      // Pending OAuth seller can submit onboarding dossier & gets denied product creation before approval
+      const appSubmit = await apiReq("/api/seller-applications", {
+        method: "POST",
+        token: sellerPreJson.token,
+        body: {
+          sellerType: "boutique",
+          country: "South Africa",
+          status: "submitted",
+          personalDetails: { fullName: "Naledi Khumalo" },
+          businessDetails: { legalName: "OAuth Silk Pty" },
+          storeDetails: { brandName: "OAuth Silk Maison" },
+        },
+      });
+      expect(appSubmit?.status).toBe(201);
+      expect(
+        (await apiReq("/api/products", { method: "POST", token: sellerPreJson.token, body: { name: "Blocked", price: 500, stock: 1 } }))?.status,
+      ).toBe(403);
+
+      // Admin approves OAuth seller -> next OAuth bridge call resolves authoritative "seller" role!
+      const approveRes = await apiReq(`/api/admin/sellers/${sellerPreJson.user.id}/approve`, {
+        method: "POST",
+        token: rootToken,
+        body: { notes: "Approved OAuth seller" },
+      });
+      expect(approveRes?.status).toBe(200);
+
+      const oauthSellerActive = await apiReq("/api/auth/oauth", {
+        method: "POST",
+        body: { accessToken: "sb-valid-seller-jwt" },
+      });
+      expect(oauthSellerActive?.status).toBe(200);
+      const sellerActiveJson = (await oauthSellerActive?.json()) as {
+        token: string;
+        user: { id: string; role: string };
+      };
+      expect(sellerActiveJson.user.role).toBe("seller");
+
+      // Approved OAuth seller creates published product (stock: 5)
+      const createProd = await apiReq("/api/products", {
+        method: "POST",
+        token: sellerActiveJson.token,
+        body: {
+          name: "OAuth Velvet Skirt",
+          brand: "OAuth Silk Maison",
+          brandSlug: "oauth-silk-maison",
+          price: 900,
+          category: "Dresses",
+          gender: "Women",
+          sizes: ["M"],
+          colors: [{ name: "Ruby", hex: "#9b111e" }],
+          image: "/images/p1.jpg",
+          stock: 5,
+        },
+      });
+      expect(createProd?.status).toBe(201);
+      const prodId = ((await createProd?.json()) as { product: { id: string } }).product.id;
+
+      // Secondary seller cannot modify OAuth seller's product (403 ownership enforcement)
+      const otherSeller = await createApprovedSeller("other.seller@example.com", "Other Atelier", rootToken);
+      expect(
+        (await apiReq(`/api/products/${prodId}`, { method: "PATCH", token: otherSeller.token, body: { price: 1 } }))?.status,
+      ).toBe(403);
+
+      // 4. STRICT SERVER-SIDE COD-ONLY ENFORCEMENT: reject all non-COD rails with 400 and untouched stock!
+      for (const blockedMethod of ["payfast", "card", "yoco", "eft", "crypto"]) {
+        const rejectRes = await apiReq("/api/orders", {
+          method: "POST",
+          token: oauthBuyerJson.token,
+          body: {
+            customerEmail: "oauth.buyer@example.com",
+            customerName: "Thandi Dlamini",
+            items: [{ productId: prodId, quantity: 1 }],
+            shippingAddress: { fullName: "Thandi Dlamini", street: "12 Rosebank Ave", city: "Johannesburg", province: "Gauteng", postalCode: "2196", phone: "0824445566" },
+            paymentMethod: blockedMethod,
+          },
+        });
+        expect(rejectRes?.status).toBe(400);
+      }
+      expect(marketplaceEngine.products.get(prodId)?.stock).toBe(5);
+
+      // Valid COD order succeeds (201, stock 5 -> 3)
+      const codOrderRes = await apiReq("/api/orders", {
+        method: "POST",
+        token: oauthBuyerJson.token,
+        body: {
+          customerEmail: "oauth.buyer@example.com",
+          customerName: "Thandi Dlamini",
+          items: [{ productId: prodId, quantity: 2 }],
+          shippingAddress: { fullName: "Thandi Dlamini", street: "12 Rosebank Ave", city: "Johannesburg", province: "Gauteng", postalCode: "2196", phone: "0824445566" },
+          paymentMethod: "cod",
+        },
+      });
+      expect(codOrderRes?.status).toBe(201);
+      const codOrderId = ((await codOrderRes?.json()) as { order: { id: string } }).order.id;
+      expect(marketplaceEngine.products.get(prodId)?.stock).toBe(3);
+
+      // Buyer cross-user IDOR blocked & OAuth buyer can read own order
+      expect(((await (await apiReq("/api/orders", { token: oauthBuyerJson.token }))?.json()) as { orders: Array<{ id: string }> }).orders.some((o) => o.id === codOrderId)).toBe(true);
+      const otherBuyer = await registerAndLoginBuyer("other.buyer@example.com", "Other Buyer");
+      expect((await apiReq(`/api/orders/${codOrderId}/status`, { token: otherBuyer.token }))?.status).toBe(403);
+      expect((await apiReq("/api/admin/overview", { token: oauthBuyerJson.token }))?.status).toBe(403);
+
+      // 5. Revoked OAuth fc_session token rejected immediately after logout
+      await apiReq("/api/auth/logout", { method: "POST", token: oauthBuyerJson.token });
+      expect((await apiReq("/api/orders", { token: oauthBuyerJson.token }))?.status).toBe(401);
+      expect(((await (await apiReq("/api/auth/session", { token: oauthBuyerJson.token }))?.json()) as { authenticated: boolean }).authenticated).toBe(false);
+
+      // 6. Suspended OAuth account cannot mint a new fc_session (403)
+      await apiReq(`/api/admin/users/${oauthBuyerJson.user.id}/suspend`, { method: "POST", token: rootToken, body: { reason: "Security test" } });
+      expect(
+        (await apiReq("/api/auth/oauth", { method: "POST", body: { accessToken: "sb-valid-buyer-jwt" } }))?.status,
+      ).toBe(403);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (origSbUrl !== undefined) process.env.SUPABASE_URL = origSbUrl;
+      else delete process.env.SUPABASE_URL;
+      if (origViteSbUrl !== undefined) process.env.VITE_SUPABASE_URL = origViteSbUrl;
+      else delete process.env.VITE_SUPABASE_URL;
+      if (origSbKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = origSbKey;
+      else delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (origViteAnon !== undefined) process.env.VITE_SUPABASE_ANON_KEY = origViteAnon;
+      else delete process.env.VITE_SUPABASE_ANON_KEY;
+    }
   });
 });
