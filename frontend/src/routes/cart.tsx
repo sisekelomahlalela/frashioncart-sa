@@ -16,7 +16,6 @@ import {
   RefreshCw,
   CheckCircle2,
   ShieldCheck,
-  CreditCard,
   Building2,
   Truck,
   ArrowRight,
@@ -56,7 +55,7 @@ function CartPage() {
   const [couponApplied, setCouponApplied] = useState(false);
   const [couponMessage, setCouponMessage] = useState("");
   const [couponErr, setCouponErr] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("payfast");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handledReturnRef = useRef<string | null>(null);
@@ -182,7 +181,7 @@ function CartPage() {
     }
 
     if (paymentMethod === "cod" && total > 15000) {
-      setFormErr("Cash on Delivery is limited to orders up to R15,000 for courier transit safety. Please choose an instant payment method for larger orders.");
+      setFormErr("Cash on Delivery is capped at R15,000 per order for courier transit safety. Please split your bag into separate orders under R15,000.");
       return;
     }
 
@@ -853,42 +852,18 @@ function CartPage() {
                 </div>
               </div>
 
-              {/* Payment Method Selection */}
+              {/* Payment Method Selection (COD-Only Checkout Alignment) */}
               <div>
                 <div className="eyebrow mb-4">Payment Method</div>
                 <p className="mb-4 text-xs leading-5 text-muted-foreground">
-                  Select your preferred settlement method. All marketplace pricing is in South African Rand (ZAR · R).
+                  FrashionCart S.A. currently settles all marketplace orders via Cash on Delivery in South African Rand (ZAR · R).
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   {[
-                    {
-                      id: "payfast" as const,
-                      label: "PayFast Gateway",
-                      desc: "Cards, Instant EFT, Zapper & Masterpass",
-                      icon: Building2,
-                    },
-                    {
-                      id: "card" as const,
-                      label: "Credit & Debit Card",
-                      desc: "Visa & Mastercard 3D Secure",
-                      icon: CreditCard,
-                    },
-                    {
-                      id: "yoco" as const,
-                      label: "Instant EFT",
-                      desc: "Capitec Pay, Ozow & bank rail",
-                      icon: ShieldCheck,
-                    },
-                    {
-                      id: "eft" as const,
-                      label: "Bank Transfer",
-                      desc: "Direct electronic funds transfer",
-                      icon: Truck,
-                    },
                     {
                       id: "cod" as const,
                       label: "Cash on Delivery",
-                      desc: "Pay when courier delivers your order",
+                      desc: "Pay the courier in cash or card swipe when your order arrives",
                       icon: Banknote,
                     },
                   ].map((m) => {

@@ -93,7 +93,7 @@ type OrdersContextType = {
     reason?: string,
     cancelledBy?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
-  markCodPaymentCollected: (orderId: string) => Promise<void>;
+  markCodPaymentCollected: (orderId: string, receiptNumber?: string) => Promise<void>;
   markOrderPaid: (orderId: string, pfPaymentId?: string) => Promise<void>;
   markOrderPaymentFailed: (orderId: string, reason?: string) => Promise<void>;
   reconcileRefund: (orderId: string, itemId?: string, reason?: string) => Promise<void>;
@@ -377,12 +377,13 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
 
   const markCodPaymentCollected: OrdersContextType["markCodPaymentCollected"] = async (
     orderId,
+    receiptNumber,
   ) => {
     try {
       const resp = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/cod-collected`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ receiptNumber }),
       });
       if (resp.ok) {
         const data = (await resp.json().catch(() => ({}))) as { order?: Order };
@@ -390,6 +391,8 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
           persist(orders.map((o) => (o.id === orderId ? data.order! : o)));
           return;
         }
+      } else if (resp.status === 401 || resp.status === 403 || resp.status === 400 || resp.status === 404) {
+        return;
       }
     } catch {
       // ignore offline

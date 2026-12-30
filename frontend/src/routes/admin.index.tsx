@@ -2615,7 +2615,10 @@ function AdminDashboard() {
                   />
                   <button
                     onClick={async () => {
-                      await markCodPaymentCollected(selectedOrder.id);
+                      await markCodPaymentCollected(
+                        selectedOrder.id,
+                        codReceiptNumber.trim() || undefined,
+                      );
                       admin.logAdminAction({
                         category: "finance",
                         action: "COD_PAYMENT_COLLECTED",
