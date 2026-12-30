@@ -18,22 +18,32 @@ import {
   type PayFastCheckoutData,
   type PayFastPayload,
 } from "@backend/payments/payfast";
-import { verifyYocoSignature, type YocoEventPayload } from "@backend/payments/yoco";
+import { createYocoCheckout, verifyYocoSignature, type YocoEventPayload } from "@backend/payments/yoco";
+import { sendEmail, resolveDefaultEmailProvider, type EmailProviderName } from "@backend/email/service";
+import { DEFAULT_EMAIL_TEMPLATES, renderEmailTemplate, type TemplateVariables } from "@backend/email/templates";
 import {
   DatabaseUnavailableError,
   dbAppendAuditLog,
+  dbConsumePasswordResetToken,
   dbDecrementProductStockAtomic,
+  dbDeleteCategory,
   dbDeleteProduct,
+  dbHasEmailIdempotencyKey,
   dbIncrementProductStockAtomic,
   dbInsertOrderAndItems,
   dbInsertPaymentTransactionIfNew,
   dbInsertPayout,
   dbSaveMarketplaceSettings,
   dbUpdateOrderAndItems,
+  dbUpsertCategory,
   dbUpsertDirectThread,
+  dbUpsertEmailLog,
+  dbUpsertPasswordResetToken,
   dbUpsertProduct,
   dbUpsertReturnRequest,
   dbUpsertReview,
+  dbUpsertSellerApplication,
+  dbUpsertStaffMember,
   dbUpsertTicket,
   dbUpsertUser,
   isServerDatabaseConfigured,
@@ -56,6 +66,7 @@ export type PaymentMethod = "card" | "eft" | "yoco" | "payfast" | "cod";
 export interface ServerUser {
   id: string;
   email: string;
+  emailVerified?: boolean;
   role: SessionRole;
   firstName: string;
   lastName: string;
@@ -268,6 +279,94 @@ export interface ServerAuditLog {
   reason?: string;
 }
 
+export interface ServerSellerApplication {
+  id: string;
+  userId: string;
+  applicationNumber: string;
+  status: "draft" | "submitted" | "under_review" | "action_required" | "approved" | "rejected";
+  sellerType: string;
+  country: string;
+  personalDetails: Record<string, unknown>;
+  businessDetails: Record<string, unknown>;
+  storeDetails: Record<string, unknown>;
+  actionRequiredReason?: string;
+  rejectionReason?: string;
+  submittedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerCategory {
+  id: string;
+  name: string;
+  slug: string;
+  gender: "Women" | "Men" | "Unisex" | "Accessories" | "Kids";
+  description: string;
+  isActive: boolean;
+}
+
+export interface ServerStaffMember {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  department: string;
+  status: "active" | "suspended";
+  permissions: string[];
+  createdAt: string;
+  lastActive: string;
+}
+
+export interface ServerEmailLog {
+  id: string;
+  provider: string;
+  providerMessageId?: string;
+  to: string;
+  toName?: string;
+  from: string;
+  replyTo: string;
+  subject: string;
+  html: string;
+  templateId?: string;
+  templateName?: string;
+  category: string;
+  status: string;
+  failureReason?: string;
+  idempotencyKey?: string;
+  isTest?: boolean;
+  events: Array<{ id: string; type: string; timestamp: string; details?: string; providerEventId?: string }>;
+  createdAt: string;
+  deliveredAt?: string;
+}
+
+export type AdminPermission =
+  | "overview"
+  | "sellers"
+  | "products"
+  | "orders"
+  | "finance"
+  | "returns"
+  | "customers"
+  | "support"
+  | "reviews"
+  | "emails"
+  | "settings"
+  | "staff"
+  | "audit";
+
+const DEFAULT_FINANCE_PERMISSIONS: AdminPermission[] = [
+  "overview",
+  "orders",
+  "finance",
+  "returns",
+  "audit",
+];
+
+const SITE_PUBLIC_URL =
+  (process.env.SITE_URL || process.env.VITE_SITE_URL || "https://frashioncart.com").replace(/\/$/, "");
+const ADMIN_ALERT_EMAIL =
+  (process.env.ADMIN_ALERT_EMAIL || "frashioncart@frashioncart.com").trim();
+
 // Pre-computed salted scrypt hashes for default seeded admins (can be overridden by env vars
 // ADMIN_ROOT_PASSWORD / ADMIN_FINANCE_PASSWORD). Zero plaintext passwords stored in code.
 const DEFAULT_ADMIN_ROOT_HASH = hashPassword(
@@ -287,6 +386,11 @@ class MarketplaceEngine {
   reviews = new Map<string, ServerReview>();
   payouts = new Map<string, ServerSellerPayout>();
   auditLogs: ServerAuditLog[] = [];
+  sellerApplications = new Map<string, ServerSellerApplication>();
+  categories = new Map<string, ServerCategory>();
+  staffMembers = new Map<string, ServerStaffMember>();
+  emailLogs: ServerEmailLog[] = [];
+  processedEmailIdempotencyKeys = new Set<string>();
   processedGatewayEvents = new Set<string>();
   passwordResetTokens = new Map<string, { userId: string; email: string; exp: number }>();
   settings: Record<string, unknown> = {
@@ -403,6 +507,16 @@ class MarketplaceEngine {
       for (const rev of state.reviews) this.reviews.set(rev.id, rev);
       this.payouts.clear();
       for (const pay of state.payouts) this.payouts.set(pay.id, pay);
+      this.sellerApplications.clear();
+      for (const app of state.sellerApplications) this.sellerApplications.set(app.id, app);
+      this.categories.clear();
+      for (const cat of state.categories) this.categories.set(cat.id, cat);
+      this.staffMembers.clear();
+      for (const st of state.staffMembers) this.staffMembers.set(st.id, st);
+      this.emailLogs = state.emailLogs;
+      for (const em of state.emailLogs) {
+        if (em.idempotencyKey) this.processedEmailIdempotencyKeys.add(em.idempotencyKey);
+      }
       this.auditLogs = state.auditLogs;
       if (state.settings) this.settings = { ...this.settings, ...state.settings };
 
@@ -466,11 +580,138 @@ class MarketplaceEngine {
     this.reviews.clear();
     this.payouts.clear();
     this.auditLogs = [];
+    this.sellerApplications.clear();
+    this.categories.clear();
+    this.staffMembers.clear();
+    this.emailLogs = [];
+    this.processedEmailIdempotencyKeys.clear();
     this.processedGatewayEvents.clear();
     this.passwordResetTokens.clear();
     this.hydratedFromDb = false;
     this.persistQueue = [];
     this.seedAdmins();
+  }
+
+  hasAdminPermission(session: SessionClaims, perm: AdminPermission): boolean {
+    if (!isAdminRole(session.role)) return false;
+    if (session.role === "super_admin") return true;
+    // Check dynamic staff roster overrides by email cleanly
+    const staffEntry = Array.from(this.staffMembers.values()).find(
+      (s) => s.email.toLowerCase() === session.email.toLowerCase(),
+    );
+    if (staffEntry) {
+      if (staffEntry.status === "suspended") return false;
+      return staffEntry.permissions.includes(perm) || staffEntry.permissions.includes("*");
+    }
+    if (session.email.toLowerCase() === "finance@frashioncart.co.za" || session.sub === "admin-finance") {
+      return DEFAULT_FINANCE_PERMISSIONS.includes(perm);
+    }
+    // Non-super-admin operations roles cannot manage settings, staff RBAC, or hard account removals
+    return perm !== "settings" && perm !== "staff";
+  }
+
+  /**
+   * Dispatches a deduplicated, persisted transactional/system email asynchronously without
+   * blocking API transactions if external mail credentials are temporarily unavailable.
+   */
+  async dispatchSystemEmail(params: {
+    templateId: string;
+    to: string;
+    toName?: string;
+    variables: TemplateVariables;
+    idempotencyKey: string;
+    provider?: EmailProviderName;
+    isTest?: boolean;
+  }): Promise<{ ok: boolean; skipped?: boolean; log?: ServerEmailLog }> {
+    const key = params.idempotencyKey;
+    if (this.processedEmailIdempotencyKeys.has(key)) {
+      return { ok: true, skipped: true };
+    }
+    if (isServerDatabaseConfigured() && (await dbHasEmailIdempotencyKey(key))) {
+      this.processedEmailIdempotencyKeys.add(key);
+      return { ok: true, skipped: true };
+    }
+
+    const template = DEFAULT_EMAIL_TEMPLATES.find((t) => t.id === params.templateId);
+    if (!template) {
+      return { ok: false };
+    }
+
+    const rendered = renderEmailTemplate(template, {
+      ...params.variables,
+      timestamp: params.variables.timestamp || new Date().toLocaleString("en-ZA"),
+    });
+
+    const id = `em_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
+    const nowIso = new Date().toISOString();
+    const res = await sendEmail({
+      provider: params.provider,
+      to: params.to,
+      toName: params.toName,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+      templateId: template.id,
+      category: template.category,
+      idempotencyKey: key,
+      isTest: params.isTest,
+    });
+
+    const log: ServerEmailLog = {
+      id,
+      provider: res.provider,
+      providerMessageId: res.ok ? res.providerMessageId : undefined,
+      to: params.to.trim().toLowerCase(),
+      toName: params.toName,
+      from: res.from,
+      replyTo: res.replyTo,
+      subject: rendered.subject,
+      html: rendered.html,
+      templateId: template.id,
+      templateName: template.name,
+      category: template.category,
+      status: res.ok ? res.status : "failed",
+      failureReason: res.ok ? undefined : res.error,
+      idempotencyKey: key,
+      isTest: Boolean(params.isTest),
+      events: [
+        {
+          id: `ev_${Date.now().toString(36)}_req`,
+          type: "email.requested",
+          timestamp: nowIso,
+          details: `System queued ${template.name} via ${res.provider}.`,
+        },
+        {
+          id: `ev_${Date.now().toString(36)}_res`,
+          type: res.ok ? "email.sent" : "email.failed",
+          timestamp: new Date().toISOString(),
+          details: res.ok ? `Accepted (${res.providerMessageId})` : res.error,
+          providerEventId: res.ok ? res.providerMessageId : undefined,
+        },
+      ],
+      createdAt: nowIso,
+    };
+
+    if (res.ok) {
+      this.processedEmailIdempotencyKeys.add(key);
+    }
+    this.emailLogs.unshift(log);
+    if (this.emailLogs.length > 250) this.emailLogs.length = 250;
+    if (isServerDatabaseConfigured()) {
+      void dbUpsertEmailLog(log).catch((err) => console.warn("[EmailLog] Persist error:", err));
+    }
+    return { ok: res.ok, log };
+  }
+
+  recordAdminEmailLog(log: ServerEmailLog) {
+    if (log.idempotencyKey && log.status !== "failed") {
+      this.processedEmailIdempotencyKeys.add(log.idempotencyKey);
+    }
+    this.emailLogs.unshift(log);
+    if (this.emailLogs.length > 250) this.emailLogs.length = 250;
+    if (isServerDatabaseConfigured()) {
+      this.trackWrite(dbUpsertEmailLog(log));
+    }
   }
 
   private async withCheckoutLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -547,10 +788,13 @@ class MarketplaceEngine {
     const lastName = input.lastName.trim();
     const brandName = input.brandName?.trim() || null;
 
+    const verificationCode = String(crypto.randomInt(100000, 999999));
+
     // Role stays 'customer' until admin approves seller application — prevents self-promotion privilege escalation!
     const user: ServerUser = {
       id,
       email,
+      emailVerified: false,
       role: "customer",
       firstName,
       lastName,
@@ -566,6 +810,23 @@ class MarketplaceEngine {
 
     this.users.set(id, user);
     this.trackWrite(dbUpsertUser(user));
+    const verifyKey = `verify:${verificationCode}:${user.id}`;
+    this.passwordResetTokens.set(verifyKey, {
+      userId: user.id,
+      email: user.email,
+      exp: Date.now() + 24 * 60 * 60 * 1000,
+    });
+    if (isServerDatabaseConfigured()) {
+      this.trackWrite(
+        dbUpsertPasswordResetToken(
+          verifyKey,
+          user.id,
+          user.email,
+          new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        ).then(() => true),
+      );
+    }
+
     const token = createSessionToken({
       sub: user.id,
       email: user.email,
@@ -575,7 +836,79 @@ class MarketplaceEngine {
       brandName: user.brandName,
     });
 
-    return { ok: true as const, user: this.sanitizeUser(user), token };
+    // Dispatch non-blocking welcome + verification emails (idempotent)
+    void this.dispatchSystemEmail({
+      templateId: "customer_welcome",
+      to: user.email,
+      toName: user.fullName,
+      idempotencyKey: `welcome:${user.id}`,
+      variables: { customerName: user.firstName, actionUrl: `${SITE_PUBLIC_URL}/shop` },
+    });
+    void this.dispatchSystemEmail({
+      templateId: "customer_verification",
+      to: user.email,
+      toName: user.fullName,
+      idempotencyKey: `verify_email:${user.id}:${verificationCode}`,
+      variables: {
+        customerName: user.firstName,
+        verificationCode,
+        actionUrl: `${SITE_PUBLIC_URL}/login?verify=${verificationCode}`,
+      },
+    });
+    if (input.isSeller) {
+      void this.dispatchSystemEmail({
+        templateId: "seller_app_received",
+        to: user.email,
+        toName: user.fullName,
+        idempotencyKey: `seller_signup:${user.id}`,
+        variables: {
+          applicantName: user.firstName,
+          brandName: user.brandName || user.fullName,
+          applicationId: user.id,
+          actionUrl: `${SITE_PUBLIC_URL}/seller/onboarding`,
+        },
+      });
+      void this.dispatchSystemEmail({
+        templateId: "admin_new_seller_app",
+        to: ADMIN_ALERT_EMAIL,
+        idempotencyKey: `admin_new_seller:${user.id}`,
+        variables: {
+          applicantName: user.fullName,
+          brandName: user.brandName || user.fullName,
+          email: user.email,
+          actionUrl: `${SITE_PUBLIC_URL}/admin`,
+        },
+      });
+    }
+
+    return {
+      ok: true as const,
+      user: this.sanitizeUser(user),
+      token,
+      ...(process.env.NODE_ENV !== "production" ? { devVerificationCode: verificationCode } : {}),
+    };
+  }
+
+  async verifyUserEmail(session: SessionClaims, code: string) {
+    const cleanCode = code.trim();
+    if (!cleanCode) return { ok: false as const, status: 400, error: "Verification code is required." };
+    const verifyKey = `verify:${cleanCode}:${session.sub}`;
+    let rec = this.passwordResetTokens.get(verifyKey);
+    if (!rec && isServerDatabaseConfigured()) {
+      const dbRec = await dbConsumePasswordResetToken(verifyKey);
+      if (dbRec) {
+        rec = { userId: dbRec.userId, email: dbRec.email, exp: new Date(dbRec.expiresAt).getTime() };
+      }
+    }
+    if (!rec || rec.exp < Date.now() || rec.userId !== session.sub) {
+      return { ok: false as const, status: 400, error: "Invalid or expired verification code." };
+    }
+    this.passwordResetTokens.delete(verifyKey);
+    const user = this.users.get(session.sub);
+    if (!user) return { ok: false as const, status: 404, error: "Account not found." };
+    user.emailVerified = true;
+    this.trackWrite(dbUpsertUser(user));
+    return { ok: true as const, user: this.sanitizeUser(user) };
   }
 
   loginUser(emailRaw: string, password: string, adminPortalOnly = false) {
@@ -606,6 +939,27 @@ class MarketplaceEngine {
     }
 
     if (!verifyPasswordHash(password, found.passwordHash)) {
+      if (adminPortalOnly || isAdminRole(found.role)) {
+        this.appendAudit({
+          actorId: found.id,
+          actorEmail: found.email,
+          actorName: found.fullName,
+          actorRole: found.role,
+          category: "security",
+          action: "ADMIN_AUTHENTICATION_FAILED",
+          details: `Failed login attempt on administrator account ${found.email}.`,
+        });
+        void this.dispatchSystemEmail({
+          templateId: "admin_security_alert",
+          to: ADMIN_ALERT_EMAIL,
+          idempotencyKey: `admin_fail_${found.id}_${Math.floor(Date.now() / 60000)}`,
+          variables: {
+            eventTitle: "Failed Administrator Sign-In Attempt",
+            actionDetails: `Invalid credentials were supplied for ${found.email}.`,
+            actionUrl: `${SITE_PUBLIC_URL}/admin`,
+          },
+        });
+      }
       return { ok: false as const, status: 401, error: "Invalid email or password." };
     }
 
@@ -644,6 +998,17 @@ class MarketplaceEngine {
     }
     user.passwordHash = hashPassword(newPassword);
     this.trackWrite(dbUpsertUser(user));
+    void this.dispatchSystemEmail({
+      templateId: "customer_password_changed",
+      to: user.email,
+      toName: user.fullName,
+      idempotencyKey: `pw_changed_${user.id}_${Date.now()}`,
+      variables: {
+        customerName: user.firstName,
+        email: user.email,
+        actionUrl: `${SITE_PUBLIC_URL}/account/settings/security`,
+      },
+    });
     return { ok: true as const };
   }
 
@@ -658,10 +1023,32 @@ class MarketplaceEngine {
       };
     }
     const resetToken = crypto.randomBytes(24).toString("hex");
+    const expiresAtMs = Date.now() + 60 * 60 * 1000;
     this.passwordResetTokens.set(resetToken, {
       userId: user.id,
       email: user.email,
-      exp: Date.now() + 15 * 60 * 1000,
+      exp: expiresAtMs,
+    });
+    if (isServerDatabaseConfigured()) {
+      this.trackWrite(
+        dbUpsertPasswordResetToken(
+          resetToken,
+          user.id,
+          user.email,
+          new Date(expiresAtMs).toISOString(),
+        ).then(() => true),
+      );
+    }
+    void this.dispatchSystemEmail({
+      templateId: "customer_password_reset",
+      to: user.email,
+      toName: user.fullName,
+      idempotencyKey: `pw_reset_${resetToken}`,
+      variables: {
+        customerName: user.firstName,
+        email: user.email,
+        actionUrl: `${SITE_PUBLIC_URL}/login?resetToken=${resetToken}`,
+      },
     });
     return {
       ok: true as const,
@@ -671,8 +1058,16 @@ class MarketplaceEngine {
     };
   }
 
-  confirmPasswordReset(token: string, newPassword: string) {
-    const rec = this.passwordResetTokens.get(token);
+  async confirmPasswordReset(token: string, newPassword: string) {
+    let rec = this.passwordResetTokens.get(token);
+    if (!rec && isServerDatabaseConfigured()) {
+      const dbRec = await dbConsumePasswordResetToken(token);
+      if (dbRec) {
+        rec = { userId: dbRec.userId, email: dbRec.email, exp: new Date(dbRec.expiresAt).getTime() };
+      }
+    } else if (rec && isServerDatabaseConfigured()) {
+      await dbConsumePasswordResetToken(token);
+    }
     if (!rec || rec.exp < Date.now()) {
       return { ok: false as const, status: 400, error: "Invalid or expired password reset token." };
     }
@@ -684,6 +1079,17 @@ class MarketplaceEngine {
     user.passwordHash = hashPassword(newPassword);
     this.passwordResetTokens.delete(token);
     this.trackWrite(dbUpsertUser(user));
+    void this.dispatchSystemEmail({
+      templateId: "customer_password_changed",
+      to: user.email,
+      toName: user.fullName,
+      idempotencyKey: `pw_reset_done_${user.id}_${Date.now()}`,
+      variables: {
+        customerName: user.firstName,
+        email: user.email,
+        actionUrl: `${SITE_PUBLIC_URL}/login`,
+      },
+    });
     return { ok: true as const };
   }
 
@@ -743,18 +1149,112 @@ class MarketplaceEngine {
     return { ok: true as const };
   }
 
-  // ── SELLER GOVERNANCE ──────────────────────────────────────────────────────
+  // ── SELLER GOVERNANCE & APPLICATIONS ───────────────────────────────────────
+
+  submitSellerApplication(
+    session: SessionClaims,
+    input: {
+      id?: string;
+      applicationNumber?: string;
+      sellerType?: string;
+      country?: string;
+      status?: ServerSellerApplication["status"];
+      personalDetails: Record<string, unknown>;
+      businessDetails: Record<string, unknown>;
+      storeDetails: Record<string, unknown>;
+    },
+  ) {
+    const now = new Date().toISOString();
+    const existing = Array.from(this.sellerApplications.values()).find((a) => a.userId === session.sub);
+    const id = existing?.id || input.id || `app_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`;
+    const nextStatus = input.status || "submitted";
+    const app: ServerSellerApplication = {
+      id,
+      userId: session.sub,
+      applicationNumber:
+        existing?.applicationNumber ||
+        input.applicationNumber ||
+        `APP-${new Date().getFullYear()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+      status: nextStatus,
+      sellerType: input.sellerType || "individual",
+      country: input.country || "South Africa",
+      personalDetails: input.personalDetails || {},
+      businessDetails: input.businessDetails || {},
+      storeDetails: input.storeDetails || {},
+      submittedAt: nextStatus === "submitted" ? now : existing?.submittedAt,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    this.sellerApplications.set(app.id, app);
+    this.trackWrite(dbUpsertSellerApplication(app));
+
+    const user = this.users.get(session.sub);
+    if (user) {
+      const storeName = String((input.storeDetails?.store_name as string) || user.brandName || "").trim();
+      if (storeName) {
+        user.brandName = storeName;
+        user.brandSlug = storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      }
+      if (user.role !== "seller") {
+        user.sellerStatus = nextStatus === "submitted" ? "under_review" : "pending";
+      }
+      this.trackWrite(dbUpsertUser(user));
+    }
+
+    if (nextStatus === "submitted") {
+      const brandLabel = String((input.storeDetails?.store_name as string) || user?.brandName || session.email);
+      void this.dispatchSystemEmail({
+        templateId: "seller_app_received",
+        to: session.email,
+        toName: session.firstName,
+        idempotencyKey: `app_submitted:${app.id}`,
+        variables: {
+          applicantName: session.firstName || "Designer",
+          brandName: brandLabel,
+          applicationId: app.applicationNumber,
+          actionUrl: `${SITE_PUBLIC_URL}/seller/onboarding`,
+        },
+      });
+      void this.dispatchSystemEmail({
+        templateId: "admin_new_seller_app",
+        to: ADMIN_ALERT_EMAIL,
+        idempotencyKey: `admin_app_submitted:${app.id}`,
+        variables: {
+          applicantName: `${session.firstName} ${session.lastName}`.trim(),
+          brandName: brandLabel,
+          email: session.email,
+          actionUrl: `${SITE_PUBLIC_URL}/admin`,
+        },
+      });
+    }
+
+    return { ok: true as const, application: app };
+  }
+
+  getSellerApplicationsForSession(session: SessionClaims): ServerSellerApplication[] {
+    if (isAdminRole(session.role)) {
+      return Array.from(this.sellerApplications.values());
+    }
+    return Array.from(this.sellerApplications.values()).filter((a) => a.userId === session.sub);
+  }
 
   approveSeller(adminSession: SessionClaims, sellerId: string, notes?: string) {
-    if (!isAdminRole(adminSession.role)) {
-      return { ok: false as const, status: 403, error: "Administrator authorization required." };
+    if (!this.hasAdminPermission(adminSession, "sellers")) {
+      return { ok: false as const, status: 403, error: "Seller governance permission required." };
     }
-    const seller = this.users.get(sellerId);
+    const app = this.sellerApplications.get(sellerId);
+    const resolvedUserId = app ? app.userId : sellerId;
+    const seller = this.users.get(resolvedUserId);
     if (!seller) return { ok: false as const, status: 404, error: "Seller account not found." };
     seller.role = "seller";
     seller.sellerStatus = "approved";
     seller.isActive = true;
     this.trackWrite(dbUpsertUser(seller));
+    if (app) {
+      app.status = "approved";
+      app.updatedAt = new Date().toISOString();
+      this.trackWrite(dbUpsertSellerApplication(app));
+    }
     this.appendAudit({
       actorId: adminSession.sub,
       actorEmail: adminSession.email,
@@ -767,12 +1267,110 @@ class MarketplaceEngine {
       details: `Approved seller ${seller.brandName || seller.email}.`,
       reason: notes,
     });
+    void this.dispatchSystemEmail({
+      templateId: "seller_app_approved",
+      to: seller.email,
+      toName: seller.fullName,
+      idempotencyKey: `seller_approved:${seller.id}:${Date.now()}`,
+      variables: {
+        applicantName: seller.firstName,
+        brandName: seller.brandName || seller.fullName,
+        actionUrl: `${SITE_PUBLIC_URL}/seller`,
+      },
+    });
+    return { ok: true as const, user: this.sanitizeUser(seller) };
+  }
+
+  rejectSeller(adminSession: SessionClaims, sellerId: string, reason: string) {
+    if (!this.hasAdminPermission(adminSession, "sellers")) {
+      return { ok: false as const, status: 403, error: "Seller governance permission required." };
+    }
+    const app = this.sellerApplications.get(sellerId);
+    const resolvedUserId = app ? app.userId : sellerId;
+    const seller = this.users.get(resolvedUserId);
+    if (!seller) return { ok: false as const, status: 404, error: "Seller account not found." };
+    seller.sellerStatus = "rejected";
+    seller.role = "customer";
+    this.trackWrite(dbUpsertUser(seller));
+    if (app) {
+      app.status = "rejected";
+      app.rejectionReason = reason;
+      app.updatedAt = new Date().toISOString();
+      this.trackWrite(dbUpsertSellerApplication(app));
+    }
+    this.appendAudit({
+      actorId: adminSession.sub,
+      actorEmail: adminSession.email,
+      actorName: adminSession.firstName || "Admin",
+      actorRole: adminSession.role,
+      category: "seller",
+      action: "SELLER_APPLICATION_REJECTED",
+      targetId: seller.id,
+      targetName: seller.brandName || seller.fullName,
+      details: `Rejected seller application for ${seller.brandName || seller.email}.`,
+      reason,
+    });
+    void this.dispatchSystemEmail({
+      templateId: "seller_app_rejected",
+      to: seller.email,
+      toName: seller.fullName,
+      idempotencyKey: `seller_rejected:${seller.id}:${Date.now()}`,
+      variables: {
+        applicantName: seller.firstName,
+        brandName: seller.brandName || seller.fullName,
+        rejectionReason: reason || "Does not meet current catalog curation requirements",
+        actionUrl: `${SITE_PUBLIC_URL}/seller/onboarding`,
+      },
+    });
+    return { ok: true as const, user: this.sanitizeUser(seller) };
+  }
+
+  requestSellerChanges(adminSession: SessionClaims, sellerId: string, reason: string) {
+    if (!this.hasAdminPermission(adminSession, "sellers")) {
+      return { ok: false as const, status: 403, error: "Seller governance permission required." };
+    }
+    const app = this.sellerApplications.get(sellerId);
+    const resolvedUserId = app ? app.userId : sellerId;
+    const seller = this.users.get(resolvedUserId);
+    if (!seller) return { ok: false as const, status: 404, error: "Seller account not found." };
+    seller.sellerStatus = "action_required";
+    this.trackWrite(dbUpsertUser(seller));
+    if (app) {
+      app.status = "action_required";
+      app.actionRequiredReason = reason;
+      app.updatedAt = new Date().toISOString();
+      this.trackWrite(dbUpsertSellerApplication(app));
+    }
+    this.appendAudit({
+      actorId: adminSession.sub,
+      actorEmail: adminSession.email,
+      actorName: adminSession.firstName || "Admin",
+      actorRole: adminSession.role,
+      category: "seller",
+      action: "SELLER_CHANGES_REQUESTED",
+      targetId: seller.id,
+      targetName: seller.brandName || seller.fullName,
+      details: `Requested application updates for ${seller.brandName || seller.email}.`,
+      reason,
+    });
+    void this.dispatchSystemEmail({
+      templateId: "seller_info_requested",
+      to: seller.email,
+      toName: seller.fullName,
+      idempotencyKey: `seller_changes:${seller.id}:${Date.now()}`,
+      variables: {
+        applicantName: seller.firstName,
+        brandName: seller.brandName || seller.fullName,
+        actionDetails: reason,
+        actionUrl: `${SITE_PUBLIC_URL}/seller/onboarding`,
+      },
+    });
     return { ok: true as const, user: this.sanitizeUser(seller) };
   }
 
   suspendSeller(adminSession: SessionClaims, sellerId: string, reason: string) {
-    if (!isAdminRole(adminSession.role)) {
-      return { ok: false as const, status: 403, error: "Administrator authorization required." };
+    if (!this.hasAdminPermission(adminSession, "sellers")) {
+      return { ok: false as const, status: 403, error: "Seller governance permission required." };
     }
     const seller = this.users.get(sellerId);
     if (!seller) return { ok: false as const, status: 404, error: "Seller not found." };
@@ -798,12 +1396,25 @@ class MarketplaceEngine {
       details: `Suspended seller ${seller.brandName || seller.email} and delisted active listings.`,
       reason,
     });
+    void this.dispatchSystemEmail({
+      templateId: "seller_suspended",
+      to: seller.email,
+      toName: seller.fullName,
+      idempotencyKey: `seller_suspended:${seller.id}:${Date.now()}`,
+      variables: {
+        applicantName: seller.firstName,
+        brandName: seller.brandName || seller.fullName,
+        sellerStatus: "Suspended",
+        actionDetails: reason || "Suspended by administrative review.",
+        actionUrl: `${SITE_PUBLIC_URL}/seller`,
+      },
+    });
     return { ok: true as const, user: this.sanitizeUser(seller) };
   }
 
   reactivateSeller(adminSession: SessionClaims, sellerId: string, notes?: string) {
-    if (!isAdminRole(adminSession.role)) {
-      return { ok: false as const, status: 403, error: "Administrator authorization required." };
+    if (!this.hasAdminPermission(adminSession, "sellers")) {
+      return { ok: false as const, status: 403, error: "Seller governance permission required." };
     }
     const seller = this.users.get(sellerId);
     if (!seller) return { ok: false as const, status: 404, error: "Seller not found." };
@@ -830,7 +1441,64 @@ class MarketplaceEngine {
       details: `Reactivated seller ${seller.brandName || seller.email}.`,
       reason: notes,
     });
+    void this.dispatchSystemEmail({
+      templateId: "seller_suspended",
+      to: seller.email,
+      toName: seller.fullName,
+      idempotencyKey: `seller_reactivated:${seller.id}:${Date.now()}`,
+      variables: {
+        applicantName: seller.firstName,
+        brandName: seller.brandName || seller.fullName,
+        sellerStatus: "Active & Approved",
+        actionDetails: notes || "Your storefront has been reactivated.",
+        actionUrl: `${SITE_PUBLIC_URL}/seller`,
+      },
+    });
     return { ok: true as const, user: this.sanitizeUser(seller) };
+  }
+
+  setUserActiveStatusAdmin(
+    adminSession: SessionClaims,
+    userId: string,
+    isActive: boolean,
+    reason?: string,
+  ) {
+    if (!this.hasAdminPermission(adminSession, "customers")) {
+      return { ok: false as const, status: 403, error: "Customer governance permission required." };
+    }
+    const target = this.users.get(userId);
+    if (!target) return { ok: false as const, status: 404, error: "User account not found." };
+    if (isAdminRole(target.role)) {
+      return { ok: false as const, status: 403, error: "Cannot suspend administrator accounts via user moderation." };
+    }
+    target.isActive = isActive;
+    this.trackWrite(dbUpsertUser(target));
+    this.appendAudit({
+      actorId: adminSession.sub,
+      actorEmail: adminSession.email,
+      actorName: adminSession.firstName || "Admin",
+      actorRole: adminSession.role,
+      category: "customer",
+      action: isActive ? "CUSTOMER_REACTIVATED" : "CUSTOMER_SUSPENDED",
+      targetId: target.id,
+      targetName: target.fullName,
+      details: `${isActive ? "Reactivated" : "Suspended"} user account ${target.email}.`,
+      reason,
+    });
+    void this.dispatchSystemEmail({
+      templateId: "customer_security_alert",
+      to: target.email,
+      toName: target.fullName,
+      idempotencyKey: `user_status:${target.id}:${isActive}:${Date.now()}`,
+      variables: {
+        customerName: target.firstName,
+        actionDetails: isActive
+          ? "Your FrashionCart account has been reactivated."
+          : `Your account was suspended: ${reason || "Compliance review"}`,
+        actionUrl: `${SITE_PUBLIC_URL}/login`,
+      },
+    });
+    return { ok: true as const, user: this.sanitizeUser(target) };
   }
 
   // ── CATALOG & MODERATION ───────────────────────────────────────────────────
@@ -954,6 +1622,23 @@ class MarketplaceEngine {
       details: `Moderated product "${existing.name}" to ${status}.`,
       reason,
     });
+    const owner = this.users.get(existing.ownerId);
+    if (owner) {
+      void this.dispatchSystemEmail({
+        templateId: "seller_product_moderation",
+        to: owner.email,
+        toName: owner.fullName,
+        idempotencyKey: `prod_mod:${existing.id}:${status}:${Date.now()}`,
+        variables: {
+          applicantName: owner.firstName,
+          brandName: existing.brand,
+          productName: existing.name,
+          moderationStatus: status.replace("_", " ").toUpperCase(),
+          actionDetails: reason || `Listing updated to '${status}'.`,
+          actionUrl: `${SITE_PUBLIC_URL}/seller`,
+        },
+      });
+    }
     return { ok: true as const, product: existing };
   }
 
@@ -963,9 +1648,21 @@ class MarketplaceEngine {
     if (!isAdminRole(session.role) && existing.ownerId !== session.sub) {
       return { ok: false as const, status: 403, error: "Forbidden." };
     }
+    // Preserve product record cleanly as rejected/out-of-stock if referenced in historical orders
+    const referencedInOrders = Array.from(this.orders.values()).some((o) =>
+      o.items.some((i) => i.productId === productId),
+    );
+    if (referencedInOrders) {
+      existing.moderationStatus = "rejected";
+      existing.stock = 0;
+      existing.moderationReason = "Listing archived/removed while preserving historical order records";
+      existing.updatedAt = new Date().toISOString();
+      this.trackWrite(dbUpsertProduct(existing));
+      return { ok: true as const, archived: true };
+    }
     this.products.delete(productId);
     this.trackWrite(dbDeleteProduct(productId));
-    return { ok: true as const };
+    return { ok: true as const, archived: false };
   }
 
   // ── AUTHORITATIVE ORDERS & INVENTORY LOCKING ───────────────────────────────
@@ -1132,6 +1829,49 @@ class MarketplaceEngine {
       }
 
       this.orders.set(order.id, order);
+
+      // Dispatch order confirmation to buyer & new-order notifications to each seller (non-blocking & idempotent)
+      void this.dispatchSystemEmail({
+        templateId: "order_confirmation",
+        to: order.customerEmail,
+        toName: order.customerName,
+        idempotencyKey: `order_conf:${order.id}`,
+        variables: {
+          customerName: order.customerName,
+          orderNumber: order.orderNumber,
+          orderDate: new Date(order.placedAt).toLocaleDateString("en-ZA"),
+          paymentMethod: order.paymentMethod.toUpperCase(),
+          orderTotal: order.totalAmount.toFixed(2),
+          actionUrl: `${SITE_PUBLIC_URL}/account/orders`,
+        },
+      });
+
+      const sellerItemsMap = new Map<string, ServerOrderItem[]>();
+      for (const item of order.items) {
+        const list = sellerItemsMap.get(item.sellerId) || [];
+        list.push(item);
+        sellerItemsMap.set(item.sellerId, list);
+      }
+      for (const [sellerId, items] of sellerItemsMap.entries()) {
+        const seller = this.users.get(sellerId);
+        if (!seller) continue;
+        const sellerTotal = items.reduce((s, i) => s + i.sellerEarning, 0);
+        void this.dispatchSystemEmail({
+          templateId: "seller_new_order",
+          to: seller.email,
+          toName: seller.fullName,
+          idempotencyKey: `seller_order:${order.id}:${sellerId}`,
+          variables: {
+            brandName: seller.brandName || seller.fullName,
+            orderNumber: order.orderNumber,
+            itemCount: items.reduce((s, i) => s + i.quantity, 0),
+            orderTotal: sellerTotal.toFixed(2),
+            city: order.shippingAddress.city,
+            actionUrl: `${SITE_PUBLIC_URL}/seller`,
+          },
+        });
+      }
+
       return { ok: true as const, order };
     });
   }
@@ -1183,6 +1923,33 @@ class MarketplaceEngine {
     });
 
     return { ok: true, data: checkoutData };
+  }
+
+  async initiateYocoCheckout(
+    session: SessionClaims | null,
+    orderId: string,
+    urls?: { successUrl?: string; cancelUrl?: string; failureUrl?: string },
+  ) {
+    const order = this.orders.get(orderId);
+    if (!order) return { ok: false as const, status: 404, error: "Order not found." };
+    if (session && order.customerId !== session.sub && !isAdminRole(session.role)) {
+      return { ok: false as const, status: 403, error: "Forbidden." };
+    }
+    if (order.paymentStatus === "paid") {
+      return { ok: false as const, status: 409, error: "Order is already paid." };
+    }
+    if (order.status === "cancelled") {
+      return { ok: false as const, status: 409, error: "Cancelled order cannot initiate payment." };
+    }
+
+    return createYocoCheckout({
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      amountZar: order.totalAmount,
+      successUrl: urls?.successUrl || `${SITE_PUBLIC_URL}/cart?payment=success&orderId=${encodeURIComponent(order.id)}`,
+      cancelUrl: urls?.cancelUrl || `${SITE_PUBLIC_URL}/cart?payment=cancelled&orderId=${encodeURIComponent(order.id)}`,
+      failureUrl: urls?.failureUrl,
+    });
   }
 
   async processPayFastWebhook(
@@ -1252,6 +2019,19 @@ class MarketplaceEngine {
           .filter(Boolean)
           .join(" | ");
         this.trackWrite(dbUpdateOrderAndItems(order));
+        void this.dispatchSystemEmail({
+          templateId: "payment_success",
+          to: order.customerEmail,
+          toName: order.customerName,
+          idempotencyKey: `payfast_paid:${order.id}`,
+          variables: {
+            customerName: order.customerName,
+            orderNumber: order.orderNumber,
+            transactionId: result.pfPaymentId || "CONFIRMED",
+            orderTotal: order.totalAmount.toFixed(2),
+            actionUrl: `${SITE_PUBLIC_URL}/account/orders`,
+          },
+        });
       }
       if (result.pfPaymentId) this.processedGatewayEvents.add(dedupKey);
     } else if (result.paymentStatus === "FAILED" || result.paymentStatus === "CANCELLED") {
@@ -1282,6 +2062,31 @@ class MarketplaceEngine {
           .filter(Boolean)
           .join(" | ");
         this.trackWrite(dbUpdateOrderAndItems(order));
+        void this.dispatchSystemEmail({
+          templateId: "payment_failed",
+          to: order.customerEmail,
+          toName: order.customerName,
+          idempotencyKey: `payfast_failed:${order.id}`,
+          variables: {
+            customerName: order.customerName,
+            orderNumber: order.orderNumber,
+            orderTotal: order.totalAmount.toFixed(2),
+            failureReason: `PayFast returned status ${result.paymentStatus}`,
+            actionUrl: `${SITE_PUBLIC_URL}/cart`,
+          },
+        });
+        void this.dispatchSystemEmail({
+          templateId: "admin_payment_failure",
+          to: ADMIN_ALERT_EMAIL,
+          idempotencyKey: `admin_pf_failed:${order.id}`,
+          variables: {
+            orderNumber: order.orderNumber,
+            customerEmail: order.customerEmail,
+            orderTotal: order.totalAmount.toFixed(2),
+            failureReason: `PayFast ITN status ${result.paymentStatus}`,
+            actionUrl: `${SITE_PUBLIC_URL}/admin`,
+          },
+        });
       }
       if (result.pfPaymentId) this.processedGatewayEvents.add(dedupKey);
     }
@@ -1289,8 +2094,13 @@ class MarketplaceEngine {
     return { ok: true as const, deduplicated: false, order, result };
   }
 
-  async processYocoWebhook(rawBody: string, signatureHeader: string | null, secretKey: string) {
-    const valid = await verifyYocoSignature(rawBody, signatureHeader, secretKey);
+  async processYocoWebhook(
+    rawBody: string,
+    signatureHeader: string | null,
+    secretKey: string,
+    webhookHeaders?: { id?: string | null; timestamp?: string | null },
+  ) {
+    const valid = await verifyYocoSignature(rawBody, signatureHeader, secretKey, webhookHeaders);
     if (!valid) {
       return { ok: false as const, status: 401, error: "Invalid Yoco HMAC signature." };
     }
@@ -1332,6 +2142,19 @@ class MarketplaceEngine {
       }
       this.processedGatewayEvents.add(dedupKey);
       this.trackWrite(dbUpdateOrderAndItems(order));
+      void this.dispatchSystemEmail({
+        templateId: "payment_success",
+        to: order.customerEmail,
+        toName: order.customerName,
+        idempotencyKey: `yoco_paid:${order.id}`,
+        variables: {
+          customerName: order.customerName,
+          orderNumber: order.orderNumber,
+          transactionId: event.data.id || event.id,
+          orderTotal: order.totalAmount.toFixed(2),
+          actionUrl: `${SITE_PUBLIC_URL}/account/orders`,
+        },
+      });
     } else if (event.type === "payment.failed") {
       const tx = await dbInsertPaymentTransactionIfNew({
         orderId: order.id,
@@ -1352,6 +2175,31 @@ class MarketplaceEngine {
         for (const item of order.items) item.status = "cancelled";
         this.restockOrder(order);
         this.trackWrite(dbUpdateOrderAndItems(order));
+        void this.dispatchSystemEmail({
+          templateId: "payment_failed",
+          to: order.customerEmail,
+          toName: order.customerName,
+          idempotencyKey: `yoco_failed:${order.id}`,
+          variables: {
+            customerName: order.customerName,
+            orderNumber: order.orderNumber,
+            orderTotal: order.totalAmount.toFixed(2),
+            failureReason: "Yoco card payment declined or failed",
+            actionUrl: `${SITE_PUBLIC_URL}/cart`,
+          },
+        });
+        void this.dispatchSystemEmail({
+          templateId: "admin_payment_failure",
+          to: ADMIN_ALERT_EMAIL,
+          idempotencyKey: `admin_yoco_failed:${order.id}`,
+          variables: {
+            orderNumber: order.orderNumber,
+            customerEmail: order.customerEmail,
+            orderTotal: order.totalAmount.toFixed(2),
+            failureReason: "Yoco webhook payment.failed",
+            actionUrl: `${SITE_PUBLIC_URL}/admin`,
+          },
+        });
       }
       this.processedGatewayEvents.add(dedupKey);
     }
@@ -1406,6 +2254,58 @@ class MarketplaceEngine {
     this.restockOrder(order);
     order.notes = [order.notes, reason || `Cancelled by ${session.role}`].filter(Boolean).join(" | ");
     this.trackWrite(dbUpdateOrderAndItems(order));
+    void this.dispatchSystemEmail({
+      templateId: "order_cancelled",
+      to: order.customerEmail,
+      toName: order.customerName,
+      idempotencyKey: `order_cancelled:${order.id}`,
+      variables: {
+        customerName: order.customerName,
+        orderNumber: order.orderNumber,
+        reason: reason || "Order cancelled cleanly",
+        actionUrl: `${SITE_PUBLIC_URL}/account/orders`,
+      },
+    });
+    return { ok: true as const, order };
+  }
+
+  markCodCollectedAdmin(adminSession: SessionClaims, orderId: string, receiptRef?: string) {
+    if (!this.hasAdminPermission(adminSession, "orders") && !this.hasAdminPermission(adminSession, "finance")) {
+      return { ok: false as const, status: 403, error: "Order or finance permission required." };
+    }
+    const order = this.orders.get(orderId);
+    if (!order) return { ok: false as const, status: 404, error: "Order not found." };
+    if (order.paymentMethod !== "cod") {
+      return { ok: false as const, status: 400, error: "Only Cash-on-Delivery orders use manual collection confirmation." };
+    }
+    order.paymentStatus = "paid";
+    if (order.status === "pending") order.status = "confirmed";
+    order.notes = [order.notes, `COD Collected Ref: ${receiptRef || "CASH-VERIFIED"}`].filter(Boolean).join(" | ");
+    this.trackWrite(dbUpdateOrderAndItems(order));
+    this.appendAudit({
+      actorId: adminSession.sub,
+      actorEmail: adminSession.email,
+      actorName: adminSession.firstName || "Admin",
+      actorRole: adminSession.role,
+      category: "finance",
+      action: "COD_PAYMENT_COLLECTED",
+      targetId: order.id,
+      targetName: order.orderNumber,
+      details: `Confirmed COD payment collection of R${order.totalAmount.toFixed(2)} (${receiptRef || "CASH-VERIFIED"}).`,
+    });
+    void this.dispatchSystemEmail({
+      templateId: "payment_success",
+      to: order.customerEmail,
+      toName: order.customerName,
+      idempotencyKey: `cod_paid:${order.id}`,
+      variables: {
+        customerName: order.customerName,
+        orderNumber: order.orderNumber,
+        transactionId: receiptRef || "COD-COLLECTED",
+        orderTotal: order.totalAmount.toFixed(2),
+        actionUrl: `${SITE_PUBLIC_URL}/account/orders`,
+      },
+    });
     return { ok: true as const, order };
   }
 
@@ -1466,6 +2366,49 @@ class MarketplaceEngine {
     }
 
     this.trackWrite(dbUpdateOrderAndItems(order));
+
+    if (nextStatus === "shipped") {
+      void this.dispatchSystemEmail({
+        templateId: "order_shipped",
+        to: order.customerEmail,
+        toName: order.customerName,
+        idempotencyKey: `item_shipped:${order.id}:${item.id}`,
+        variables: {
+          customerName: order.customerName,
+          orderNumber: order.orderNumber,
+          carrier: item.carrier || "FrashionCart National Courier",
+          trackingNumber: item.trackingNumber || "PENDING",
+          actionUrl: `${SITE_PUBLIC_URL}/account/orders`,
+        },
+      });
+    } else if (nextStatus === "delivered") {
+      void this.dispatchSystemEmail({
+        templateId: "order_delivered",
+        to: order.customerEmail,
+        toName: order.customerName,
+        idempotencyKey: `item_delivered:${order.id}:${item.id}`,
+        variables: {
+          customerName: order.customerName,
+          orderNumber: order.orderNumber,
+          actionUrl: `${SITE_PUBLIC_URL}/account/orders`,
+        },
+      });
+    } else {
+      void this.dispatchSystemEmail({
+        templateId: "order_status_update",
+        to: order.customerEmail,
+        toName: order.customerName,
+        idempotencyKey: `item_status:${order.id}:${item.id}:${nextStatus}`,
+        variables: {
+          customerName: order.customerName,
+          orderNumber: order.orderNumber,
+          orderStatus: nextStatus.toUpperCase(),
+          actionDetails: `Item "${item.productName}" updated to '${nextStatus}'.`,
+          actionUrl: `${SITE_PUBLIC_URL}/account/orders`,
+        },
+      });
+    }
+
     return { ok: true as const, order, item };
   }
 
@@ -1671,12 +2614,17 @@ class MarketplaceEngine {
         ).length,
       },
       users: Array.from(this.users.values()).map((u) => this.sanitizeUser(u)),
+      sellerApplications: Array.from(this.sellerApplications.values()),
       products: Array.from(this.products.values()),
+      categories: Array.from(this.categories.values()),
       orders: allOrders,
       payouts: Array.from(this.payouts.values()),
       returns: Array.from(this.returns.values()),
       tickets: Array.from(this.tickets.values()),
+      directThreads: Array.from(this.threads.values()),
       reviews: Array.from(this.reviews.values()),
+      staffMembers: Array.from(this.staffMembers.values()),
+      emailLogs: this.emailLogs,
       settings: this.settings,
       auditLogs: this.auditLogs,
     };
@@ -1686,13 +2634,20 @@ class MarketplaceEngine {
     adminSession: SessionClaims,
     input: { orderId: string; itemId?: string; returnId?: string; reason?: string; restock?: boolean },
   ) {
-    if (!isAdminRole(adminSession.role)) {
-      return { ok: false as const, status: 403, error: "Administrator authorization required." };
+    if (!this.hasAdminPermission(adminSession, "finance") && !this.hasAdminPermission(adminSession, "returns")) {
+      return { ok: false as const, status: 403, error: "Finance or returns governance permission required." };
     }
     const order = this.orders.get(input.orderId);
     if (!order) return { ok: false as const, status: 404, error: "Order not found." };
     if (order.status === "refunded") {
       return { ok: false as const, status: 409, error: "Order has already been refunded." };
+    }
+    if (order.paymentStatus !== "paid" && order.paymentStatus !== "authorized") {
+      return {
+        ok: false as const,
+        status: 400,
+        error: "Cannot refund an unpaid or failed order.",
+      };
     }
 
     const shouldRestock = input.restock !== false;
@@ -1739,7 +2694,51 @@ class MarketplaceEngine {
       details: `Processed refund for order #${order.orderNumber} (R${order.totalAmount.toFixed(2)}).`,
       reason: input.reason,
     });
+    void this.dispatchSystemEmail({
+      templateId: "refund_completed",
+      to: order.customerEmail,
+      toName: order.customerName,
+      idempotencyKey: `refund:${order.id}:${Date.now()}`,
+      variables: {
+        customerName: order.customerName,
+        orderNumber: order.orderNumber,
+        refundAmount: order.totalAmount.toFixed(2),
+        actionUrl: `${SITE_PUBLIC_URL}/account/returns`,
+      },
+    });
     return { ok: true as const, order };
+  }
+
+  moderateReturnAdmin(
+    adminSession: SessionClaims,
+    returnId: string,
+    status: "approved" | "rejected",
+    notes?: string,
+  ) {
+    if (!this.hasAdminPermission(adminSession, "returns")) {
+      return { ok: false as const, status: 403, error: "Returns governance permission required." };
+    }
+    const existing = this.returns.get(returnId);
+    if (!existing) return { ok: false as const, status: 404, error: "Return request not found." };
+    existing.status = status;
+    if (status === "approved") existing.adminNotes = notes || "Return approved for courier collection";
+    if (status === "rejected") existing.rejectionReason = notes || "Return declined";
+    existing.resolvedAt = new Date().toISOString();
+    existing.resolvedBy = adminSession.firstName || adminSession.email;
+    this.trackWrite(dbUpsertReturnRequest(existing));
+    this.appendAudit({
+      actorId: adminSession.sub,
+      actorEmail: adminSession.email,
+      actorName: adminSession.firstName || "Admin",
+      actorRole: adminSession.role,
+      category: "finance",
+      action: status === "approved" ? "RETURN_APPROVED" : "RETURN_REJECTED",
+      targetId: existing.id,
+      targetName: existing.returnNumber,
+      details: `Updated return request #${existing.returnNumber} to ${status}.`,
+      reason: notes,
+    });
+    return { ok: true as const, returnRequest: existing };
   }
 
   processPayout(
@@ -1756,8 +2755,8 @@ class MarketplaceEngine {
       notes?: string;
     },
   ) {
-    if (!isAdminRole(adminSession.role)) {
-      return { ok: false as const, status: 403, error: "Administrator authorization required." };
+    if (!this.hasAdminPermission(adminSession, "finance")) {
+      return { ok: false as const, status: 403, error: "Finance governance permission required." };
     }
     if (typeof input.amount !== "number" || input.amount <= 0) {
       return { ok: false as const, status: 400, error: "Payout amount must be greater than 0." };
@@ -1798,15 +2797,16 @@ class MarketplaceEngine {
   updateTicketAdmin(
     adminSession: SessionClaims,
     ticketId: string,
-    patch: { status?: ServerSupportTicket["status"]; replyText?: string; isInternal?: boolean },
+    patch: { status?: ServerSupportTicket["status"]; replyText?: string; isInternal?: boolean; assignedTo?: string },
   ) {
-    if (!isAdminRole(adminSession.role)) {
-      return { ok: false as const, status: 403, error: "Administrator authorization required." };
+    if (!this.hasAdminPermission(adminSession, "support")) {
+      return { ok: false as const, status: 403, error: "Support governance permission required." };
     }
     const ticket = this.tickets.get(ticketId);
     if (!ticket) return { ok: false as const, status: 404, error: "Support ticket not found." };
     const now = new Date().toISOString();
     if (patch.status) ticket.status = patch.status;
+    if (patch.assignedTo !== undefined) ticket.assignedTo = patch.assignedTo;
     if (patch.replyText?.trim()) {
       ticket.messages.push({
         id: `msg_${Date.now().toString(36)}`,
@@ -1839,8 +2839,8 @@ class MarketplaceEngine {
     status: "published" | "rejected",
     reason?: string,
   ) {
-    if (!isAdminRole(adminSession.role)) {
-      return { ok: false as const, status: 403, error: "Administrator authorization required." };
+    if (!this.hasAdminPermission(adminSession, "reviews")) {
+      return { ok: false as const, status: 403, error: "Review moderation permission required." };
     }
     const rev = this.reviews.get(reviewId) || {
       id: reviewId,
@@ -1869,9 +2869,110 @@ class MarketplaceEngine {
     return { ok: true as const, review: rev };
   }
 
+  createCategoryAdmin(
+    adminSession: SessionClaims,
+    input: { name: string; slug?: string; gender: ServerCategory["gender"]; description?: string },
+  ) {
+    if (!this.hasAdminPermission(adminSession, "settings")) {
+      return { ok: false as const, status: 403, error: "Settings governance permission required." };
+    }
+    if (!input.name?.trim()) {
+      return { ok: false as const, status: 400, error: "Category name is required." };
+    }
+    const id = `cat_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`;
+    const cat: ServerCategory = {
+      id,
+      name: input.name.trim(),
+      slug: (input.slug || input.name).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      gender: input.gender || "Women",
+      description: input.description?.trim() || "",
+      isActive: true,
+    };
+    this.categories.set(cat.id, cat);
+    this.trackWrite(dbUpsertCategory(cat));
+    this.appendAudit({
+      actorId: adminSession.sub,
+      actorEmail: adminSession.email,
+      actorName: adminSession.firstName || "Admin",
+      actorRole: adminSession.role,
+      category: "settings",
+      action: "CATEGORY_CREATED",
+      targetId: cat.id,
+      targetName: cat.name,
+      details: `Created catalog category '${cat.name}' (${cat.gender}).`,
+    });
+    return { ok: true as const, category: cat };
+  }
+
+  deleteCategoryAdmin(adminSession: SessionClaims, categoryId: string) {
+    if (!this.hasAdminPermission(adminSession, "settings")) {
+      return { ok: false as const, status: 403, error: "Settings governance permission required." };
+    }
+    const existing = this.categories.get(categoryId);
+    if (!existing) return { ok: false as const, status: 404, error: "Category not found." };
+    this.categories.delete(categoryId);
+    this.trackWrite(dbDeleteCategory(categoryId));
+    this.appendAudit({
+      actorId: adminSession.sub,
+      actorEmail: adminSession.email,
+      actorName: adminSession.firstName || "Admin",
+      actorRole: adminSession.role,
+      category: "settings",
+      action: "CATEGORY_DELETED",
+      targetId: categoryId,
+      targetName: existing.name,
+      details: `Removed catalog category '${existing.name}'.`,
+    });
+    return { ok: true as const };
+  }
+
+  upsertStaffMemberAdmin(
+    adminSession: SessionClaims,
+    input: {
+      id?: string;
+      fullName: string;
+      email: string;
+      role: string;
+      department: string;
+      status?: "active" | "suspended";
+      permissions: string[];
+    },
+  ) {
+    if (!this.hasAdminPermission(adminSession, "staff")) {
+      return { ok: false as const, status: 403, error: "Super Administrator authorization required for Staff RBAC." };
+    }
+    const now = new Date().toISOString();
+    const existing = input.id ? this.staffMembers.get(input.id) : undefined;
+    const member: ServerStaffMember = {
+      id: existing?.id || input.id || `staff_${Date.now().toString(36)}`,
+      fullName: input.fullName.trim(),
+      email: input.email.trim().toLowerCase(),
+      role: input.role,
+      department: input.department,
+      status: input.status || existing?.status || "active",
+      permissions: Array.isArray(input.permissions) ? input.permissions : ["overview"],
+      createdAt: existing?.createdAt || now,
+      lastActive: now,
+    };
+    this.staffMembers.set(member.id, member);
+    this.trackWrite(dbUpsertStaffMember(member));
+    this.appendAudit({
+      actorId: adminSession.sub,
+      actorEmail: adminSession.email,
+      actorName: adminSession.firstName || "Super Admin",
+      actorRole: adminSession.role,
+      category: "staff",
+      action: existing ? "STAFF_UPDATED" : "STAFF_INVITED",
+      targetId: member.id,
+      targetName: member.fullName,
+      details: `${existing ? "Updated" : "Provisioned"} staff RBAC profile for ${member.email} (${member.role}).`,
+    });
+    return { ok: true as const, staffMember: member };
+  }
+
   updateMarketplaceSettings(adminSession: SessionClaims, patch: Record<string, unknown>) {
-    if (!isAdminRole(adminSession.role)) {
-      return { ok: false as const, status: 403, error: "Administrator authorization required." };
+    if (!this.hasAdminPermission(adminSession, "settings")) {
+      return { ok: false as const, status: 403, error: "Super Administrator settings permission required." };
     }
     this.settings = { ...this.settings, ...patch };
     this.trackWrite(dbSaveMarketplaceSettings(this.settings, adminSession.email));

@@ -129,7 +129,11 @@ export async function handleServerApiRequest(
       PAYFAST_MERCHANT_ID: Boolean(process.env.PAYFAST_MERCHANT_ID),
       PAYFAST_MERCHANT_KEY: Boolean(process.env.PAYFAST_MERCHANT_KEY),
       PAYFAST_PASSPHRASE: Boolean(process.env.PAYFAST_PASSPHRASE),
+      YOCO_SECRET_KEY: Boolean(process.env.YOCO_SECRET_KEY),
       YOCO_WEBHOOK_SECRET: Boolean(process.env.YOCO_WEBHOOK_SECRET),
+      GOOGLE_WORKSPACE_APP_PASSWORD: Boolean(
+        process.env.GOOGLE_WORKSPACE_APP_PASSWORD || process.env.GOOGLE_WORKSPACE_SMTP_PASSWORD,
+      ),
       RESEND_API_KEY: Boolean(process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY),
       HOSTINGER_EMAIL_PASSWORD: Boolean(
         process.env.HOSTINGER_EMAIL_PASSWORD || process.env.SMTP_PASSWORD || process.env.SMTP_PASS,
@@ -219,10 +223,26 @@ async function routeServerApiRequest(
       return jsonResponse({ ok: false, error: result.error }, result.status);
     }
     return jsonResponse(
-      { ok: true, user: result.user, token: result.token },
+      {
+        ok: true,
+        user: result.user,
+        token: result.token,
+        ...(result.devVerificationCode ? { devVerificationCode: result.devVerificationCode } : {}),
+      },
       201,
       { "Set-Cookie": buildSessionCookieHeader(result.token, url.protocol === "https:") },
     );
+  }
+
+  if (pathname === "/api/auth/verify-email" && method === "POST") {
+    const session = await requireAuthSession(request);
+    if (session instanceof Response) return session;
+    const body = await readJsonBody<{ code: string }>(request);
+    if (!body?.code) {
+      return jsonResponse({ ok: false, error: "Verification code is required." }, 400);
+    }
+    const res = await marketplaceEngine.verifyUserEmail(session, body.code);
+    return jsonResponse(res, res.ok ? 200 : res.status);
   }
 
   if (pathname === "/api/auth/login" && method === "POST") {
@@ -284,13 +304,47 @@ async function routeServerApiRequest(
     if (throttled) return throttled;
     const body = await readJsonBody<{ email?: string; token?: string; newPassword?: string }>(request);
     if (body?.token && body?.newPassword) {
-      const res = marketplaceEngine.confirmPasswordReset(body.token, body.newPassword);
+      const res = await marketplaceEngine.confirmPasswordReset(body.token, body.newPassword);
       return jsonResponse(res, res.ok ? 200 : res.status);
     }
     if (!body?.email) {
       return jsonResponse({ ok: false, error: "Email is required." }, 400);
     }
     return jsonResponse(marketplaceEngine.requestPasswordReset(body.email), 200);
+  }
+
+  if (pathname === "/api/seller-applications") {
+    const session = await requireAuthSession(request);
+    if (session instanceof Response) return session;
+    if (method === "GET") {
+      return jsonResponse({
+        ok: true,
+        applications: marketplaceEngine.getSellerApplicationsForSession(session),
+      });
+    }
+    if (method === "POST") {
+      const body = await readJsonBody<{
+        id?: string;
+        applicationNumber?: string;
+        sellerType?: string;
+        country?: string;
+        status?: "draft" | "submitted";
+        personalDetails: Record<string, unknown>;
+        businessDetails: Record<string, unknown>;
+        storeDetails: Record<string, unknown>;
+      }>(request);
+      if (!body) return jsonResponse({ ok: false, error: "Application payload required." }, 400);
+      const res = marketplaceEngine.submitSellerApplication(session, body);
+      return jsonResponse(res, 201);
+    }
+    return jsonResponse({ error: "Method Not Allowed" }, 405);
+  }
+
+  if (pathname === "/api/categories" && method === "GET") {
+    return jsonResponse({
+      ok: true,
+      categories: Array.from(marketplaceEngine.categories.values()),
+    });
   }
 
   if (pathname === "/api/auth/change-password" && method === "POST") {
@@ -547,15 +601,42 @@ async function routeServerApiRequest(
     return jsonResponse({ error: "Method Not Allowed" }, 405);
   }
 
+  if (pathname === "/api/payments/yoco/checkout" && method === "POST") {
+    const session = await resolveRequestSession(request);
+    const body = await readJsonBody<{
+      orderId: string;
+      successUrl?: string;
+      cancelUrl?: string;
+      failureUrl?: string;
+    }>(request);
+    if (!body?.orderId) {
+      return jsonResponse({ ok: false, error: "orderId is required." }, 400);
+    }
+    const res = await marketplaceEngine.initiateYocoCheckout(session, body.orderId, {
+      successUrl: body.successUrl,
+      cancelUrl: body.cancelUrl,
+      failureUrl: body.failureUrl,
+    });
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: res.error }, res.status);
+    }
+    return jsonResponse({ ok: true, ...res.data }, 200);
+  }
+
   if (pathname === "/api/webhooks/yoco" && method === "POST") {
     try {
       const rawBody = await request.text();
       const sig = request.headers.get("webhook-signature") || request.headers.get("x-yoco-signature");
+      const webhookId = request.headers.get("webhook-id");
+      const webhookTimestamp = request.headers.get("webhook-timestamp");
       const secret = process.env.YOCO_WEBHOOK_SECRET || "";
       if (!secret) {
         return jsonResponse({ error: "YOCO_WEBHOOK_SECRET is not configured." }, 503);
       }
-      const processed = await marketplaceEngine.processYocoWebhook(rawBody, sig, secret);
+      const processed = await marketplaceEngine.processYocoWebhook(rawBody, sig, secret, {
+        id: webhookId,
+        timestamp: webhookTimestamp,
+      });
       if (!processed.ok) {
         return jsonResponse({ error: processed.error }, processed.status);
       }
@@ -648,6 +729,61 @@ async function routeServerApiRequest(
     return jsonResponse(res, res.ok ? 200 : res.status);
   }
 
+  const sellerRejectMatch = pathname.match(/^\/api\/admin\/sellers\/([^/]+)\/reject$/);
+  if (sellerRejectMatch && method === "POST") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const body = await readJsonBody<{ reason?: string }>(request);
+    const res = marketplaceEngine.rejectSeller(
+      adminSession,
+      decodeURIComponent(sellerRejectMatch[1]),
+      body?.reason || "Does not meet marketplace requirements",
+    );
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
+  const sellerChangesMatch = pathname.match(/^\/api\/admin\/sellers\/([^/]+)\/request-changes$/);
+  if (sellerChangesMatch && method === "POST") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const body = await readJsonBody<{ reason?: string }>(request);
+    const res = marketplaceEngine.requestSellerChanges(
+      adminSession,
+      decodeURIComponent(sellerChangesMatch[1]),
+      body?.reason || "Additional compliance documentation required",
+    );
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
+  const userSuspendMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/(suspend|reactivate)$/);
+  if (userSuspendMatch && method === "POST") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const body = await readJsonBody<{ reason?: string; notes?: string }>(request);
+    const isActive = userSuspendMatch[2] === "reactivate";
+    const res = marketplaceEngine.setUserActiveStatusAdmin(
+      adminSession,
+      decodeURIComponent(userSuspendMatch[1]),
+      isActive,
+      body?.reason || body?.notes,
+    );
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
+  const userDeleteMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+  if (userDeleteMatch && method === "DELETE") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    if (!marketplaceEngine.hasAdminPermission(adminSession, "customers") || adminSession.role !== "super_admin") {
+      return jsonResponse({ ok: false, error: "Super Administrator authorization required for account removal." }, 403);
+    }
+    const res = marketplaceEngine.deleteOrAnonymizeAccount(
+      adminSession,
+      decodeURIComponent(userDeleteMatch[1]),
+    );
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
   const sellerReactivateMatch = pathname.match(/^\/api\/admin\/sellers\/([^/]+)\/reactivate$/);
   if (sellerReactivateMatch && method === "POST") {
     const adminSession = await requireAdminSession(request);
@@ -659,6 +795,27 @@ async function routeServerApiRequest(
       body?.notes,
     );
     return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
+  const adminProductMatch = pathname.match(/^\/api\/admin\/products\/([^/]+)$/);
+  if (adminProductMatch) {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    if (!marketplaceEngine.hasAdminPermission(adminSession, "products")) {
+      return jsonResponse({ ok: false, error: "Product governance permission required." }, 403);
+    }
+    const productId = decodeURIComponent(adminProductMatch[1]);
+    if (method === "PATCH") {
+      const body = await readJsonBody<Record<string, unknown>>(request);
+      if (!body) return jsonResponse({ ok: false, error: "Invalid product patch." }, 400);
+      const res = marketplaceEngine.updateProduct(adminSession, productId, body as never);
+      return jsonResponse(res, res.ok ? 200 : res.status);
+    }
+    if (method === "DELETE") {
+      const res = marketplaceEngine.deleteProduct(adminSession, productId);
+      return jsonResponse(res, res.ok ? 200 : res.status);
+    }
+    return jsonResponse({ error: "Method Not Allowed" }, 405);
   }
 
   const productModMatch = pathname.match(/^\/api\/admin\/products\/([^/]+)\/moderation$/);
@@ -727,6 +884,78 @@ async function routeServerApiRequest(
     return jsonResponse(res, res.ok ? 201 : res.status);
   }
 
+  const adminCodMatch = pathname.match(/^\/api\/admin\/orders\/([^/]+)\/cod-collected$/);
+  if (adminCodMatch && method === "POST") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const body = await readJsonBody<{ receiptNumber?: string }>(request);
+    const res = marketplaceEngine.markCodCollectedAdmin(
+      adminSession,
+      decodeURIComponent(adminCodMatch[1]),
+      body?.receiptNumber,
+    );
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
+  const adminReturnMatch = pathname.match(/^\/api\/admin\/returns\/([^/]+)$/);
+  if (adminReturnMatch && method === "PATCH") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const body = await readJsonBody<{ status: "approved" | "rejected"; notes?: string }>(request);
+    if (!body?.status) return jsonResponse({ ok: false, error: "Return moderation status required." }, 400);
+    const res = marketplaceEngine.moderateReturnAdmin(
+      adminSession,
+      decodeURIComponent(adminReturnMatch[1]),
+      body.status,
+      body.notes,
+    );
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
+  if (pathname === "/api/admin/categories" && method === "POST") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const body = await readJsonBody<{
+      name: string;
+      slug?: string;
+      gender: "Women" | "Men" | "Unisex" | "Accessories" | "Kids";
+      description?: string;
+    }>(request);
+    if (!body?.name) return jsonResponse({ ok: false, error: "Category name required." }, 400);
+    const res = marketplaceEngine.createCategoryAdmin(adminSession, body);
+    return jsonResponse(res, res.ok ? 201 : res.status);
+  }
+
+  const adminCatDeleteMatch = pathname.match(/^\/api\/admin\/categories\/([^/]+)$/);
+  if (adminCatDeleteMatch && method === "DELETE") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const res = marketplaceEngine.deleteCategoryAdmin(
+      adminSession,
+      decodeURIComponent(adminCatDeleteMatch[1]),
+    );
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
+  if (pathname === "/api/admin/staff" && method === "POST") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const body = await readJsonBody<{
+      id?: string;
+      fullName: string;
+      email: string;
+      role: string;
+      department: string;
+      status?: "active" | "suspended";
+      permissions: string[];
+    }>(request);
+    if (!body?.email || !body?.fullName) {
+      return jsonResponse({ ok: false, error: "Staff name and email required." }, 400);
+    }
+    const res = marketplaceEngine.upsertStaffMemberAdmin(adminSession, body);
+    return jsonResponse(res, res.ok ? 201 : res.status);
+  }
+
   const adminTicketMatch = pathname.match(/^\/api\/admin\/tickets\/([^/]+)$/);
   if (adminTicketMatch && method === "PATCH") {
     const adminSession = await requireAdminSession(request);
@@ -735,6 +964,7 @@ async function routeServerApiRequest(
       status?: "open" | "in_progress" | "waiting_customer" | "resolved" | "closed";
       replyText?: string;
       isInternal?: boolean;
+      assignedTo?: string;
     }>(request);
     if (!body) return jsonResponse({ ok: false, error: "Invalid ticket patch payload." }, 400);
     const res = marketplaceEngine.updateTicketAdmin(
@@ -841,18 +1071,38 @@ async function routeServerApiRequest(
 
   // ── 8. PROTECTED ADMIN EMAIL CENTRE ENDPOINTS ───────────────────────────────
 
+  if (pathname === "/api/admin/email/logs" && method === "GET") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    if (!marketplaceEngine.hasAdminPermission(adminSession, "emails")) {
+      return jsonResponse({ ok: false, error: "Email governance permission required." }, 403);
+    }
+    return jsonResponse({ ok: true, emails: marketplaceEngine.emailLogs });
+  }
+
   if (pathname === "/api/admin/email/diagnostic") {
     const adminSession = await requireAdminSession(request);
     if (adminSession instanceof Response) return adminSession;
+    if (!marketplaceEngine.hasAdminPermission(adminSession, "emails")) {
+      return jsonResponse({ ok: false, error: "Email governance permission required." }, 403);
+    }
 
     if (method === "GET" || method === "POST") {
       let requestedProvider: EmailProviderName | undefined;
       const queryProvider = url.searchParams.get("provider");
-      if (queryProvider === "Hostinger" || queryProvider === "Resend") {
+      if (
+        queryProvider === "GoogleWorkspace" ||
+        queryProvider === "Hostinger" ||
+        queryProvider === "Resend"
+      ) {
         requestedProvider = queryProvider;
       } else if (method === "POST") {
         const body = await readJsonBody<{ provider?: string }>(request);
-        if (body?.provider === "Hostinger" || body?.provider === "Resend") {
+        if (
+          body?.provider === "GoogleWorkspace" ||
+          body?.provider === "Hostinger" ||
+          body?.provider === "Resend"
+        ) {
           requestedProvider = body.provider;
         }
       }
@@ -866,6 +1116,9 @@ async function routeServerApiRequest(
   if (pathname === "/api/admin/email/send") {
     const adminSession = await requireAdminSession(request);
     if (adminSession instanceof Response) return adminSession;
+    if (!marketplaceEngine.hasAdminPermission(adminSession, "emails")) {
+      return jsonResponse({ ok: false, error: "Email governance permission required." }, 403);
+    }
 
     const throttled = enforceRateLimit(request, "admin:email_send", 60, 60_000);
     if (throttled) return throttled;
@@ -896,7 +1149,11 @@ async function routeServerApiRequest(
       }
 
       const provider =
-        body.provider === "Hostinger" || body.provider === "Resend" ? body.provider : undefined;
+        body.provider === "GoogleWorkspace" ||
+        body.provider === "Hostinger" ||
+        body.provider === "Resend"
+          ? body.provider
+          : undefined;
 
       const result = await sendEmail({
         provider,
@@ -909,6 +1166,35 @@ async function routeServerApiRequest(
         isTest: body.isTest,
         templateId: body.templateId,
         idempotencyKey: body.idempotencyKey,
+      });
+
+      const nowIso = new Date().toISOString();
+      marketplaceEngine.recordAdminEmailLog({
+        id: `em_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        provider: result.provider,
+        providerMessageId: result.ok ? result.providerMessageId : undefined,
+        to: body.to.trim().toLowerCase(),
+        toName: body.toName,
+        from: result.from,
+        replyTo: result.replyTo,
+        subject: body.subject.trim(),
+        html: body.html,
+        templateId: body.templateId,
+        category: "custom",
+        status: result.ok ? result.status : "failed",
+        failureReason: result.ok ? undefined : result.error,
+        idempotencyKey: body.idempotencyKey,
+        isTest: Boolean(body.isTest),
+        events: [
+          {
+            id: `ev_${Date.now().toString(36)}`,
+            type: result.ok ? "email.sent" : "email.failed",
+            timestamp: nowIso,
+            details: result.ok ? `Accepted (${result.providerMessageId})` : result.error,
+            providerEventId: result.ok ? result.providerMessageId : undefined,
+          },
+        ],
+        createdAt: nowIso,
       });
 
       return jsonResponse(result, result.ok ? 200 : 400);

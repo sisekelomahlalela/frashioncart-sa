@@ -51,13 +51,21 @@ async function normalizeSsrError(response: Response): Promise<Response> {
 
 function addSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
+  const isVercelPreview = process.env.VERCEL_ENV === "preview";
+  const scriptSrc = isVercelPreview
+    ? "script-src 'self' 'unsafe-inline' https://vercel.live"
+    : "script-src 'self' 'unsafe-inline'";
+  const frameSrc = isVercelPreview
+    ? "frame-src 'self' https://sandbox.payfast.co.za https://www.payfast.co.za https://vercel.live"
+    : "frame-src 'self' https://sandbox.payfast.co.za https://www.payfast.co.za";
+
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   headers.set(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://sandbox.payfast.co.za https://www.payfast.co.za https://api.resend.com https://*.supabase.co wss://*.supabase.co; frame-src 'self' https://sandbox.payfast.co.za https://www.payfast.co.za; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://sandbox.payfast.co.za https://www.payfast.co.za",
+    `default-src 'self'; ${scriptSrc}; worker-src 'self' blob:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://sandbox.payfast.co.za https://www.payfast.co.za https://api.resend.com https://*.supabase.co wss://*.supabase.co${isVercelPreview ? " https://vercel.live wss://ws-us3.pusher.com" : ""}; ${frameSrc}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://sandbox.payfast.co.za https://www.payfast.co.za`,
   );
   return new Response(response.body, {
     status: response.status,
