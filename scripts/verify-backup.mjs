@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { decryptSensitiveVault } from "./backup-crypto.mjs";
 import { APPLICATION_TABLES, LEGACY_TABLES } from "./backup-supabase.mjs";
 import { buildRestorationSql } from "./restore-supabase.mjs";
@@ -147,7 +148,7 @@ function main() {
   console.log(JSON.stringify(summary, null, 2));
 }
 
-if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, "/")}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     main();
   } catch (err) {

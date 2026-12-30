@@ -169,5 +169,16 @@ describe("Backup coverage, AES-256-GCM auth vault & restoration order", () => {
     expect(uploadStep.with["retention-days"]).toBe(7);
     expect(uploadStep.with["if-no-files-found"]).toBe("error");
     expect(raw).not.toMatch(/printenv|echo\s+["']?\$\{\{\s*secrets\./i);
+
+    // Ensure CLI entrypoints use cross-platform pathToFileURL (fixes POSIX 4-slash bug on ubuntu-latest)
+    for (const rel of [
+      "scripts/backup-supabase.mjs",
+      "scripts/restore-supabase.mjs",
+      "scripts/verify-backup.mjs",
+    ]) {
+      const src = fs.readFileSync(path.resolve(rel), "utf8");
+      expect(src).toContain("pathToFileURL(path.resolve(process.argv[1])).href");
+      expect(src).not.toContain("file:///${process.argv[1]");
+    }
   });
 });
