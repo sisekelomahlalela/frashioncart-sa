@@ -218,8 +218,33 @@ function CartPage() {
       setCheckoutOpen(false);
       setPlacedOrder(res.order);
 
-      // If online card / PayFast / Instant EFT gateway selected, prepare authoritative server checkout payload
-      if (paymentMethod === "payfast" || paymentMethod === "card" || paymentMethod === "yoco") {
+      // If online card / PayFast / Yoco gateway selected, initiate authoritative server checkout session
+      if (paymentMethod === "yoco") {
+        try {
+          const resp = await fetch("/api/payments/yoco/checkout", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...getAuthHeaders(),
+            },
+            body: JSON.stringify({ orderId: res.order.id }),
+          });
+          if (resp.ok) {
+            const yocoRes = (await resp.json()) as { redirectUrl?: string };
+            if (yocoRes.redirectUrl) {
+              window.location.href = yocoRes.redirectUrl;
+              return;
+            }
+          } else {
+            const errJson = (await resp.json().catch(() => ({}))) as { error?: string };
+            setPaymentNotice(
+              errJson.error || "Yoco checkout initialization is unavailable for this order.",
+            );
+          }
+        } catch (err) {
+          console.warn("Yoco checkout initialization error:", err);
+        }
+      } else if (paymentMethod === "payfast" || paymentMethod === "card") {
         try {
           const resp = await fetch("/api/payments/payfast/checkout", {
             method: "POST",

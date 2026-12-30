@@ -378,6 +378,22 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
   const markCodPaymentCollected: OrdersContextType["markCodPaymentCollected"] = async (
     orderId,
   ) => {
+    try {
+      const resp = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/cod-collected`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({}),
+      });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as { order?: Order };
+        if (data.order) {
+          persist(orders.map((o) => (o.id === orderId ? data.order! : o)));
+          return;
+        }
+      }
+    } catch {
+      // ignore offline
+    }
     let targetOrder: Order | undefined;
     const nextOrders = orders.map((order) => {
       if (order.id !== orderId) return order;
@@ -394,21 +410,6 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       void updateRemoteOrderStatus(orderId, {
         status: targetOrder.status,
         paymentStatus: "paid",
-      });
-    }
-
-    if (targetOrder && emailCentre) {
-      void emailCentre.sendTransactionalEmail({
-        templateId: "payment_success",
-        to: targetOrder.customerEmail,
-        toName: targetOrder.customerName,
-        variables: {
-          customerName: targetOrder.customerName,
-          orderNumber: targetOrder.orderNumber,
-          amount: `R${targetOrder.totalAmount.toLocaleString()}`,
-          paymentMethod: "Cash on Delivery",
-          timestamp: new Date().toLocaleString("en-ZA"),
-        },
       });
     }
   };

@@ -1,12 +1,15 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import {
   getEmailProvidersDiagnostic,
+  getGoogleWorkspaceConfig,
   getHostingerConfig,
   getResendConfig,
   resolveDefaultEmailProvider,
   sendEmail,
+  sendEmailViaGoogleWorkspace,
   sendEmailViaHostinger,
   sendEmailViaResend,
+  testGoogleWorkspaceConnection,
   testHostingerConnection,
   testResendConnection,
   verifyResendWebhookSignature,
@@ -413,6 +416,33 @@ describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
       } finally {
         globalThis.fetch = origFetch;
       }
+    });
+
+    it("prefers Google Workspace SMTP when configured and falls back cleanly on unset App Password", async () => {
+      delete process.env.GOOGLE_WORKSPACE_APP_PASSWORD;
+      delete process.env.GOOGLE_WORKSPACE_SMTP_PASSWORD;
+      delete process.env.EMAIL_PROVIDER;
+
+      const unconf = getGoogleWorkspaceConfig();
+      expect(unconf.isConfigured).toBe(false);
+      expect(unconf.config.user).toBe("frashioncart@frashioncart.com");
+      expect(unconf.config.host).toBe("smtp.gmail.com");
+
+      const sendFail = await sendEmailViaGoogleWorkspace({
+        to: "buyer@example.com",
+        subject: "Test",
+        html: "<p>Hi</p>",
+      });
+      expect(sendFail.ok).toBe(false);
+      expect(sendFail.status).toBe("failed");
+
+      const diagFail = await testGoogleWorkspaceConnection();
+      expect(diagFail.ok).toBe(false);
+      expect(diagFail.isConfigured).toBe(false);
+
+      process.env.GOOGLE_WORKSPACE_APP_PASSWORD = "abcd efgh ijkl mnop";
+      expect(resolveDefaultEmailProvider()).toBe("GoogleWorkspace");
+      delete process.env.GOOGLE_WORKSPACE_APP_PASSWORD;
     });
   });
 });

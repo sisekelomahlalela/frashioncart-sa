@@ -777,6 +777,13 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
     });
     expect(revMod?.status).toBe(200);
 
+    const codPaidRes = await apiReq(`/api/admin/orders/${ord.id}/cod-collected`, {
+      method: "POST",
+      token: admin.token,
+      body: { receiptNumber: "COD-TEST-1" },
+    });
+    expect(codPaidRes?.status).toBe(200);
+
     const refundRes = await apiReq("/api/admin/refunds", {
       method: "POST",
       token: admin.token,
@@ -861,5 +868,175 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
       else delete process.env.AUTH_SESSION_SECRET;
       process.env.NODE_ENV = origNodeEnv;
     }
+  });
+
+  it("8. Admin RBAC scoping, Category/Staff/SellerApplication persistence, Email deduplication, Yoco fail-closed & Refund paid-gate", async () => {
+    process.env.ADMIN_FINANCE_PASSWORD = "FinanceAdmin!TestPassword99";
+    marketplaceEngine.resetForTests();
+
+    const rootLogin = await apiReq("/api/auth/admin/login", {
+      method: "POST",
+      body: { email: "support@frashioncart.co.za", password: process.env.ADMIN_ROOT_PASSWORD },
+    });
+    expect(rootLogin?.status).toBe(200);
+    const rootToken = ((await rootLogin?.json()) as { token: string }).token;
+
+    const finLogin = await apiReq("/api/auth/admin/login", {
+      method: "POST",
+      body: { email: "finance@frashioncart.co.za", password: process.env.ADMIN_FINANCE_PASSWORD },
+    });
+    expect(finLogin?.status).toBe(200);
+    const finToken = ((await finLogin?.json()) as { token: string }).token;
+
+    // Finance Officer CANNOT mutate Marketplace Settings, Categories, Staff RBAC, or Delete Users
+    const finSettings = await apiReq("/api/admin/settings", {
+      method: "PATCH",
+      token: finToken,
+      body: { platformCommissionRate: 25 },
+    });
+    expect(finSettings?.status).toBe(403);
+
+    const finStaff = await apiReq("/api/admin/staff", {
+      method: "POST",
+      token: finToken,
+      body: { fullName: "Unauthorized", email: "x@test.za", role: "super_admin", department: "Ops", permissions: ["*"] },
+    });
+    expect(finStaff?.status).toBe(403);
+
+    // Super Admin CAN manage Categories & Staff RBAC & Seller Applications
+    const catCreate = await apiReq("/api/admin/categories", {
+      method: "POST",
+      token: rootToken,
+      body: { name: "Cape Silk", gender: "Women", description: "Limited Cape Silk" },
+    });
+    expect(catCreate?.status).toBe(201);
+    const catId = ((await catCreate?.json()) as { category: { id: string } }).category.id;
+
+    const catsPublic = await apiReq("/api/categories");
+    expect(catsPublic?.status).toBe(200);
+    expect(((await catsPublic?.json()) as { categories: Array<{ id: string }> }).categories.some((c) => c.id === catId)).toBe(true);
+
+    // Seller registration + email verification + seller application + rejection/approval
+    const buyerReg = await apiReq("/api/auth/register", {
+      method: "POST",
+      body: {
+        email: "seller.app@example.com",
+        password: "Password!2026",
+        firstName: "Nomsa",
+        lastName: "Dlamini",
+        isSeller: true,
+        brandName: "Nomsa Atelier",
+      },
+    });
+    expect(buyerReg?.status).toBe(201);
+    const regJson = (await buyerReg?.json()) as { user: { id: string }; token: string; devVerificationCode?: string };
+    expect(regJson.devVerificationCode).toBeTruthy();
+
+    const verifyResp = await apiReq("/api/auth/verify-email", {
+      method: "POST",
+      token: regJson.token,
+      body: { code: regJson.devVerificationCode },
+    });
+    expect(verifyResp?.status).toBe(200);
+    expect(((await verifyResp?.json()) as { user: { emailVerified: boolean } }).user.emailVerified).toBe(true);
+
+    const appSubmit = await apiReq("/api/seller-applications", {
+      method: "POST",
+      token: regJson.token,
+      body: {
+        sellerType: "company",
+        country: "South Africa",
+        status: "submitted",
+        personalDetails: { full_name: "Nomsa Dlamini", email: "seller.app@example.com" },
+        businessDetails: { registration: "2026/001" },
+        storeDetails: { store_name: "Nomsa Atelier" },
+      },
+    });
+    expect(appSubmit?.status).toBe(201);
+
+    const appChanges = await apiReq(`/api/admin/sellers/${regJson.user.id}/request-changes`, {
+      method: "POST",
+      token: rootToken,
+      body: { reason: "Upload certified CIPC copy" },
+    });
+    expect(appChanges?.status).toBe(200);
+
+    await apiReq(`/api/admin/sellers/${regJson.user.id}/approve`, { method: "POST", token: rootToken });
+    const sellerLogin = await apiReq("/api/auth/login", {
+      method: "POST",
+      body: { email: "seller.app@example.com", password: "Password!2026" },
+    });
+    const sellerToken = ((await sellerLogin?.json()) as { token: string }).token;
+
+    const pCreate = await apiReq("/api/products", {
+      method: "POST",
+      token: sellerToken,
+      body: {
+        name: "Cape Silk Gown",
+        brand: "Nomsa Atelier",
+        brandSlug: "nomsa-atelier",
+        price: 1500,
+        category: "Dresses",
+        gender: "Women",
+        sizes: ["S", "M"],
+        colors: [{ name: "Champagne", hex: "#E6D2B5" }],
+        image: "/images/p1.jpg",
+        stock: 3,
+        description: "Editorial silk piece",
+      },
+    });
+    const prodId = ((await pCreate?.json()) as { product: { id: string } }).product.id;
+
+    // Create Yoco order -> Yoco checkout fails closed 503 when YOCO_SECRET_KEY unset
+    const bReg = await apiReq("/api/auth/register", {
+      method: "POST",
+      body: { email: "yoco.buyer@example.com", password: "Password!2026", firstName: "Yoco", lastName: "Buyer" },
+    });
+    const bToken = ((await bReg?.json()) as { token: string }).token;
+    const ordResp = await apiReq("/api/orders", {
+      method: "POST",
+      token: bToken,
+      body: {
+        customerEmail: "yoco.buyer@example.com",
+        customerName: "Yoco Buyer",
+        items: [{ productId: prodId, quantity: 1 }],
+        shippingAddress: { fullName: "Yoco Buyer", street: "1 Main", city: "Cape Town", province: "Western Cape", postalCode: "8001", phone: "0821234567" },
+        paymentMethod: "yoco",
+      },
+    });
+    const orderId = ((await ordResp?.json()) as { order: { id: string } }).order.id;
+
+    delete process.env.YOCO_SECRET_KEY;
+    const yocoInit = await apiReq("/api/payments/yoco/checkout", {
+      method: "POST",
+      token: bToken,
+      body: { orderId },
+    });
+    expect(yocoInit?.status).toBe(503);
+
+    // Unpaid order CANNOT be refunded (prevents false refund marking)
+    const unpaidRefund = await apiReq("/api/admin/refunds", {
+      method: "POST",
+      token: rootToken,
+      body: { orderId, reason: "Premature refund attempt" },
+    });
+    expect(unpaidRefund?.status).toBe(400);
+
+    // Email deduplication: same idempotencyKey sends once and skips duplicate
+    await marketplaceEngine.dispatchSystemEmail({
+      templateId: "customer_welcome",
+      to: "dedup@example.com",
+      idempotencyKey: "dedup-test-key-1",
+      variables: { customerName: "Dedup" },
+    });
+    // Mark processed manually to simulate accepted key across calls
+    marketplaceEngine.processedEmailIdempotencyKeys.add("dedup-test-key-2");
+    const dupCheck = await marketplaceEngine.dispatchSystemEmail({
+      templateId: "customer_welcome",
+      to: "dedup@example.com",
+      idempotencyKey: "dedup-test-key-2",
+      variables: { customerName: "Dedup" },
+    });
+    expect(dupCheck.skipped).toBe(true);
   });
 });

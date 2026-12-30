@@ -307,6 +307,44 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const loadSellerApplications = async () => {
     try {
+      const resp = await fetch("/api/seller-applications", {
+        headers: { Accept: "application/json", ...getAuthHeaders() },
+      });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          applications?: Array<Record<string, any>>;
+        };
+        if (data.ok && Array.isArray(data.applications)) {
+          const mapped: AdminSellerApplication[] = data.applications.map((a) => ({
+            id: a.id,
+            profile_id: a.userId,
+            application_number: a.applicationNumber,
+            status: a.status,
+            seller_type: a.sellerType || "individual",
+            country: a.country || "South Africa",
+            personal_details: a.personalDetails || {},
+            business_details: a.businessDetails || {},
+            store_details: a.storeDetails || {},
+            action_required_reason: a.actionRequiredReason ?? null,
+            rejection_reason: a.rejectionReason ?? null,
+            applicantName:
+              (a.personalDetails?.full_name as string) ||
+              (a.storeDetails?.store_name as string) ||
+              "Seller Applicant",
+            applicantEmail: (a.personalDetails?.email as string) || "",
+            submitted_at: a.submittedAt,
+            created_at: a.createdAt,
+            updated_at: a.updatedAt,
+          }));
+          setSellerApplications(mapped);
+          return;
+        }
+      }
+    } catch {
+      // fallback to local apps in offline unit harness
+    }
+    try {
       const apps = await listLocalSellerApplications();
       setSellerApplications(apps);
     } catch (e) {
@@ -561,10 +599,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           payouts?: SellerPayout[];
           returns?: ReturnRequest[];
           tickets?: SupportTicket[];
+          categories?: MarketplaceCategory[];
+          staffMembers?: StaffMember[];
           settings?: Partial<MarketplaceSettings>;
           auditLogs?: AdminAuditLog[];
         };
         if (!data.ok) return;
+        if (Array.isArray(data.categories) && data.categories.length > 0) {
+          setCategories(data.categories);
+        }
+        if (Array.isArray(data.staffMembers) && data.staffMembers.length > 0) {
+          setStaffMembers((prev) => {
+            const map = new Map<string, StaffMember>();
+            for (const s of data.staffMembers!) map.set(s.id, s);
+            for (const s of prev) if (!map.has(s.id)) map.set(s.id, s);
+            return Array.from(map.values());
+          });
+        }
         if (Array.isArray(data.payouts) && data.payouts.length > 0) {
           setSellerPayouts((prev) => {
             const map = new Map<string, SellerPayout>();
@@ -722,6 +773,16 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
 
     try {
+      await fetch(`/api/admin/sellers/${encodeURIComponent(targetId)}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ reason }),
+      });
+    } catch {
+      // ignore offline
+    }
+
+    try {
       const rawAccounts = localStorage.getItem("frashioncart.accounts");
       if (rawAccounts) {
         const accounts = JSON.parse(rawAccounts) as StoredAccount[];
@@ -782,6 +843,16 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
     if (app) {
       await updateLocalSellerApplication(app.id, "action_required", reason);
+    }
+
+    try {
+      await fetch(`/api/admin/sellers/${encodeURIComponent(targetId)}/request-changes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ reason }),
+      });
+    } catch {
+      // ignore offline
     }
 
     try {
@@ -882,6 +953,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const suspendCustomer = async (customerId: string, reason?: string) => {
     setAccountActiveStatus(customerId, false);
+    try {
+      await fetch(`/api/admin/users/${encodeURIComponent(customerId)}/suspend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ reason }),
+      });
+    } catch {
+      // ignore offline
+    }
     window.dispatchEvent(new Event("frashioncart.governance-updated"));
     await refreshUser();
     logAdminAction({
@@ -895,6 +975,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const reactivateCustomer = async (customerId: string, notes?: string) => {
     setAccountActiveStatus(customerId, true);
+    try {
+      await fetch(`/api/admin/users/${encodeURIComponent(customerId)}/reactivate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ notes }),
+      });
+    } catch {
+      // ignore offline
+    }
     window.dispatchEvent(new Event("frashioncart.governance-updated"));
     await refreshUser();
     logAdminAction({
@@ -983,6 +1072,18 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
+    try {
+      await fetch(`/api/admin/returns/${encodeURIComponent(returnId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({
+          status: "approved",
+          notes: instructions || "Return approved. Waybill generated for courier collection.",
+        }),
+      });
+    } catch {
+      // ignore offline
+    }
     void updateRemoteReturnStatus(
       returnId,
       "approved",
@@ -1020,6 +1121,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
+    try {
+      await fetch(`/api/admin/returns/${encodeURIComponent(returnId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ status: "rejected", notes: reason }),
+      });
+    } catch {
+      // ignore offline
+    }
     void updateRemoteReturnStatus(returnId, "rejected", reason);
     logAdminAction({
       category: "return",
@@ -1184,6 +1294,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
+    try {
+      await fetch(`/api/admin/tickets/${encodeURIComponent(ticketId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ assignedTo: staffName }),
+      });
+    } catch {
+      // ignore offline
+    }
     logAdminAction({
       category: "support",
       action: "TICKET_ASSIGNED",
@@ -1239,10 +1358,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const addCategory = async (cat: Omit<MarketplaceCategory, "id">) => {
-    const category: MarketplaceCategory = {
+    let category: MarketplaceCategory = {
       ...cat,
       id: `cat-${Date.now().toString(36)}`,
     };
+    try {
+      const resp = await fetch("/api/admin/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify(cat),
+      });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as { category?: MarketplaceCategory };
+        if (data.category) category = data.category;
+      }
+    } catch {
+      // ignore offline
+    }
     setCategories((prev) => {
       const next = [...prev, category];
       try {
@@ -1280,6 +1412,14 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteCategory = async (id: string) => {
+    try {
+      await fetch(`/api/admin/categories/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { ...getAuthHeaders() },
+      });
+    } catch {
+      // ignore offline
+    }
     setCategories((prev) => {
       const next = prev.filter((c) => c.id !== id);
       try {
@@ -1324,12 +1464,25 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const addStaffMember = async (staff: Omit<StaffMember, "id" | "createdAt" | "lastActive">) => {
-    const member: StaffMember = {
+    let member: StaffMember = {
       ...staff,
       id: `staff-${Date.now().toString(36)}`,
       createdAt: new Date().toISOString(),
       lastActive: new Date().toISOString(),
     };
+    try {
+      const resp = await fetch("/api/admin/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify(staff),
+      });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as { staffMember?: StaffMember };
+        if (data.staffMember) member = data.staffMember;
+      }
+    } catch {
+      // ignore offline
+    }
     setStaffMembers((prev) => {
       const next = [...prev, member];
       try {
@@ -1349,6 +1502,18 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const updateStaffMember = async (id: string, patch: Partial<StaffMember>) => {
+    const current = staffMembers.find((s) => s.id === id);
+    if (current) {
+      try {
+        await fetch("/api/admin/staff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+          body: JSON.stringify({ ...current, ...patch, id }),
+        });
+      } catch {
+        // ignore offline
+      }
+    }
     setStaffMembers((prev) => {
       const next = prev.map((s) => (s.id === id ? { ...s, ...patch } : s));
       try {

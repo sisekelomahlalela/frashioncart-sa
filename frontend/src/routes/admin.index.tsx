@@ -90,7 +90,10 @@ type Tab =
 type DateRange = "all" | "today" | "7days" | "30days" | "month";
 
 function AdminDashboard() {
-  const { user, logout, deleteSellerStorefront } = useAuth();
+  const { user, logout, deleteSellerStorefront, getAuthHeaders } = useAuth();
+  const isSuperAdmin = user?.role === "super_admin";
+  const isFinanceOnly =
+    user?.role === "admin" && user?.email?.toLowerCase() === "finance@frashioncart.co.za";
   const { allUnfiltered: products, removeProduct, updateProduct, removeProductsByBrand } = useProducts();
   const { orders, updateOrderItemStatus, cancelOrder, markCodPaymentCollected } = useOrders();
   const admin = useAdmin();
@@ -518,7 +521,15 @@ function AdminDashboard() {
                 { key: "settings", label: "Marketplace Settings", icon: Layers },
                 { key: "staff", label: "Staff & Permissions", icon: ShieldCheck },
                 { key: "audit", label: "Audit Trail", icon: History },
-              ].map(({ key, label, icon: Icon, badge }) => (
+              ]
+                .filter(({ key }) => {
+                  if (isSuperAdmin) return true;
+                  if (isFinanceOnly) {
+                    return ["overview", "orders", "finance", "returns", "audit"].includes(key);
+                  }
+                  return !["settings", "staff"].includes(key);
+                })
+                .map(({ key, label, icon: Icon, badge }) => (
                 <button
                   key={key}
                   onClick={() => {
@@ -2424,12 +2435,20 @@ function AdminDashboard() {
                 onClick={async () => {
                   if (
                     confirm(
-                      `Permanently delete "${selectedProduct.name}"? This removes the item completely from the catalog and database.`,
+                      `Permanently remove "${selectedProduct.name}"? This hides or deletes the item cleanly from the catalog and database.`,
                     )
                   ) {
+                    try {
+                      await fetch(`/api/admin/products/${encodeURIComponent(selectedProduct.id)}`, {
+                        method: "DELETE",
+                        headers: { ...getAuthHeaders() },
+                      });
+                    } catch {
+                      // fallback to store
+                    }
                     await removeProduct(selectedProduct.id);
                     setSelectedProduct(null);
-                    showNotification(`Product "${selectedProduct.name}" deleted permanently.`);
+                    showNotification(`Product "${selectedProduct.name}" deleted cleanly.`);
                   }
                 }}
                 className="rounded border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-400 hover:bg-red-600 hover:text-white transition cursor-pointer"
@@ -2439,15 +2458,29 @@ function AdminDashboard() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     const priceVal = Number(productEditPrice);
                     const stockVal = Number(productEditStock);
                     if (!Number.isFinite(priceVal) || priceVal <= 0 || !Number.isFinite(stockVal) || stockVal < 0) {
                       showNotification("Enter a valid positive price and non-negative stock.");
                       return;
                     }
+                    const nextName = productEditName.trim() || selectedProduct.name;
+                    try {
+                      await fetch(`/api/admin/products/${encodeURIComponent(selectedProduct.id)}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+                        body: JSON.stringify({
+                          name: nextName,
+                          price: priceVal,
+                          stock: stockVal,
+                        }),
+                      });
+                    } catch {
+                      // offline fallback
+                    }
                     updateProduct(selectedProduct.id, {
-                      name: productEditName.trim() || selectedProduct.name,
+                      name: nextName,
                       price: priceVal,
                       stock: stockVal,
                     });
@@ -2455,7 +2488,7 @@ function AdminDashboard() {
                       category: "product",
                       action: "PRODUCT_EDITED",
                       targetId: selectedProduct.id,
-                      targetName: productEditName.trim() || selectedProduct.name,
+                      targetName: nextName,
                       details: `Updated price to R${priceVal} and stock to ${stockVal} units.`,
                     });
                     setSelectedProduct(null);
