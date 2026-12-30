@@ -25,20 +25,54 @@
 
 ---
 
-## 4. Non-Destructive Backup & Recovery Procedure
+## 4. Automated GitHub Actions Backup (Recommended When Workstation TLS Is Blocked)
 
-### Creating a Backup
-Run from an operator/CI environment with network access to Supabase PostgreSQL/REST (`BACKUP_ENCRYPTION_KEY` >= 16 chars, or 64-hex 256-bit key):
+Because local workstations behind restrictive TLS proxies may hit `ECONNRESET` against Supabase, use [manual-encrypted-backup.yml](../.github/workflows/manual-encrypted-backup.yml) on GitHub-hosted `ubuntu-latest` runners.
+
+### 4.1 Required Repository Secrets
+In GitHub (`Settings` → `Secrets and variables` → `Actions` → `New repository secret`), configure:
+1. `SUPABASE_URL` — Project API URL (`https://jlusynotqtzedcjvjajq.supabase.co`).
+2. `SUPABASE_SERVICE_ROLE_KEY` — Service-role secret key (never exposed in workflow logs or uploaded artifacts).
+3. `BACKUP_ENCRYPTION_KEY` — Strong random secret (`openssl rand -hex 32` for 64-hex 256-bit key, or >= 16-character passphrase). Store this key separately in a password manager; **never** commit it to Git or store it with the backup artifacts.
+
+### 4.2 Running the Manual Workflow
+- The workflow uses `workflow_dispatch` **only** (never triggers on `push`) and operates strictly read-only (`SELECT *`, `permissions: { contents: read }`).
+- *(GitHub Actions UI note: GitHub shows `workflow_dispatch` runs for workflows indexed on the repository's default branch. Before the full release merge, an authorized owner may index `.github/workflows/manual-encrypted-backup.yml` or dispatch on `preview-supabase-live-db` once indexed.)*
+- Navigate to **Actions** → **Manual Encrypted Supabase Backup** → **Run workflow**:
+  - Select branch (`preview-supabase-live-db` or `main`).
+  - Leave `include_legacy` as `false` for the 19 core marketplace tables (set `true` to also archive the 9 co-located portfolio tables).
+  - Click **Run workflow**.
+
+### 4.3 Downloading & Verifying Backup Artifacts
+- Once the workflow passes, open the workflow run → **Artifacts** → download `frashioncart-supabase-backup-<run_number>` (retained for **7 days**, then automatically expired).
+- Confirm the zip contains **both**:
+  - `frashioncart-backup-<timestamp>.json` (sanitized 19-table snapshot)
+  - `frashioncart-backup-<timestamp>.auth.enc` (AES-256-GCM encrypted auth vault)
+- Move the downloaded pair to secure off-repo storage **separate from** `BACKUP_ENCRYPTION_KEY`.
+- To re-verify locally before recovery (outputs table counts and digest prefix without exposing secrets):
+
+```bash
+BACKUP_ENCRYPTION_KEY="<secret-from-vault>" node scripts/verify-backup.mjs backups/frashioncart-backup-<timestamp>.json
+```
+
+---
+
+## 5. Non-Destructive CLI Backup Procedure (Unblocked Linux/Operator Shell)
+Run from an unblocked operator workstation or CI runner configured with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `BACKUP_ENCRYPTION_KEY` (>= 16 chars or 64-hex 256-bit key):
 
 ```bash
 BACKUP_ENCRYPTION_KEY="<secret-from-vault>" node --env-file=.env.local scripts/backup-supabase.mjs
+# Verify integrity of generated .json + .auth.enc pair:
+BACKUP_ENCRYPTION_KEY="<secret-from-vault>" node scripts/verify-backup.mjs
 # Include the 9 co-located legacy portfolio tables in a separate archive section:
 BACKUP_ENCRYPTION_KEY="<secret-from-vault>" node --env-file=.env.local scripts/backup-supabase.mjs --include-legacy
 ```
 
 - Writes `backups/frashioncart-backup-<timestamp>.json` and `backups/frashioncart-backup-<timestamp>.auth.enc`.
 
-### Restoring to an Isolated Target
+---
+
+## 6. Restoring to an Isolated Target
 1. **Provision Isolated Target:** Never overwrite live Production without taking a fresh pre-restore snapshot first.
 2. **Apply Authoritative Schema:** Execute `scripts/supabase-schema.sql` (`19` tables, `32` RLS policies, `5` functions).
 3. **Reconstruct Authenticated SQL in FK Dependency Order:**

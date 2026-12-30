@@ -1,7 +1,12 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import yaml from "js-yaml";
 import { describe, expect, it } from "vitest";
 import { decryptSensitiveVault, encryptSensitiveVault } from "../../scripts/backup-crypto.mjs";
 import { APPLICATION_TABLES, LEGACY_TABLES, buildBackupArtifacts } from "../../scripts/backup-supabase.mjs";
 import { buildRestorationSql } from "../../scripts/restore-supabase.mjs";
+import { verifyBackupPair } from "../../scripts/verify-backup.mjs";
 
 const TEST_KEY_HEX = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -103,5 +108,66 @@ describe("Backup coverage, AES-256-GCM auth vault & restoration order", () => {
     expect(sql).toContain("secretPasswordHashValue123456");
     expect(sql).toContain("reset_raw_secret_token_abc123");
     expect(sql).toContain("jti_revoked_1");
+  });
+
+  it("verifies disk backup JSON + .auth.enc pair cleanly and fails closed on tampering or plaintext leaks", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "fc-verify-backup-"));
+    try {
+      const jsonFile = "frashioncart-backup-test.json";
+      const vaultFile = "frashioncart-backup-test.auth.enc";
+      const { snapshot, encryptedVault } = buildBackupArtifacts({
+        tablesData: buildSampleTables(),
+        projectUrl: "https://example.supabase.co",
+        encryptionSecret: TEST_KEY_HEX,
+        vaultFileName: vaultFile,
+      });
+
+      const jsonPath = path.join(tmpDir, jsonFile);
+      const vaultPath = path.join(tmpDir, vaultFile);
+      fs.writeFileSync(jsonPath, JSON.stringify(snapshot, null, 2), "utf8");
+      fs.writeFileSync(vaultPath, JSON.stringify(encryptedVault, null, 2), "utf8");
+
+      const summary = verifyBackupPair({ jsonPath, encryptionSecret: TEST_KEY_HEX });
+      expect(summary.ok).toBe(true);
+      expect(summary.tableCount).toBe(19);
+      expect(summary.protectedCounts).toEqual({
+        profilesAuth: 1,
+        passwordResetTokens: 1,
+        revokedSessions: 2,
+      });
+
+      // Wrong key must fail verification
+      expect(() =>
+        verifyBackupPair({ jsonPath, encryptionSecret: "wrong-encryption-key-2026-00000000" }),
+      ).toThrow();
+
+      // Plaintext password_hash leak in snapshot JSON must fail verification
+      const leaky = structuredClone(snapshot);
+      leaky.tables.profiles[0].password_hash = "leaked";
+      fs.writeFileSync(jsonPath, JSON.stringify(leaky, null, 2), "utf8");
+      expect(() => verifyBackupPair({ jsonPath, encryptionSecret: TEST_KEY_HEX })).toThrow(/Security violation/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("validates .github/workflows/manual-encrypted-backup.yml enforces manual dispatch, minimal permissions & zero secret leaks", () => {
+    const workflowPath = path.resolve(".github/workflows/manual-encrypted-backup.yml");
+    const raw = fs.readFileSync(workflowPath, "utf8");
+    const parsed = yaml.load(raw) as Record<string, any>;
+
+    expect(parsed.permissions).toEqual({});
+    expect(Object.keys(parsed.on)).toEqual(["workflow_dispatch"]);
+    expect(parsed.on.push).toBeUndefined();
+
+    const job = parsed.jobs["encrypted-backup"];
+    expect(job["runs-on"]).toBe("ubuntu-latest");
+    expect(job.permissions).toEqual({ contents: "read" });
+
+    const uploadStep = job.steps.find((s: any) => String(s.uses || "").startsWith("actions/upload-artifact@"));
+    expect(uploadStep).toBeDefined();
+    expect(uploadStep.with["retention-days"]).toBe(7);
+    expect(uploadStep.with["if-no-files-found"]).toBe("error");
+    expect(raw).not.toMatch(/printenv|echo\s+["']?\$\{\{\s*secrets\./i);
   });
 });
