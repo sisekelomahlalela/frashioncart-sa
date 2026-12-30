@@ -7,6 +7,7 @@ import {
   isStrictAuthRequired,
   type SessionClaims,
   type SessionRole,
+  type VerifiedSupabaseIdentity,
 } from "@backend/auth/session";
 import {
   calculateOrderTotals,
@@ -28,6 +29,7 @@ import {
   dbDecrementProductStockAtomic,
   dbDeleteCategory,
   dbDeleteProduct,
+  dbFetchUserProfile,
   dbHasEmailIdempotencyKey,
   dbIncrementProductStockAtomic,
   dbInsertOrderAndItems,
@@ -987,6 +989,129 @@ class MarketplaceEngine {
     return { ok: true as const, user: this.sanitizeUser(found), token };
   }
 
+  /**
+   * Exchanges a server-verified Supabase OAuth identity for an authoritative FrashionCart
+   * `fc_session` token. Resolves existing roles from DB/memory and strictly assigns
+   * `"customer"` to new accounts (never trusting browser-supplied role, id, or permissions).
+   */
+  async exchangeOAuthSession(
+    verified: VerifiedSupabaseIdentity,
+    options?: { sellerIntent?: boolean; brandName?: string },
+  ) {
+    const cleanEmail = verified.email.trim().toLowerCase();
+    // Always check authoritative PostgreSQL profile first when DB is active (cross-instance consistency)
+    if (isServerDatabaseConfigured()) {
+      const dbUser = await dbFetchUserProfile(verified.sub, cleanEmail, verified.emailVerified);
+      if (dbUser) {
+        this.users.set(dbUser.id, dbUser);
+      }
+    }
+    const byId = this.users.get(verified.sub);
+    const byEmail = byId
+      ? undefined
+      : Array.from(this.users.values()).find((u) => u.email === cleanEmail);
+
+    if (byEmail && !verified.emailVerified) {
+      return {
+        ok: false as const,
+        status: 403,
+        error: "Verified email address is required before linking an existing account via OAuth.",
+      };
+    }
+
+    let user = byId || byEmail;
+    const cleanBrand = options?.brandName?.trim() || "";
+
+    if (user) {
+      if (!user.isActive) {
+        return {
+          ok: false as const,
+          status: 403,
+          error: "This account has been suspended or deactivated. Contact support@frashioncart.co.za.",
+        };
+      }
+      if (verified.emailVerified && !user.emailVerified) {
+        user.emailVerified = true;
+      }
+      if (options?.sellerIntent && user.role === "customer" && !user.sellerStatus) {
+        user.sellerStatus = "pending";
+        if (cleanBrand && !user.brandName) {
+          user.brandName = cleanBrand;
+          user.brandSlug = cleanBrand
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "");
+        }
+      }
+      this.trackWrite(dbUpsertUser(user));
+    } else {
+      const wantsSeller = Boolean(options?.sellerIntent);
+      const brandSlug =
+        wantsSeller && cleanBrand
+          ? cleanBrand
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "")
+          : null;
+
+      user = {
+        id: verified.sub,
+        email: cleanEmail,
+        emailVerified: verified.emailVerified,
+        role: "customer", // Never self-promote to seller or admin via OAuth
+        firstName: verified.firstName,
+        lastName: verified.lastName,
+        fullName: verified.fullName,
+        phone: null,
+        isActive: true,
+        passwordHash: "",
+        brandName: wantsSeller && cleanBrand ? cleanBrand : null,
+        brandSlug,
+        sellerStatus: wantsSeller ? "pending" : null,
+        createdAt: new Date().toISOString(),
+      };
+      this.users.set(user.id, user);
+      this.trackWrite(dbUpsertUser(user));
+
+      if (wantsSeller) {
+        void this.dispatchSystemEmail({
+          templateId: "seller_application_received",
+          to: user.email,
+          toName: user.fullName,
+          idempotencyKey: `oauth_seller_welcome:${user.id}`,
+          variables: {
+            sellerName: user.firstName,
+            brandName: user.brandName || "Your Atelier",
+            applicationId: user.id,
+            actionUrl: `${SITE_PUBLIC_URL}/seller/onboarding`,
+          },
+        });
+      } else {
+        void this.dispatchSystemEmail({
+          templateId: "customer_welcome",
+          to: user.email,
+          toName: user.fullName,
+          idempotencyKey: `oauth_welcome:${user.id}`,
+          variables: {
+            customerName: user.firstName,
+            actionUrl: `${SITE_PUBLIC_URL}/shop`,
+          },
+        });
+      }
+    }
+
+    const token = createSessionToken({
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      brandName: user.brandName,
+    });
+
+    return { ok: true as const, user: this.sanitizeUser(user), token };
+  }
+
   changePassword(session: SessionClaims, currentPassword: string, newPassword: string) {
     const user = this.users.get(session.sub);
     if (!user) return { ok: false as const, status: 404, error: "Account not found." };
@@ -1673,6 +1798,10 @@ class MarketplaceEngine {
     return Math.round(product.price * (1 - product.discountPct / 100));
   }
 
+  isCodOnlyLaunch(): boolean {
+    return process.env.ALLOW_ONLINE_PAYMENT_RAILS !== "true";
+  }
+
   async createOrder(
     session: SessionClaims | null,
     input: {
@@ -1686,6 +1815,19 @@ class MarketplaceEngine {
     },
   ) {
     return this.withCheckoutLock(async () => {
+      if (!input.paymentMethod || typeof input.paymentMethod !== "string") {
+        return { ok: false as const, status: 400, error: "Payment method is required." };
+      }
+      if (this.isCodOnlyLaunch() && input.paymentMethod !== "cod") {
+        return {
+          ok: false as const,
+          status: 400,
+          error: "Cash on Delivery (COD) is the only accepted payment method during initial launch.",
+        };
+      }
+      if (!["cod", "payfast", "card", "eft", "yoco"].includes(input.paymentMethod)) {
+        return { ok: false as const, status: 400, error: "Unsupported payment method." };
+      }
       if (!input.items || input.items.length === 0) {
         return { ok: false as const, status: 400, error: "Your bag is empty." };
       }

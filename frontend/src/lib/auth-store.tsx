@@ -312,6 +312,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user_metadata?: Record<string, unknown>;
         app_metadata?: Record<string, unknown>;
       } | null,
+      sbAccessToken?: string | null,
     ) => {
       if (cancelled || !sbUser?.email) {
         if (!cancelled) setReady(true);
@@ -330,11 +331,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const wantsSeller = Boolean(
         storedIntent?.sellerIntent || urlIntentSeller || sessionSellerIntent,
       );
-      const pendingBrandName = storedIntent?.brandName?.trim() || null;
+      const pendingBrandName = storedIntent?.brandName?.trim() || "";
 
       try {
         localStorage.removeItem(OAUTH_INTENT_KEY);
       } catch {}
+
+      let exchangeUser: Partial<User> | null = null;
+      if (sbAccessToken) {
+        try {
+          const bridgeResp = await fetch("/api/auth/oauth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              accessToken: sbAccessToken,
+              sellerIntent: wantsSeller,
+              brandName: pendingBrandName || undefined,
+            }),
+          });
+          const bridgeData = (await bridgeResp.json().catch(() => ({}))) as {
+            ok?: boolean;
+            token?: string;
+            user?: Partial<User>;
+          };
+          if (bridgeResp.ok && bridgeData.ok && bridgeData.token && bridgeData.user?.id) {
+            localStorage.setItem(SESSION_TOKEN_KEY, bridgeData.token);
+            setSessionToken(bridgeData.token);
+            exchangeUser = bridgeData.user;
+          } else if (bridgeResp.status === 401 || bridgeResp.status === 403) {
+            localStorage.removeItem(SESSION_TOKEN_KEY);
+            setSessionToken(null);
+            persistUser(null);
+            setUser(null);
+            if (!cancelled) setReady(true);
+            return;
+          }
+        } catch {
+          if (import.meta.env.PROD) {
+            if (!cancelled) setReady(true);
+            return;
+          }
+        }
+      }
 
       const remote = await fetchRemoteProfiles();
       if (cancelled) return;
@@ -380,36 +418,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           Boolean(withoutPassword.sellerApplicationId);
         hydratedUser = {
           ...withoutPassword,
+          id: exchangeUser?.id || withoutPassword.id,
+          role: (exchangeUser?.role as Role) || withoutPassword.role,
           emailVerified: true,
+          isActive: exchangeUser?.isActive !== false,
           avatarUrl: withoutPassword.avatarUrl || avatarFromGoogle,
           pendingSellerOnboarding:
             withoutPassword.pendingSellerOnboarding ||
             (wantsSeller && !alreadySellerOrApplied),
+          sellerStatus: exchangeUser?.sellerStatus ?? withoutPassword.sellerStatus ?? null,
           brandStatus:
-            withoutPassword.brandStatus || (wantsSeller && !alreadySellerOrApplied ? "pending" : null),
-          brandName: withoutPassword.brandName || pendingBrandName,
-          storeName: withoutPassword.storeName || withoutPassword.brandName || pendingBrandName,
+            (exchangeUser?.sellerStatus as BrandStatus) ||
+            withoutPassword.brandStatus ||
+            (wantsSeller && !alreadySellerOrApplied ? "pending" : null),
+          brandName: exchangeUser?.brandName || withoutPassword.brandName || pendingBrandName || null,
+          storeName:
+            exchangeUser?.brandName ||
+            withoutPassword.storeName ||
+            withoutPassword.brandName ||
+            pendingBrandName ||
+            null,
         };
       } else {
+        const authRole = (exchangeUser?.role as Role) || "customer";
         hydratedUser = {
-          id: sbUser.id,
+          id: exchangeUser?.id || sbUser.id,
           email: cleanEmail,
           emailVerified: true,
-          role: "customer",
+          role: authRole,
           firstName:
+            exchangeUser?.firstName ||
             (typeof meta.given_name === "string" && meta.given_name.trim()) ||
             parsedName.firstName,
           lastName:
+            exchangeUser?.lastName ||
             (typeof meta.family_name === "string" && meta.family_name.trim()) ||
             parsedName.lastName,
-          fullName: parsedName.fullName,
+          fullName: exchangeUser?.fullName || parsedName.fullName,
           phone: null,
           avatarUrl: avatarFromGoogle,
-          isActive: true,
+          isActive: exchangeUser?.isActive !== false,
           sellerProfileId: null,
-          sellerStatus: null,
-          brandStatus: wantsSeller ? "pending" : null,
-          storeName: pendingBrandName,
+          sellerStatus: exchangeUser?.sellerStatus ?? null,
+          brandStatus:
+            (exchangeUser?.sellerStatus as BrandStatus) || (wantsSeller ? "pending" : null),
+          storeName: exchangeUser?.brandName || pendingBrandName || null,
           brandPublicId: null,
           sellerApplicationId: null,
           sellerApplicationStatus: null,
@@ -417,12 +470,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           sellerApplicationActionReason: null,
           sellerApplicationRejectionReason: null,
           brandId: null,
-          brandName: pendingBrandName,
+          brandName: exchangeUser?.brandName || pendingBrandName || null,
           brandLocation: null,
           brandTagline: null,
-          pendingSellerOnboarding: wantsSeller,
+          pendingSellerOnboarding: wantsSeller && authRole === "customer",
           addresses: [],
-          createdAt: new Date().toISOString(),
+          createdAt: exchangeUser?.createdAt || new Date().toISOString(),
         };
       }
 
@@ -444,8 +497,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (sb) {
       void sb.auth.getSession().then(({ data }) => {
         if (data.session?.user) {
-          void hydrateOAuthSession(data.session.user);
+          void hydrateOAuthSession(data.session.user, data.session.access_token);
         } else {
+          // Sync existing email/password server session cookie even when Supabase client exists
+          void fetch("/api/auth/session", { headers: { Accept: "application/json" } })
+            .then(async (res) => {
+              if (!res.ok) return;
+              const sData = (await res.json().catch(() => ({}))) as {
+                authenticated?: boolean;
+                user?: Partial<User>;
+              };
+              if (sData.authenticated && sData.user?.id && !cancelled) {
+                setUser((prev) => {
+                  const synced: User = {
+                    ...(prev || ({} as User)),
+                    id: sData.user!.id!,
+                    email: sData.user!.email || prev?.email || "",
+                    emailVerified: true,
+                    role: (sData.user!.role as Role) || prev?.role || "customer",
+                    firstName: sData.user!.firstName || prev?.firstName || "",
+                    lastName: sData.user!.lastName || prev?.lastName || "",
+                    fullName: sData.user!.fullName || prev?.fullName || null,
+                    isActive: sData.user!.isActive !== false,
+                    sellerStatus: sData.user!.sellerStatus ?? prev?.sellerStatus ?? null,
+                    brandName: sData.user!.brandName ?? prev?.brandName ?? null,
+                  };
+                  persistUser(synced);
+                  return synced;
+                });
+              }
+            })
+            .catch(() => undefined);
           void fetchRemoteProfiles().then((remote) => {
             if (!cancelled && remote && remote.length > 0) {
               const local = readStoredAccounts();
@@ -471,7 +553,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         data: { subscription },
       } = sb.auth.onAuthStateChange((event, session) => {
         if ((event === "SIGNED_IN" || event === "USER_UPDATED") && session?.user) {
-          void hydrateOAuthSession(session.user);
+          void hydrateOAuthSession(session.user, session.access_token);
         }
       });
 

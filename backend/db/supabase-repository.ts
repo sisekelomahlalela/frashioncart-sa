@@ -76,6 +76,28 @@ export function getServiceSupabase(): SupabaseClient | null {
   return serviceClient;
 }
 
+function mapProfileRowToServerUser(row: Record<string, unknown>): ServerUser {
+  const firstName = String(row.first_name || "");
+  const lastName = String(row.last_name || "");
+  return {
+    id: String(row.id),
+    email: String(row.email).toLowerCase(),
+    emailVerified: Boolean(row.email_verified),
+    role: ((row.role as SessionRole) || "customer"),
+    firstName,
+    lastName,
+    fullName: String(row.full_name || `${firstName} ${lastName}`.trim()),
+    phone: (row.phone as string | null) ?? null,
+    isActive: row.is_active !== false,
+    passwordHash: String(row.password_hash || ""),
+    brandName: (row.brand_name as string | null) ?? null,
+    brandSlug: (row.brand_slug as string | null) ?? null,
+    sellerStatus: (row.seller_status as ServerUser["sellerStatus"]) ?? null,
+    bankDetails: (row.bank_details as ServerUser["bankDetails"]) ?? null,
+    createdAt: String(row.created_at || new Date().toISOString()),
+  };
+}
+
 export async function checkDatabaseHealth(): Promise<{
   configured: boolean;
   connected: boolean;
@@ -178,23 +200,9 @@ export async function loadFullMarketplaceState(): Promise<{
       return { ok: false, error: profilesRes.error.message };
     }
 
-    const users: ServerUser[] = (profilesRes.data || []).map((row) => ({
-      id: row.id,
-      email: String(row.email).toLowerCase(),
-      emailVerified: Boolean(row.email_verified),
-      role: (row.role as SessionRole) || "customer",
-      firstName: row.first_name || "",
-      lastName: row.last_name || "",
-      fullName: row.full_name || `${row.first_name || ""} ${row.last_name || ""}`.trim(),
-      phone: row.phone ?? null,
-      isActive: row.is_active !== false,
-      passwordHash: row.password_hash || "",
-      brandName: row.brand_name ?? null,
-      brandSlug: row.brand_slug ?? null,
-      sellerStatus: (row.seller_status as ServerUser["sellerStatus"]) ?? null,
-      bankDetails: (row.bank_details as ServerUser["bankDetails"]) ?? null,
-      createdAt: row.created_at || new Date().toISOString(),
-    }));
+    const users: ServerUser[] = (profilesRes.data || []).map((row) =>
+      mapProfileRowToServerUser(row as Record<string, unknown>),
+    );
 
     const products: ServerProduct[] = (productsRes.data || []).map((row) => ({
       id: row.id,
@@ -475,6 +483,22 @@ export async function loadFullMarketplaceState(): Promise<{
       error: err instanceof Error ? err.message : "Database hydration failed.",
     };
   }
+}
+
+export async function dbFetchUserProfile(
+  id: string,
+  email: string,
+  emailVerified: boolean,
+): Promise<ServerUser | null> {
+  const sb = getServiceSupabase();
+  if (!sb) return null;
+  const cleanEmail = email.trim().toLowerCase();
+  const byId = await sb.from("profiles").select("*").eq("id", id).maybeSingle();
+  if (byId.data) return mapProfileRowToServerUser(byId.data as Record<string, unknown>);
+  if (!emailVerified || !cleanEmail) return null;
+  const byEmail = await sb.from("profiles").select("*").eq("email", cleanEmail).maybeSingle();
+  if (byEmail.data) return mapProfileRowToServerUser(byEmail.data as Record<string, unknown>);
+  return null;
 }
 
 export async function dbUpsertUser(user: ServerUser): Promise<boolean> {

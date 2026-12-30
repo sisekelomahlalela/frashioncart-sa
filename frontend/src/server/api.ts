@@ -8,11 +8,13 @@ import { type PayFastPayload } from "@backend/payments/payfast";
 import {
   buildClearSessionCookieHeader,
   buildSessionCookieHeader,
+  extractBearerOrCookieToken,
   isAdminRole,
   isSigningSecretConfigured,
   isStrictAuthRequired,
   resolveRequestSession,
   revokeSessionFromRequest,
+  verifySupabaseAccessToken,
   type SessionClaims,
 } from "@backend/auth/session";
 import {
@@ -254,6 +256,50 @@ async function routeServerApiRequest(
       return jsonResponse({ ok: false, error: "Email and password are required." }, 400);
     }
     const result = marketplaceEngine.loginUser(body.email, body.password, false);
+    if (!result.ok) {
+      return jsonResponse({ ok: false, error: result.error }, result.status);
+    }
+    return jsonResponse(
+      { ok: true, user: result.user, token: result.token },
+      200,
+      { "Set-Cookie": buildSessionCookieHeader(result.token, url.protocol === "https:") },
+    );
+  }
+
+  if (pathname === "/api/auth/oauth" && method === "POST") {
+    const throttled = enforceRateLimit(request, "auth:oauth", 30, 60_000);
+    if (throttled) return throttled;
+
+    if (isStrictAuthRequired() && !isSigningSecretConfigured()) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: "AUTH_SECRET_MISSING",
+          error: "Production session signing secret is not configured.",
+        },
+        503,
+      );
+    }
+
+    const body = await readJsonBody<{
+      accessToken?: string;
+      sellerIntent?: boolean;
+      brandName?: string;
+    }>(request);
+    const accessToken = (body?.accessToken || extractBearerOrCookieToken(request) || "").trim();
+    if (!accessToken) {
+      return jsonResponse({ ok: false, error: "OAuth access token is required." }, 400);
+    }
+
+    const verified = await verifySupabaseAccessToken(accessToken);
+    if (!verified) {
+      return jsonResponse({ ok: false, error: "Invalid or expired OAuth access token." }, 401);
+    }
+
+    const result = await marketplaceEngine.exchangeOAuthSession(verified, {
+      sellerIntent: Boolean(body?.sellerIntent),
+      brandName: typeof body?.brandName === "string" ? body.brandName : undefined,
+    });
     if (!result.ok) {
       return jsonResponse({ ok: false, error: result.error }, result.status);
     }

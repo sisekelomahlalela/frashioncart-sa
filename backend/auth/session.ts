@@ -194,6 +194,95 @@ export function isAdminRole(role: string | undefined | null): boolean {
   return role === "admin" || role === "super_admin";
 }
 
+export interface VerifiedSupabaseIdentity {
+  sub: string;
+  email: string;
+  emailVerified: boolean;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+}
+
+/**
+ * Verifies a Supabase Auth access token server-side against Supabase GoTrue (`/auth/v1/user`).
+ * Never trusts unverified JWT payloads or browser-supplied user metadata for roles.
+ */
+export async function verifySupabaseAccessToken(
+  accessToken: string,
+): Promise<VerifiedSupabaseIdentity | null> {
+  const cleanToken = accessToken.trim();
+  if (!cleanToken) return null;
+
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
+  const supabaseKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ""
+  ).trim();
+
+  if (!supabaseUrl || !supabaseKey) return null;
+
+  try {
+    const userResp = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${cleanToken}`,
+        apikey: supabaseKey,
+      },
+    });
+    if (!userResp.ok) return null;
+    const sbUser = (await userResp.json()) as {
+      id?: string;
+      email?: string;
+      email_confirmed_at?: string | null;
+      confirmed_at?: string | null;
+      user_metadata?: Record<string, unknown>;
+      app_metadata?: Record<string, unknown>;
+    };
+    if (!sbUser.id || !sbUser.email) return null;
+
+    const cleanEmail = sbUser.email.trim().toLowerCase();
+    const meta = sbUser.user_metadata || {};
+    const appMeta = sbUser.app_metadata || {};
+    const emailVerified = Boolean(
+      sbUser.email_confirmed_at ||
+        sbUser.confirmed_at ||
+        meta.email_verified === true ||
+        appMeta.provider === "google",
+    );
+
+    const rawFull =
+      (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+      (typeof meta.name === "string" && meta.name.trim()) ||
+      [meta.given_name, meta.family_name]
+        .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        .join(" ")
+        .trim();
+
+    const parts = rawFull ? rawFull.split(/\s+/) : [];
+    const firstName =
+      (typeof meta.given_name === "string" && meta.given_name.trim()) ||
+      parts[0] ||
+      cleanEmail.split("@")[0] ||
+      "Member";
+    const lastName =
+      (typeof meta.family_name === "string" && meta.family_name.trim()) ||
+      (parts.length > 1 ? parts.slice(1).join(" ") : "Account");
+    const fullName = rawFull || `${firstName} ${lastName}`.trim();
+
+    return {
+      sub: sbUser.id,
+      email: cleanEmail,
+      emailVerified,
+      firstName,
+      lastName,
+      fullName,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Resolves the authenticated session from a Request.
  * Validates local server HMAC tokens first, or validates Supabase Auth access tokens if configured.
@@ -211,33 +300,24 @@ export async function resolveRequestSession(request: Request): Promise<SessionCl
     return localClaims;
   }
 
-  // Fallback: verify Supabase Auth JWT when configured
-  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const supabaseKey =
+  // Fallback: verify Supabase Auth JWT server-side when configured
+  const verified = await verifySupabaseAccessToken(token);
+  if (!verified) return null;
+
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
+  const supabaseKey = (
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.VITE_SUPABASE_ANON_KEY ||
-    process.env.SUPABASE_ANON_KEY;
+    process.env.SUPABASE_ANON_KEY ||
+    ""
+  ).trim();
 
   if (!supabaseUrl || !supabaseKey) return null;
 
   try {
-    const userResp = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        apikey: supabaseKey,
-      },
-    });
-    if (!userResp.ok) return null;
-    const sbUser = (await userResp.json()) as {
-      id?: string;
-      email?: string;
-      user_metadata?: Record<string, unknown>;
-    };
-    if (!sbUser.id || !sbUser.email) return null;
-
-    // Fetch authoritative profile role from Supabase public.profiles
+    // Fetch authoritative profile role from Supabase public.profiles (by id, or verified email)
     const profileResp = await fetch(
-      `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(sbUser.id)}&select=role,first_name,last_name,brand_name,is_active`,
+      `${supabaseUrl}/rest/v1/profiles?or=(id.eq.${encodeURIComponent(verified.sub)},email.eq.${encodeURIComponent(verified.email)})&select=id,role,first_name,last_name,brand_name,is_active`,
       {
         headers: {
           Authorization: `Bearer ${supabaseKey}`,
@@ -245,30 +325,34 @@ export async function resolveRequestSession(request: Request): Promise<SessionCl
         },
       },
     );
+    let sub = verified.sub;
     let role: SessionRole = "customer";
-    let firstName: string | undefined;
-    let lastName: string | undefined;
+    let firstName: string | undefined = verified.firstName;
+    let lastName: string | undefined = verified.lastName;
     let brandName: string | null = null;
     if (profileResp.ok) {
       const rows = (await profileResp.json()) as Array<{
+        id?: string;
         role?: string;
         first_name?: string;
         last_name?: string;
         brand_name?: string | null;
         is_active?: boolean;
       }>;
-      if (rows[0]) {
-        if (rows[0].is_active === false) return null;
-        role = (rows[0].role as SessionRole) || "customer";
-        firstName = rows[0].first_name;
-        lastName = rows[0].last_name;
-        brandName = rows[0].brand_name ?? null;
+      const matched = rows.find((r) => r.id === verified.sub) || (verified.emailVerified ? rows[0] : undefined);
+      if (matched) {
+        if (matched.is_active === false) return null;
+        sub = matched.id || verified.sub;
+        role = (matched.role as SessionRole) || "customer";
+        firstName = matched.first_name || verified.firstName;
+        lastName = matched.last_name || verified.lastName;
+        brandName = matched.brand_name ?? null;
       }
     }
 
     return {
-      sub: sbUser.id,
-      email: sbUser.email.toLowerCase(),
+      sub,
+      email: verified.email,
       role,
       firstName,
       lastName,
