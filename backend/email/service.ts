@@ -1,8 +1,8 @@
 import crypto from "crypto";
 import { sendSmtpMail, verifySmtpConnection } from "./smtp";
-import type { EmailCategory, EmailStatus } from "@shared/types/email";
+import type { EmailCategory, EmailProviderName, EmailStatus } from "@shared/types/email";
 
-export type EmailProviderName = "Hostinger" | "Resend";
+export type { EmailProviderName };
 
 export type ResendConfig = {
   apiKey: string;
@@ -483,25 +483,201 @@ export async function testHostingerConnection(): Promise<{
   }
 }
 
+export type GoogleWorkspaceConfig = {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  password: string;
+  from: string;
+  replyTo: string;
+  domain: string;
+  webmailUrl: string;
+};
+
 /**
- * Selects the default active provider based on server environment configuration.
- * Prefers Hostinger when configured, otherwise falls back to Resend if configured.
+ * Loads Google Workspace SMTP / Relay configuration for FrashionCart domain delivery.
  */
-export function resolveDefaultEmailProvider(): EmailProviderName {
-  const hostinger = getHostingerConfig();
-  if (hostinger.isConfigured) return "Hostinger";
-  const resend = getResendConfig();
-  if (resend.isConfigured) return "Resend";
-  return "Resend";
+export function getGoogleWorkspaceConfig(): {
+  config: GoogleWorkspaceConfig;
+  isConfigured: boolean;
+  error?: string;
+} {
+  const host = process.env.GOOGLE_WORKSPACE_SMTP_HOST || "smtp.gmail.com";
+  const parsedPort = parseInt(process.env.GOOGLE_WORKSPACE_SMTP_PORT || "465", 10);
+  const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
+  const secure = port === 465;
+  const user =
+    process.env.GOOGLE_WORKSPACE_EMAIL ||
+    process.env.GOOGLE_WORKSPACE_SMTP_USER ||
+    "frashioncart@frashioncart.com";
+  const password =
+    process.env.GOOGLE_WORKSPACE_APP_PASSWORD ||
+    process.env.GOOGLE_WORKSPACE_SMTP_PASSWORD ||
+    "";
+  const from =
+    process.env.GOOGLE_WORKSPACE_FROM_EMAIL ||
+    process.env.EMAIL_FROM ||
+    `FrashionCart <${user}>`;
+  const replyTo =
+    process.env.GOOGLE_WORKSPACE_REPLY_TO ||
+    process.env.EMAIL_REPLY_TO ||
+    user;
+  const domain = extractDomainFromAddress(from, "frashioncart.com");
+
+  return {
+    config: {
+      host,
+      port,
+      secure,
+      user,
+      password,
+      from,
+      replyTo,
+      domain,
+      webmailUrl: "https://mail.google.com",
+    },
+    isConfigured: Boolean(password),
+    ...(password
+      ? {}
+      : {
+          error:
+            "GOOGLE_WORKSPACE_APP_PASSWORD is not configured (Google Workspace requires a 16-char App Password or SMTP Relay authorization).",
+        }),
+  };
+}
+
+export async function sendEmailViaGoogleWorkspace(params: SendEmailParams): Promise<SendEmailResult> {
+  const { to, subject, html, text, replyTo } = params;
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(to.trim())) {
+    return { ok: false, error: `Invalid recipient email address: "${to}"`, status: "failed" };
+  }
+  if (/[\r\n]/.test(subject)) {
+    return { ok: false, error: "Subject contains invalid newline characters.", status: "failed" };
+  }
+
+  const { config, isConfigured, error } = getGoogleWorkspaceConfig();
+  if (!isConfigured) {
+    return {
+      ok: false,
+      error: error || "Google Workspace SMTP password is not configured.",
+      status: "failed",
+    };
+  }
+
+  try {
+    const { messageId } = await sendSmtpMail({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      user: config.user,
+      password: config.password,
+      from: config.from,
+      to: to.trim(),
+      replyTo: replyTo || config.replyTo,
+      subject: subject.trim(),
+      html,
+      text,
+    });
+
+    return {
+      ok: true,
+      providerMessageId: messageId,
+      status: "accepted",
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to send email via Google Workspace SMTP.",
+      status: "failed",
+    };
+  }
+}
+
+export async function testGoogleWorkspaceConnection(): Promise<{
+  ok: boolean;
+  isConfigured: boolean;
+  message: string;
+  smtpHost: string;
+  smtpPort: number;
+  senderAddress: string;
+  replyToAddress: string;
+  domain: string;
+  webmailUrl: string;
+}> {
+  const { config, isConfigured, error } = getGoogleWorkspaceConfig();
+  if (!isConfigured) {
+    return {
+      ok: false,
+      isConfigured: false,
+      message: error || "GOOGLE_WORKSPACE_APP_PASSWORD is not configured.",
+      smtpHost: config.host,
+      smtpPort: config.port,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+      webmailUrl: config.webmailUrl,
+    };
+  }
+
+  try {
+    await verifySmtpConnection({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      user: config.user,
+      password: config.password,
+    });
+    return {
+      ok: true,
+      isConfigured: true,
+      message: `Google Workspace SMTP verified successfully (${config.host}:${config.port}). Active mailbox: ${config.user}.`,
+      smtpHost: config.host,
+      smtpPort: config.port,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+      webmailUrl: config.webmailUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      isConfigured: true,
+      message: err instanceof Error ? err.message : "Could not connect to Google Workspace SMTP server.",
+      smtpHost: config.host,
+      smtpPort: config.port,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+      webmailUrl: config.webmailUrl,
+    };
+  }
 }
 
 /**
- * Sends an email via the requested (or auto-resolved) provider.
+ * Selects the default active provider based on server environment configuration.
  */
-export async function sendEmail(
-  params: SendEmailParams & { provider?: EmailProviderName },
+export function resolveDefaultEmailProvider(): EmailProviderName {
+  const override = process.env.EMAIL_PROVIDER;
+  if (override === "GoogleWorkspace" || override === "Resend" || override === "Hostinger") {
+    return override;
+  }
+  if (getGoogleWorkspaceConfig().isConfigured) return "GoogleWorkspace";
+  if (getResendConfig().isConfigured) return "Resend";
+  if (getHostingerConfig().isConfigured) return "Hostinger";
+  return "Resend";
+}
+
+async function sendViaSpecificProvider(
+  provider: EmailProviderName,
+  params: SendEmailParams,
 ): Promise<SendEmailResult & { provider: EmailProviderName; from: string; replyTo: string }> {
-  const provider = params.provider || resolveDefaultEmailProvider();
+  if (provider === "GoogleWorkspace") {
+    const { config } = getGoogleWorkspaceConfig();
+    const res = await sendEmailViaGoogleWorkspace(params);
+    return { ...res, provider, from: config.from, replyTo: params.replyTo || config.replyTo };
+  }
   if (provider === "Hostinger") {
     const { config } = getHostingerConfig();
     const res = await sendEmailViaHostinger(params);
@@ -511,54 +687,114 @@ export async function sendEmail(
   const res = await sendEmailViaResend(params);
   return {
     ...res,
-    provider,
+    provider: "Resend",
     from: config?.from || "FrashionCart <notifications@frashioncart.com>",
-    replyTo: params.replyTo || config?.replyTo || "support@frashioncart.com",
+    replyTo: params.replyTo || config?.replyTo || "frashioncart@frashioncart.com",
   };
 }
 
 /**
- * Returns full diagnostic state for both Resend and Hostinger gateways.
+ * Sends an email via the requested (or auto-resolved) provider, with automatic fallback to
+ * any other configured gateway if no single provider was explicitly forced.
+ */
+export async function sendEmail(
+  params: SendEmailParams & { provider?: EmailProviderName },
+): Promise<SendEmailResult & { provider: EmailProviderName; from: string; replyTo: string }> {
+  const primary = params.provider || resolveDefaultEmailProvider();
+  const primaryResult = await sendViaSpecificProvider(primary, params);
+  if (primaryResult.ok || params.provider) {
+    return primaryResult;
+  }
+
+  const fallbacks: EmailProviderName[] = ["GoogleWorkspace", "Resend", "Hostinger"].filter(
+    (p): p is EmailProviderName => p !== primary,
+  );
+  for (const fb of fallbacks) {
+    const configured =
+      fb === "GoogleWorkspace"
+        ? getGoogleWorkspaceConfig().isConfigured
+        : fb === "Hostinger"
+          ? getHostingerConfig().isConfigured
+          : getResendConfig().isConfigured;
+    if (!configured) continue;
+    const fbRes = await sendViaSpecificProvider(fb, params);
+    if (fbRes.ok) return fbRes;
+  }
+
+  return primaryResult;
+}
+
+/**
+ * Returns full diagnostic state for Google Workspace, Resend, and Hostinger gateways.
  */
 export async function getEmailProvidersDiagnostic(requestedProvider?: EmailProviderName) {
   const activeProvider = requestedProvider || resolveDefaultEmailProvider();
-  const [resendDiag, hostingerDiag] = await Promise.all([
-    requestedProvider === "Hostinger"
-      ? Promise.resolve((() => {
-          const { config, isConfigured, error } = getResendConfig();
-          return {
-            ok: isConfigured,
-            isConfigured,
-            message: isConfigured
-              ? "Resend API key configured."
-              : error || "RESEND_API_KEY / EMAIL_API_KEY is not configured.",
-            senderAddress: config?.from || "FrashionCart <notifications@frashioncart.com>",
-            replyToAddress: config?.replyTo || "support@frashioncart.com",
-            domain: config?.domain || "frashioncart.com",
-          };
-        })())
-      : testResendConnection(),
-    requestedProvider === "Resend"
-      ? Promise.resolve((() => {
-          const { config, isConfigured, error } = getHostingerConfig();
-          return {
-            ok: isConfigured,
-            isConfigured,
-            message: isConfigured
-              ? "Hostinger SMTP credentials configured."
-              : error || "HOSTINGER_EMAIL_PASSWORD is not configured.",
-            smtpHost: config.host,
-            smtpPort: config.port,
-            senderAddress: config.from,
-            replyToAddress: config.replyTo,
-            domain: config.domain,
-            webmailUrl: config.webmailUrl,
-          };
-        })())
-      : testHostingerConnection(),
+  const googleSummary = (() => {
+    const { config, isConfigured, error } = getGoogleWorkspaceConfig();
+    return {
+      ok: isConfigured,
+      isConfigured,
+      message: isConfigured
+        ? "Google Workspace SMTP credentials configured."
+        : error || "GOOGLE_WORKSPACE_APP_PASSWORD is not configured.",
+      smtpHost: config.host,
+      smtpPort: config.port,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+      webmailUrl: config.webmailUrl,
+    };
+  })();
+
+  const resendSummary = (() => {
+    const { config, isConfigured, error } = getResendConfig();
+    return {
+      ok: isConfigured,
+      isConfigured,
+      message: isConfigured
+        ? "Resend API key configured."
+        : error || "RESEND_API_KEY / EMAIL_API_KEY is not configured.",
+      senderAddress: config?.from || "FrashionCart <notifications@frashioncart.com>",
+      replyToAddress: config?.replyTo || "frashioncart@frashioncart.com",
+      domain: config?.domain || "frashioncart.com",
+    };
+  })();
+
+  const hostingerSummary = (() => {
+    const { config, isConfigured, error } = getHostingerConfig();
+    return {
+      ok: isConfigured,
+      isConfigured,
+      message: isConfigured
+        ? "Hostinger SMTP credentials configured."
+        : error || "HOSTINGER_EMAIL_PASSWORD is not configured.",
+      smtpHost: config.host,
+      smtpPort: config.port,
+      senderAddress: config.from,
+      replyToAddress: config.replyTo,
+      domain: config.domain,
+      webmailUrl: config.webmailUrl,
+    };
+  })();
+
+  const [googleDiag, resendDiag, hostingerDiag] = await Promise.all([
+    !requestedProvider || requestedProvider === "GoogleWorkspace"
+      ? testGoogleWorkspaceConnection()
+      : Promise.resolve(googleSummary),
+    !requestedProvider || requestedProvider === "Resend"
+      ? testResendConnection()
+      : Promise.resolve(resendSummary),
+    !requestedProvider || requestedProvider === "Hostinger"
+      ? testHostingerConnection()
+      : Promise.resolve(hostingerSummary),
   ]);
 
-  const active = activeProvider === "Hostinger" ? hostingerDiag : resendDiag;
+  const active =
+    activeProvider === "GoogleWorkspace"
+      ? googleDiag
+      : activeProvider === "Hostinger"
+        ? hostingerDiag
+        : resendDiag;
   const webhookSecret =
     process.env.RESEND_WEBHOOK_SECRET || process.env.ACCOUNT_EMAIL_WEBHOOK_SECRET || "";
 
@@ -572,6 +808,7 @@ export async function getEmailProvidersDiagnostic(requestedProvider?: EmailProvi
     domain: active.domain,
     webhookConfigured: Boolean(webhookSecret),
     providers: {
+      googleWorkspace: googleDiag,
       resend: resendDiag,
       hostinger: hostingerDiag,
     },

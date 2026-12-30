@@ -100,6 +100,7 @@ class SmtpClient {
   private pendingResolve: ((res: SmtpResponse) => void) | null = null;
   private pendingReject: ((err: Error) => void) | null = null;
   private closed = false;
+  public capabilities = "";
 
   private constructor(socket: net.Socket | tls.TLSSocket) {
     this.socket = socket;
@@ -178,32 +179,31 @@ class SmtpClient {
 
   static async connect(opts: SmtpConnectionOptions): Promise<SmtpClient> {
     const timeoutMs = opts.timeoutMs ?? 12000;
-    const socket = await new Promise<net.Socket | tls.TLSSocket>((resolve, reject) => {
+    const sock = opts.secure
+      ? tls.connect({ host: opts.host, port: opts.port, servername: opts.host, timeout: timeoutMs })
+      : net.connect({ host: opts.host, port: opts.port, timeout: timeoutMs });
+    sock.setTimeout(timeoutMs);
+
+    // Attach listeners synchronously before handshake completes so initial 220 bytes are never missed
+    const client = new SmtpClient(sock);
+
+    await new Promise<void>((resolve, reject) => {
       const onError = (err: Error) => reject(err);
-      const sock = opts.secure
-        ? tls.connect(
-            { host: opts.host, port: opts.port, servername: opts.host, timeout: timeoutMs },
-            () => {
-              sock.off("error", onError);
-              resolve(sock);
-            },
-          )
-        : net.connect({ host: opts.host, port: opts.port, timeout: timeoutMs }, () => {
-            sock.off("error", onError);
-            resolve(sock);
-          });
-      sock.setTimeout(timeoutMs);
+      const readyEvent = opts.secure ? "secureConnect" : "connect";
+      sock.once(readyEvent, () => {
+        sock.off("error", onError);
+        resolve();
+      });
       sock.once("error", onError);
     });
 
-    const client = new SmtpClient(socket);
     const greeting = await client.readResponse();
     if (greeting.code !== 220) {
       client.close();
       throw new Error(`Unexpected SMTP greeting (${greeting.code}): ${greeting.lines.join(" ")}`);
     }
 
-    const ehlo = await client.command(`EHLO frashioncart.local`, [250]);
+    let ehlo = await client.command(`EHLO frashioncart.com`, [250]);
 
     if (!opts.secure && ehlo.lines.some((l) => l.toUpperCase().includes("STARTTLS"))) {
       await client.command("STARTTLS", [220]);
@@ -223,21 +223,31 @@ class SmtpClient {
       client.socket = upgraded;
       client.buffer = "";
       client.attachListeners(upgraded);
-      await client.command(`EHLO frashioncart.local`, [250]);
+      ehlo = await client.command(`EHLO frashioncart.com`, [250]);
     }
 
+    client.capabilities = ehlo.lines.join(" ").toUpperCase();
     return client;
   }
 
   async authenticate(user: string, password: string): Promise<void> {
     const authToken = Buffer.from(`\u0000${user}\u0000${password}`, "utf8").toString("base64");
-    try {
-      await this.command(`AUTH PLAIN ${authToken}`, [235]);
-    } catch {
-      await this.command("AUTH LOGIN", [334]);
-      await this.command(Buffer.from(user, "utf8").toString("base64"), [334]);
-      await this.command(Buffer.from(password, "utf8").toString("base64"), [235]);
+    const supportsPlain = !this.capabilities || this.capabilities.includes("PLAIN");
+    if (supportsPlain) {
+      try {
+        await this.command(`AUTH PLAIN ${authToken}`, [235]);
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        // Do not mask explicit 535/534 authentication failures with a blind retry
+        if (/\(53[45]\)/.test(msg) || this.closed) {
+          throw err;
+        }
+      }
     }
+    await this.command("AUTH LOGIN", [334]);
+    await this.command(Buffer.from(user, "utf8").toString("base64"), [334]);
+    await this.command(Buffer.from(password, "utf8").toString("base64"), [235]);
   }
 
   close() {

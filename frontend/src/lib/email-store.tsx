@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type {
   EmailCategory,
   EmailDeliveryEvent,
+  EmailProviderName,
   EmailRecord,
   EmailSettingsDiagnostic,
   EmailStatus,
@@ -69,15 +70,15 @@ export type EmailCentreContextType = {
     eventType: "email.delivered" | "email.bounced" | "email.complained" | "email.failed",
     details?: string,
   ) => void;
-  switchProvider: (provider: "Hostinger" | "Resend") => void;
-  runDiagnosticCheck: (provider?: "Hostinger" | "Resend") => Promise<EmailSettingsDiagnostic>;
+  switchProvider: (provider: EmailProviderName) => void;
+  runDiagnosticCheck: (provider?: EmailProviderName) => Promise<EmailSettingsDiagnostic>;
 };
 
 const EmailCentreContext = createContext<EmailCentreContextType | null>(null);
 
 type DiagnosticApiResponse = {
   ok?: boolean;
-  activeProvider?: "Hostinger" | "Resend";
+  activeProvider?: EmailProviderName;
   isConfigured?: boolean;
   message?: string;
   senderAddress?: string;
@@ -86,6 +87,11 @@ type DiagnosticApiResponse = {
   webhookConfigured?: boolean;
   error?: string;
   providers?: {
+    googleWorkspace?: {
+      smtpHost?: string;
+      smtpPort?: number;
+      webmailUrl?: string;
+    };
     hostinger?: {
       smtpHost?: string;
       smtpPort?: number;
@@ -96,7 +102,7 @@ type DiagnosticApiResponse = {
 
 type SendApiResponse = {
   ok?: boolean;
-  provider?: "Hostinger" | "Resend";
+  provider?: EmailProviderName;
   providerMessageId?: string;
   status?: EmailStatus;
   from?: string;
@@ -132,18 +138,23 @@ function mergeTemplatesWithDefaults(stored: unknown): EmailTemplateDefinition[] 
   });
 }
 
-function getDefaultSettings(provider: "Hostinger" | "Resend" = "Resend"): EmailSettingsDiagnostic {
+function getDefaultSettings(provider: EmailProviderName = "GoogleWorkspace"): EmailSettingsDiagnostic {
+  const isGoogle = provider === "GoogleWorkspace";
   const isHostinger = provider === "Hostinger";
   return {
     provider,
     sendingDomain: "frashioncart.com",
-    senderEmail: isHostinger
-      ? "FrashionCart <frashioncart@frashioncart.com>"
-      : "FrashionCart <notifications@frashioncart.com>",
-    replyToEmail: isHostinger ? "frashioncart@frashioncart.com" : "support@frashioncart.com",
+    senderEmail:
+      isGoogle || isHostinger
+        ? "FrashionCart <frashioncart@frashioncart.com>"
+        : "FrashionCart <notifications@frashioncart.com>",
+    replyToEmail: isGoogle || isHostinger ? "frashioncart@frashioncart.com" : "support@frashioncart.com",
     isApiKeyConfigured: false,
     connectionStatus: "not_tested",
     webhookStatus: "not_configured",
+    googleWorkspaceSmtpHost: "smtp.gmail.com",
+    googleWorkspaceSmtpPort: 465,
+    googleWorkspaceWebmailUrl: "https://mail.google.com",
     hostingerSmtpHost: "smtp.hostinger.com",
     hostingerSmtpPort: 465,
     hostingerImapHost: "imap.hostinger.com",
@@ -158,7 +169,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
   const [templates, setTemplates] = useState<EmailTemplateDefinition[]>(DEFAULT_EMAIL_TEMPLATES);
   const [isLoading, setIsLoading] = useState(false);
   const [settings, setSettings] = useState<EmailSettingsDiagnostic>(() =>
-    getDefaultSettings("Resend"),
+    getDefaultSettings("GoogleWorkspace"),
   );
 
   const persistSettings = useCallback((next: EmailSettingsDiagnostic) => {
@@ -171,7 +182,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const runDiagnosticCheck = useCallback(
-    async (provider?: "Hostinger" | "Resend"): Promise<EmailSettingsDiagnostic> => {
+    async (provider?: EmailProviderName): Promise<EmailSettingsDiagnostic> => {
       if (!isAdminSession) {
         return settings;
       }
@@ -203,19 +214,23 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
         }
 
         const activeProvider = data.activeProvider;
+        const googleInfo = data.providers?.googleWorkspace;
         const hostingerInfo = data.providers?.hostinger;
         const updated: EmailSettingsDiagnostic = {
           provider: activeProvider,
           sendingDomain: data.domain || "frashioncart.com",
           senderEmail:
             data.senderAddress ||
-            (activeProvider === "Hostinger"
+            (activeProvider === "GoogleWorkspace" || activeProvider === "Hostinger"
               ? "FrashionCart <frashioncart@frashioncart.com>"
               : "FrashionCart <notifications@frashioncart.com>"),
-          replyToEmail: data.replyToAddress || "support@frashioncart.com",
+          replyToEmail: data.replyToAddress || "frashioncart@frashioncart.com",
           isApiKeyConfigured: Boolean(data.isConfigured),
           connectionStatus: data.ok ? "working" : "failed",
           webhookStatus: data.webhookConfigured ? "configured" : "not_configured",
+          googleWorkspaceSmtpHost: googleInfo?.smtpHost || "smtp.gmail.com",
+          googleWorkspaceSmtpPort: googleInfo?.smtpPort || 465,
+          googleWorkspaceWebmailUrl: googleInfo?.webmailUrl || "https://mail.google.com",
           hostingerSmtpHost: hostingerInfo?.smtpHost || "smtp.hostinger.com",
           hostingerSmtpPort: hostingerInfo?.smtpPort || 465,
           hostingerImapHost: "imap.hostinger.com",
@@ -245,7 +260,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     [getAuthHeaders, isAdminSession, persistSettings, settings],
   );
 
-  const switchProvider = (provider: "Hostinger" | "Resend") => {
+  const switchProvider = (provider: EmailProviderName) => {
     const updated: EmailSettingsDiagnostic = {
       ...getDefaultSettings(provider),
       lastSuccessfulSend: settings.lastSuccessfulSend,
@@ -257,7 +272,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
 
   // Load persisted logs, templates, settings, and verify real server gateway status
   useEffect(() => {
-    let savedProvider: "Hostinger" | "Resend" | undefined;
+    let savedProvider: EmailProviderName | undefined;
     try {
       const storedEmails = localStorage.getItem(EMAILS_STORAGE_KEY);
       if (storedEmails) {
@@ -283,7 +298,11 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
       const storedSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (storedSettings) {
         const parsedSettings = JSON.parse(storedSettings) as Partial<EmailSettingsDiagnostic>;
-        if (parsedSettings.provider === "Hostinger" || parsedSettings.provider === "Resend") {
+        if (
+          parsedSettings.provider === "GoogleWorkspace" ||
+          parsedSettings.provider === "Hostinger" ||
+          parsedSettings.provider === "Resend"
+        ) {
           savedProvider = parsedSettings.provider;
         }
         setSettings((prev) => ({ ...prev, ...parsedSettings }));
@@ -296,6 +315,22 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
     if (!isAdminSession) {
       return;
     }
+
+    // Load authoritative server email logs from PostgreSQL when authenticated as admin
+    void fetch("/api/admin/email/logs", {
+      method: "GET",
+      headers: { Accept: "application/json", ...getAuthHeaders() },
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; emails?: EmailRecord[] };
+        if (data.ok && Array.isArray(data.emails)) {
+          setEmails(data.emails);
+        }
+      })
+      .catch(() => {
+        // ignore network hiccups on background hydration
+      });
 
     // Run real diagnostic check only when signed in as an administrator
     void fetch(`/api/admin/email/diagnostic${savedProvider ? `?provider=${savedProvider}` : ""}`, {
@@ -355,7 +390,7 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
   };
 
   const dispatchViaServerApi = async (payload: {
-    provider: "Hostinger" | "Resend";
+    provider: EmailProviderName;
     to: string;
     toName?: string;
     subject: string;
@@ -368,12 +403,12 @@ export function EmailCentreProvider({ children }: { children: ReactNode }) {
   }): Promise<
     | {
         ok: true;
-        provider: "Hostinger" | "Resend";
+        provider: EmailProviderName;
         providerMessageId: string;
         from: string;
         replyTo: string;
       }
-    | { ok: false; provider: "Hostinger" | "Resend"; error: string }
+    | { ok: false; provider: EmailProviderName; error: string }
   > => {
     if (!isAdminSession) {
       return {

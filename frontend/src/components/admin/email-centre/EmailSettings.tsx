@@ -44,9 +44,11 @@ export function EmailSettings() {
         setTestFeedback({
           type: "success",
           message:
-            diag.provider === "Hostinger"
-              ? `Hostinger Business Mail SMTP (${diag.hostingerSmtpHost || "smtp.hostinger.com"}:${diag.hostingerSmtpPort || 465}) verified and connected. Domain ${diag.sendingDomain} ready.`
-              : `Resend API connection verified. Active sending domain: ${diag.sendingDomain}.`,
+            diag.provider === "GoogleWorkspace"
+              ? `Google Workspace SMTP (${diag.googleWorkspaceSmtpHost || "smtp.gmail.com"}:${diag.googleWorkspaceSmtpPort || 465}) verified for ${diag.senderEmail}.`
+              : diag.provider === "Hostinger"
+                ? `Hostinger Business Mail SMTP (${diag.hostingerSmtpHost || "smtp.hostinger.com"}:${diag.hostingerSmtpPort || 465}) verified and connected. Domain ${diag.sendingDomain} ready.`
+                : `Resend API connection verified. Active sending domain: ${diag.sendingDomain}.`,
         });
       } else {
         setTestFeedback({
@@ -89,6 +91,7 @@ export function EmailSettings() {
   };
 
   const isConnected = settings.connectionStatus === "working";
+  const isGoogle = settings.provider === "GoogleWorkspace";
   const isHostinger = settings.provider === "Hostinger";
 
   return (
@@ -102,20 +105,30 @@ export function EmailSettings() {
           </div>
           <h2 className="text-xl font-bold text-white mt-1">Email Centre &amp; Gateway Settings</h2>
           <p className="text-xs text-white/60">
-            Live server-verified status for Resend REST API and Hostinger Business SMTP email
-            delivery.
+            Live server-verified status for Google Workspace (frashioncart@frashioncart.com), Resend REST API, and Hostinger SMTP delivery.
           </p>
         </div>
 
         {/* Provider Switcher */}
-        <div className="flex items-center rounded-lg border border-white/10 bg-[#161616] p-1 text-xs">
+        <div className="flex flex-wrap items-center rounded-lg border border-white/10 bg-[#161616] p-1 text-xs">
+          <button
+            onClick={() => {
+              setTestFeedback(null);
+              switchProvider("GoogleWorkspace");
+            }}
+            className={`rounded px-3 py-1.5 font-semibold transition cursor-pointer ${
+              isGoogle ? "bg-amber-500 text-black shadow" : "text-white/60 hover:text-white"
+            }`}
+          >
+            Google Workspace
+          </button>
           <button
             onClick={() => {
               setTestFeedback(null);
               switchProvider("Resend");
             }}
             className={`rounded px-3 py-1.5 font-semibold transition cursor-pointer ${
-              !isHostinger ? "bg-amber-500 text-black shadow" : "text-white/60 hover:text-white"
+              !isGoogle && !isHostinger ? "bg-amber-500 text-black shadow" : "text-white/60 hover:text-white"
             }`}
           >
             Resend API
@@ -141,7 +154,11 @@ export function EmailSettings() {
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <h3 className="text-sm font-semibold text-white flex items-center gap-2">
               <Server className="h-4 w-4 text-amber-400" />
-              {isHostinger ? "Hostinger Mail Gateway" : "Resend API Gateway"}
+              {isGoogle
+                ? "Google Workspace SMTP Gateway"
+                : isHostinger
+                  ? "Hostinger Mail Gateway"
+                  : "Resend API Gateway"}
             </h3>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase border ${
@@ -164,9 +181,29 @@ export function EmailSettings() {
             <div className="flex items-center justify-between">
               <span className="text-white/50">Mail Server Type</span>
               <span className="text-white font-semibold">
-                {isHostinger ? "Hostinger Business SMTP (TLS)" : "Resend RESTful API"}
+                {isGoogle
+                  ? "Google Workspace SMTP (TLS)"
+                  : isHostinger
+                    ? "Hostinger Business SMTP (TLS)"
+                    : "Resend RESTful API"}
               </span>
             </div>
+
+            {isGoogle && (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-white/50">Google Outgoing (SMTP)</span>
+                  <span className="text-amber-400 font-mono font-medium">
+                    {settings.googleWorkspaceSmtpHost || "smtp.gmail.com"}:
+                    {settings.googleWorkspaceSmtpPort || 465}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-white/50">Primary MX Record</span>
+                  <span className="text-white font-mono font-medium">SMTP.GOOGLE.com</span>
+                </div>
+              </>
+            )}
 
             {isHostinger && (
               <>
@@ -228,7 +265,16 @@ export function EmailSettings() {
           )}
 
           <div className="border-t border-white/10 pt-3 flex flex-wrap items-center justify-between gap-2">
-            {isHostinger ? (
+            {isGoogle ? (
+              <a
+                href={settings.googleWorkspaceWebmailUrl || "https://mail.google.com"}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 underline underline-offset-4"
+              >
+                Open Google Workspace Mail <ExternalLink className="h-3 w-3" />
+              </a>
+            ) : isHostinger ? (
               <a
                 href={settings.hostingerWebmailUrl || "https://mail.hostinger.com"}
                 target="_blank"
@@ -336,9 +382,11 @@ export function EmailSettings() {
                 <span className="text-white/50">{settings.sendingDomain}</span>
               </div>
               <div className="font-mono text-[10px] text-white/80 bg-black/40 p-1.5 rounded">
-                {isHostinger
-                  ? "v=spf1 include:_spf.mail.hostinger.com ~all"
-                  : "v=spf1 include:amazonses.com ~all"}
+                {isGoogle
+                  ? "v=spf1 include:_spf.mail.hostinger.com include:_spf.google.com ~all"
+                  : isHostinger
+                    ? "v=spf1 include:_spf.mail.hostinger.com include:_spf.google.com ~all"
+                    : "v=spf1 include:amazonses.com ~all"}
               </div>
             </div>
 
@@ -348,9 +396,11 @@ export function EmailSettings() {
                 <span className="text-white/50">2048-bit RSA</span>
               </div>
               <div className="font-mono text-[10px] text-white/80 bg-black/40 p-1.5 rounded">
-                {isHostinger
-                  ? `hostingermail1._domainkey.${settings.sendingDomain}`
-                  : `resend._domainkey.${settings.sendingDomain}`}
+                {isGoogle
+                  ? `google._domainkey.${settings.sendingDomain}`
+                  : isHostinger
+                    ? `hostingermail1._domainkey.${settings.sendingDomain}`
+                    : `resend._domainkey.${settings.sendingDomain}`}
               </div>
             </div>
           </div>
