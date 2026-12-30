@@ -1906,6 +1906,19 @@ class MarketplaceEngine {
       return { ok: false, status: 409, error: "Cancelled order cannot initiate payment." };
     }
 
+    if (
+      process.env.VERCEL_ENV &&
+      (!process.env.PAYFAST_MERCHANT_ID ||
+        !process.env.PAYFAST_MERCHANT_KEY ||
+        !process.env.PAYFAST_PASSPHRASE)
+    ) {
+      return {
+        ok: false,
+        status: 503,
+        error: "PayFast merchant credentials are not configured for this environment.",
+      };
+    }
+
     const parts = order.customerName.split(" ");
     const checkoutData = await createPayFastPaymentPayload({
       orderId: order.id,

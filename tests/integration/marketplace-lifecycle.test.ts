@@ -1014,6 +1014,37 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
     });
     expect(yocoInit?.status).toBe(503);
 
+    // Deployed Vercel production/preview without PayFast creds MUST fail closed 503 (never fall back to public sandbox 10000100 or empty passphrase!)
+    const origVercelEnv = process.env.VERCEL_ENV;
+    const origPfId = process.env.PAYFAST_MERCHANT_ID;
+    const origPfKey = process.env.PAYFAST_MERCHANT_KEY;
+    const origPfPass = process.env.PAYFAST_PASSPHRASE;
+    try {
+      process.env.VERCEL_ENV = "production";
+      delete process.env.PAYFAST_MERCHANT_ID;
+      delete process.env.PAYFAST_MERCHANT_KEY;
+      delete process.env.PAYFAST_PASSPHRASE;
+      const pfProdFail = await apiReq("/api/payments/payfast/checkout", {
+        method: "POST",
+        token: bToken,
+        body: { orderId },
+      });
+      expect(pfProdFail?.status).toBe(503);
+
+      const pfItnProdFail = await apiReq("/api/webhooks/payfast", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `m_payment_id=${orderId}&payment_status=COMPLETE&amount_gross=1500.00&signature=fake`,
+      });
+      expect(pfItnProdFail?.status).toBe(503);
+    } finally {
+      if (origVercelEnv !== undefined) process.env.VERCEL_ENV = origVercelEnv;
+      else delete process.env.VERCEL_ENV;
+      if (origPfId !== undefined) process.env.PAYFAST_MERCHANT_ID = origPfId;
+      if (origPfKey !== undefined) process.env.PAYFAST_MERCHANT_KEY = origPfKey;
+      if (origPfPass !== undefined) process.env.PAYFAST_PASSPHRASE = origPfPass;
+    }
+
     // Unpaid order CANNOT be refunded (prevents false refund marking)
     const unpaidRefund = await apiReq("/api/admin/refunds", {
       method: "POST",

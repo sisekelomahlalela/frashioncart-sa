@@ -558,8 +558,22 @@ async function routeServerApiRequest(
           payload[key] = value;
         }
 
-        const isSandbox = process.env.PAYFAST_SANDBOX !== "false";
+        const isDeployedVercel = Boolean(process.env.VERCEL_ENV);
         const passphrase = process.env.PAYFAST_PASSPHRASE || "";
+        if (
+          isDeployedVercel &&
+          (!passphrase || !process.env.PAYFAST_MERCHANT_ID || !process.env.PAYFAST_MERCHANT_KEY)
+        ) {
+          return jsonResponse(
+            { error: "PayFast webhook credentials are not configured for this environment." },
+            503,
+          );
+        }
+
+        const isSandbox =
+          process.env.VERCEL_ENV === "production"
+            ? process.env.PAYFAST_SANDBOX === "true"
+            : process.env.PAYFAST_SANDBOX !== "false";
 
         const processed = await marketplaceEngine.processPayFastWebhook(payload, {
           passphrase: passphrase || undefined,
