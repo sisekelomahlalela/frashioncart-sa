@@ -407,6 +407,7 @@ export async function sendEmailViaHostinger(params: SendEmailParams): Promise<Se
       host: config.host,
       port: config.port,
       secure: config.secure,
+      requireTls: true,
       user: config.user,
       password: config.password,
       from: config.from,
@@ -465,6 +466,7 @@ export async function testHostingerConnection(): Promise<{
       host: config.host,
       port: config.port,
       secure: config.secure,
+      requireTls: true,
       user: config.user,
       password: config.password,
     });
@@ -498,6 +500,7 @@ export type GoogleWorkspaceConfig = {
   host: string;
   port: number;
   secure: boolean;
+  requireTls: boolean;
   user: string;
   password: string;
   from: string;
@@ -514,10 +517,11 @@ export function getGoogleWorkspaceConfig(): {
   isConfigured: boolean;
   error?: string;
 } {
-  const host = process.env.GOOGLE_WORKSPACE_SMTP_HOST || "smtp.gmail.com";
-  const parsedPort = parseInt(process.env.GOOGLE_WORKSPACE_SMTP_PORT || "465", 10);
+  const host = (process.env.GOOGLE_WORKSPACE_SMTP_HOST || "smtp.gmail.com").trim();
+  const parsedPort = parseInt((process.env.GOOGLE_WORKSPACE_SMTP_PORT || "465").trim(), 10);
   const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
   const secure = port === 465;
+  const requireTls = (process.env.GOOGLE_WORKSPACE_SMTP_REQUIRE_TLS ?? "true").trim().toLowerCase() !== "false";
   const user = (
     process.env.GOOGLE_WORKSPACE_EMAIL ||
     process.env.GOOGLE_WORKSPACE_SMTP_USER ||
@@ -545,6 +549,7 @@ export function getGoogleWorkspaceConfig(): {
       host,
       port,
       secure,
+      requireTls,
       user,
       password,
       from,
@@ -586,6 +591,7 @@ export async function sendEmailViaGoogleWorkspace(params: SendEmailParams): Prom
       host: config.host,
       port: config.port,
       secure: config.secure,
+      requireTls: config.requireTls,
       user: config.user,
       password: config.password,
       from: config.from,
@@ -641,6 +647,7 @@ export async function testGoogleWorkspaceConnection(): Promise<{
       host: config.host,
       port: config.port,
       secure: config.secure,
+      requireTls: config.requireTls,
       user: config.user,
       password: config.password,
     });

@@ -21,7 +21,9 @@ import {
 } from "../../backend/email/templates";
 import { renderBrandedEmailHtml, escapeHtml } from "../../backend/email/layout";
 import { createSessionToken } from "../../backend/auth/session";
+import { verifySmtpConnection } from "../../backend/email/smtp";
 import crypto from "crypto";
+import net from "node:net";
 
 describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
   const originalEnv = { ...process.env };
@@ -467,6 +469,80 @@ describe("Admin Email Centre: Infrastructure, Resend & Security", () => {
       const gwDiag = await getEmailProvidersDiagnostic("GoogleWorkspace");
       expect(resendTargeted.senderAddress).toBe(gwDiag.providers.resend.senderAddress);
       expect(resendTargeted.replyToAddress).toBe(gwDiag.providers.resend.replyToAddress);
+    });
+
+    it("parses Google Workspace SMTP Relay port 587 STARTTLS config and blocks downgrade or timeout cleanly", async () => {
+      process.env.GOOGLE_WORKSPACE_SMTP_HOST = " smtp-relay.gmail.com ";
+      process.env.GOOGLE_WORKSPACE_SMTP_PORT = "587";
+      process.env.GOOGLE_WORKSPACE_SMTP_REQUIRE_TLS = "true";
+      process.env.GOOGLE_WORKSPACE_APP_PASSWORD = "abcd efgh ijkl mnop";
+
+      const relayCfg = getGoogleWorkspaceConfig();
+      expect(relayCfg.isConfigured).toBe(true);
+      expect(relayCfg.config.host).toBe("smtp-relay.gmail.com");
+      expect(relayCfg.config.port).toBe(587);
+      expect(relayCfg.config.secure).toBe(false);
+      expect(relayCfg.config.requireTls).toBe(true);
+      expect(resolveDefaultEmailProvider()).toBe("GoogleWorkspace");
+
+      // Regression 1: STARTTLS downgrade prevention (plain server omits STARTTLS -> aborts before AUTH!)
+      let receivedAuth = false;
+      const downgradeServer = net.createServer((socket) => {
+        socket.write("220 mock-smtp.local ESMTP\r\n");
+        socket.on("data", (buf) => {
+          const cmd = buf.toString("utf8");
+          if (cmd.startsWith("EHLO")) {
+            socket.write("250-mock-smtp.local\r\n250 AUTH PLAIN LOGIN\r\n");
+          } else if (cmd.startsWith("AUTH")) {
+            receivedAuth = true;
+            socket.write("535 rejected\r\n");
+          } else if (cmd.startsWith("QUIT")) {
+            socket.write("221 bye\r\n");
+            socket.end();
+          }
+        });
+      });
+
+      await new Promise<void>((resolve) => downgradeServer.listen(0, "127.0.0.1", () => resolve()));
+      const addr1 = downgradeServer.address() as net.AddressInfo;
+      try {
+        await expect(
+          verifySmtpConnection({
+            host: "127.0.0.1",
+            port: addr1.port,
+            secure: false,
+            requireTls: true,
+            user: "frashioncart@frashioncart.com",
+            password: "abcdefghijklmnop",
+            timeoutMs: 2000,
+          }),
+        ).rejects.toThrow(/STARTTLS/i);
+        expect(receivedAuth).toBe(false);
+      } finally {
+        downgradeServer.close();
+      }
+
+      // Regression 2: Connection timeout protection (unresponsive SMTP server aborts cleanly)
+      const silentServer = net.createServer((_socket) => {
+        // Intentionally never send 220 banner
+      });
+      await new Promise<void>((resolve) => silentServer.listen(0, "127.0.0.1", () => resolve()));
+      const addr2 = silentServer.address() as net.AddressInfo;
+      try {
+        await expect(
+          verifySmtpConnection({
+            host: "127.0.0.1",
+            port: addr2.port,
+            secure: false,
+            requireTls: true,
+            user: "frashioncart@frashioncart.com",
+            password: "abcdefghijklmnop",
+            timeoutMs: 250,
+          }),
+        ).rejects.toThrow(/timed out/i);
+      } finally {
+        silentServer.close();
+      }
     });
   });
 });
