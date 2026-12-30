@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 
 -- Idempotent column upgrades for pre-existing tables
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS brand_slug TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS brand_public_id TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS store_name TEXT;
@@ -345,7 +346,45 @@ CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 15b. Persistent Email Delivery Ledger & Deduplication
+CREATE TABLE IF NOT EXISTS public.email_logs (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  provider_message_id TEXT,
+  to_email TEXT NOT NULL,
+  to_name TEXT,
+  from_email TEXT NOT NULL,
+  reply_to TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  html TEXT NOT NULL,
+  template_id TEXT,
+  template_name TEXT,
+  category TEXT NOT NULL DEFAULT 'custom',
+  status TEXT NOT NULL DEFAULT 'requested',
+  failure_reason TEXT,
+  idempotency_key TEXT UNIQUE,
+  is_test BOOLEAN NOT NULL DEFAULT FALSE,
+  events JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  delivered_at TIMESTAMPTZ
+);
+
+-- 15c. Admin Staff RBAC Roster Table
+CREATE TABLE IF NOT EXISTS public.staff_members (
+  id TEXT PRIMARY KEY,
+  full_name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  role TEXT NOT NULL DEFAULT 'moderator',
+  department TEXT NOT NULL DEFAULT 'Operations',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+  permissions TEXT[] NOT NULL DEFAULT ARRAY['overview'],
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_active TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- 16. Create Indexes for High Performance Queries
+CREATE INDEX IF NOT EXISTS idx_email_logs_created_at ON public.email_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_email_logs_status ON public.email_logs(status);
 CREATE INDEX IF NOT EXISTS idx_products_brand_slug ON public.products(brand_slug);
 CREATE INDEX IF NOT EXISTS idx_products_owner_id ON public.products(owner_id);
 CREATE INDEX IF NOT EXISTS idx_products_category ON public.products(category);
@@ -380,6 +419,8 @@ ALTER TABLE public.marketplace_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.revoked_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.password_reset_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.email_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_members ENABLE ROW LEVEL SECURITY;
 
 -- 18. Security Helper & Hardened Row Level Security Policies (Production Recommended)
 -- Note: Server API routes use SUPABASE_SERVICE_ROLE_KEY which bypasses RLS ONLY after
@@ -427,7 +468,7 @@ $$;
 -- Protect sensitive columns (password_hash / bank_details) from direct table-level SELECT
 REVOKE SELECT ON public.profiles FROM anon, authenticated, PUBLIC;
 GRANT SELECT (
-  id, email, role, first_name, last_name, full_name, phone, avatar_url, is_active,
+  id, email, email_verified, role, first_name, last_name, full_name, phone, avatar_url, is_active,
   brand_name, brand_slug, brand_public_id, store_name, brand_location, brand_tagline,
   brand_status, seller_status, seller_profile_id, seller_application_id,
   seller_application_status, pending_seller_onboarding, addresses, created_at, updated_at
@@ -476,7 +517,10 @@ DROP POLICY IF EXISTS "Support tickets update" ON public.support_tickets;
 DROP POLICY IF EXISTS "Direct threads ownership" ON public.direct_threads;
 DROP POLICY IF EXISTS "Direct messages ownership" ON public.direct_messages;
 DROP POLICY IF EXISTS "Public read active categories" ON public.categories;
+DROP POLICY IF EXISTS "Admin manage categories" ON public.categories;
 DROP POLICY IF EXISTS "Public read settings" ON public.marketplace_settings;
+DROP POLICY IF EXISTS "Admin view email logs" ON public.email_logs;
+DROP POLICY IF EXISTS "Admin manage staff members" ON public.staff_members;
 
 -- Products
 CREATE POLICY "Public can view active products" ON public.products
@@ -592,11 +636,17 @@ CREATE POLICY "Direct messages ownership" ON public.direct_messages
     )
   );
 
--- Categories & Marketplace Settings
+-- Categories & Marketplace Settings & Admin Email/Staff
 CREATE POLICY "Public read active categories" ON public.categories
   FOR SELECT USING (is_active = TRUE OR public.is_admin());
+CREATE POLICY "Admin manage categories" ON public.categories
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 CREATE POLICY "Public read settings" ON public.marketplace_settings
   FOR SELECT USING (TRUE);
+CREATE POLICY "Admin view email logs" ON public.email_logs
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+CREATE POLICY "Admin manage staff members" ON public.staff_members
+  FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
 -- 19. Atomic Inventory RPC Functions (Prevent concurrent last-unit overselling)
 CREATE OR REPLACE FUNCTION public.decrement_product_stock_atomic(p_product_id TEXT, p_qty INTEGER)

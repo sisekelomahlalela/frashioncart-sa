@@ -5,13 +5,17 @@ import type {
   PaymentMethod,
   PaymentStatus,
   ServerAuditLog,
+  ServerCategory,
   ServerDirectThread,
+  ServerEmailLog,
   ServerOrder,
   ServerOrderItem,
   ServerProduct,
   ServerReturnRequest,
   ServerReview,
+  ServerSellerApplication,
   ServerSellerPayout,
+  ServerStaffMember,
   ServerSupportTicket,
   ServerUser,
 } from "../../frontend/src/server/marketplace-engine";
@@ -110,6 +114,10 @@ export type HydratedMarketplaceState = {
   reviews: ServerReview[];
   payouts: ServerSellerPayout[];
   auditLogs: ServerAuditLog[];
+  sellerApplications: ServerSellerApplication[];
+  categories: ServerCategory[];
+  staffMembers: ServerStaffMember[];
+  emailLogs: ServerEmailLog[];
   settings: Record<string, unknown> | null;
 };
 
@@ -142,6 +150,10 @@ export async function loadFullMarketplaceState(): Promise<{
       payoutsRes,
       auditRes,
       settingsRes,
+      sellerAppsRes,
+      categoriesRes,
+      staffRes,
+      emailLogsRes,
     ] = await Promise.all([
       sb.from("profiles").select("*"),
       sb.from("products").select("*"),
@@ -155,6 +167,10 @@ export async function loadFullMarketplaceState(): Promise<{
       sb.from("seller_payouts").select("*").order("processed_at", { ascending: false }),
       sb.from("admin_audit_logs").select("*").order("timestamp", { ascending: false }).limit(250),
       sb.from("marketplace_settings").select("*").eq("id", "default").maybeSingle(),
+      sb.from("seller_applications").select("*").order("updated_at", { ascending: false }),
+      sb.from("categories").select("*").order("created_at", { ascending: true }),
+      sb.from("staff_members").select("*").order("created_at", { ascending: true }),
+      sb.from("email_logs").select("*").order("created_at", { ascending: false }).limit(250),
     ]);
 
     if (profilesRes.error) {
@@ -165,6 +181,7 @@ export async function loadFullMarketplaceState(): Promise<{
     const users: ServerUser[] = (profilesRes.data || []).map((row) => ({
       id: row.id,
       email: String(row.email).toLowerCase(),
+      emailVerified: Boolean(row.email_verified),
       role: (row.role as SessionRole) || "customer",
       firstName: row.first_name || "",
       lastName: row.last_name || "",
@@ -372,6 +389,66 @@ export async function loadFullMarketplaceState(): Promise<{
       reason: a.reason ?? undefined,
     }));
 
+    const sellerApplications: ServerSellerApplication[] = (sellerAppsRes.data || []).map((a) => ({
+      id: a.id,
+      userId: a.user_id,
+      applicationNumber: a.application_number,
+      status: a.status as ServerSellerApplication["status"],
+      sellerType: a.seller_type || "individual",
+      country: a.country || "South Africa",
+      personalDetails: (a.personal_details as Record<string, unknown>) || {},
+      businessDetails: (a.business_details as Record<string, unknown>) || {},
+      storeDetails: (a.store_details as Record<string, unknown>) || {},
+      actionRequiredReason: a.action_required_reason ?? undefined,
+      rejectionReason: a.rejection_reason ?? undefined,
+      submittedAt: a.submitted_at ?? undefined,
+      createdAt: a.created_at,
+      updatedAt: a.updated_at,
+    }));
+
+    const categories: ServerCategory[] = (categoriesRes.data || []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      gender: (c.gender as ServerCategory["gender"]) || "Women",
+      description: c.description || "",
+      isActive: c.is_active !== false,
+    }));
+
+    const staffMembers: ServerStaffMember[] = (staffRes.data || []).map((s) => ({
+      id: s.id,
+      fullName: s.full_name,
+      email: s.email,
+      role: s.role,
+      department: s.department,
+      status: (s.status as ServerStaffMember["status"]) || "active",
+      permissions: Array.isArray(s.permissions) ? s.permissions : ["overview"],
+      createdAt: s.created_at,
+      lastActive: s.last_active,
+    }));
+
+    const emailLogs: ServerEmailLog[] = (emailLogsRes.data || []).map((e) => ({
+      id: e.id,
+      provider: e.provider,
+      providerMessageId: e.provider_message_id ?? undefined,
+      to: e.to_email,
+      toName: e.to_name ?? undefined,
+      from: e.from_email,
+      replyTo: e.reply_to,
+      subject: e.subject,
+      html: e.html,
+      templateId: e.template_id ?? undefined,
+      templateName: e.template_name ?? undefined,
+      category: e.category || "custom",
+      status: e.status || "requested",
+      failureReason: e.failure_reason ?? undefined,
+      idempotencyKey: e.idempotency_key ?? undefined,
+      isTest: Boolean(e.is_test),
+      events: Array.isArray(e.events) ? e.events : [],
+      createdAt: e.created_at,
+      deliveredAt: e.delivered_at ?? undefined,
+    }));
+
     return {
       ok: true,
       state: {
@@ -384,6 +461,10 @@ export async function loadFullMarketplaceState(): Promise<{
         reviews,
         payouts,
         auditLogs,
+        sellerApplications,
+        categories,
+        staffMembers,
+        emailLogs,
         settings: (settingsRes.data?.settings as Record<string, unknown>) || null,
       },
     };
@@ -403,6 +484,7 @@ export async function dbUpsertUser(user: ServerUser): Promise<boolean> {
     {
       id: user.id,
       email: user.email,
+      email_verified: Boolean(user.emailVerified),
       role: user.role,
       first_name: user.firstName,
       last_name: user.lastName,
@@ -815,4 +897,153 @@ export async function dbIsSessionJtiRevoked(jti: string): Promise<boolean> {
     .eq("token_jti", jti)
     .maybeSingle();
   return Boolean(data);
+}
+
+export async function dbUpsertEmailLog(log: ServerEmailLog): Promise<boolean> {
+  const sb = getServiceSupabase();
+  if (!sb) return false;
+  const { error } = await sb.from("email_logs").upsert(
+    {
+      id: log.id,
+      provider: log.provider,
+      provider_message_id: log.providerMessageId ?? null,
+      to_email: log.to,
+      to_name: log.toName ?? null,
+      from_email: log.from,
+      reply_to: log.replyTo,
+      subject: log.subject,
+      html: log.html,
+      template_id: log.templateId ?? null,
+      template_name: log.templateName ?? null,
+      category: log.category,
+      status: log.status,
+      failure_reason: log.failureReason ?? null,
+      idempotency_key: log.idempotencyKey ?? null,
+      is_test: Boolean(log.isTest),
+      events: log.events,
+      created_at: log.createdAt,
+      delivered_at: log.deliveredAt ?? null,
+    },
+    { onConflict: "id" },
+  );
+  return !error;
+}
+
+export async function dbHasEmailIdempotencyKey(key: string): Promise<boolean> {
+  const sb = getServiceSupabase();
+  if (!sb) return false;
+  const { data } = await sb
+    .from("email_logs")
+    .select("id")
+    .eq("idempotency_key", key)
+    .maybeSingle();
+  return Boolean(data);
+}
+
+export async function dbUpsertSellerApplication(app: ServerSellerApplication): Promise<boolean> {
+  const sb = getServiceSupabase();
+  if (!sb) return false;
+  const { error } = await sb.from("seller_applications").upsert(
+    {
+      id: app.id,
+      user_id: app.userId,
+      application_number: app.applicationNumber,
+      status: app.status,
+      seller_type: app.sellerType,
+      country: app.country,
+      personal_details: app.personalDetails,
+      business_details: app.businessDetails,
+      store_details: app.storeDetails,
+      action_required_reason: app.actionRequiredReason ?? null,
+      rejection_reason: app.rejectionReason ?? null,
+      submitted_at: app.submittedAt ?? null,
+      created_at: app.createdAt,
+      updated_at: app.updatedAt,
+    },
+    { onConflict: "id" },
+  );
+  return !error;
+}
+
+export async function dbUpsertCategory(cat: ServerCategory): Promise<boolean> {
+  const sb = getServiceSupabase();
+  if (!sb) return false;
+  const { error } = await sb.from("categories").upsert(
+    {
+      id: cat.id,
+      name: cat.name,
+      slug: cat.slug,
+      gender: cat.gender,
+      description: cat.description,
+      is_active: cat.isActive,
+    },
+    { onConflict: "id" },
+  );
+  return !error;
+}
+
+export async function dbDeleteCategory(categoryId: string): Promise<boolean> {
+  const sb = getServiceSupabase();
+  if (!sb) return false;
+  const { error } = await sb.from("categories").delete().eq("id", categoryId);
+  return !error;
+}
+
+export async function dbUpsertStaffMember(member: ServerStaffMember): Promise<boolean> {
+  const sb = getServiceSupabase();
+  if (!sb) return false;
+  const { error } = await sb.from("staff_members").upsert(
+    {
+      id: member.id,
+      full_name: member.fullName,
+      email: member.email,
+      role: member.role,
+      department: member.department,
+      status: member.status,
+      permissions: member.permissions,
+      created_at: member.createdAt,
+      last_active: member.lastActive,
+    },
+    { onConflict: "id" },
+  );
+  return !error;
+}
+
+export async function dbUpsertPasswordResetToken(
+  token: string,
+  userId: string,
+  email: string,
+  expiresAtIso: string,
+): Promise<boolean> {
+  const sb = getServiceSupabase();
+  if (!sb) return false;
+  const { error } = await sb.from("password_reset_tokens").upsert(
+    {
+      token,
+      user_id: userId,
+      email,
+      expires_at: expiresAtIso,
+    },
+    { onConflict: "token" },
+  );
+  return !error;
+}
+
+export async function dbConsumePasswordResetToken(
+  token: string,
+): Promise<{ userId: string; email: string; expiresAt: string } | null> {
+  const sb = getServiceSupabase();
+  if (!sb) return null;
+  const { data } = await sb
+    .from("password_reset_tokens")
+    .select("user_id, email, expires_at")
+    .eq("token", token)
+    .maybeSingle();
+  if (!data) return null;
+  await sb.from("password_reset_tokens").delete().eq("token", token);
+  return {
+    userId: data.user_id,
+    email: data.email,
+    expiresAt: data.expires_at,
+  };
 }
