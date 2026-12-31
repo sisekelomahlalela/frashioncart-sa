@@ -456,14 +456,14 @@ function CartPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid gap-12 lg:grid-cols-3">
-            <div className="lg:col-span-2 divide-y divide-border border-y border-border">
+          <div className="grid gap-10 lg:gap-12 lg:grid-cols-3">
+            <div className="lg:col-span-2 min-w-0 divide-y divide-border border-y border-border">
               {detailed.map(({ lineId, product, qty, size, color, unitPrice }) => (
-                <div key={lineId} className="flex gap-5 py-6">
+                <div key={lineId} className="flex gap-3.5 sm:gap-5 py-6">
                   <Link
                     to="/product/$id"
                     params={{ id: product.id }}
-                    className="block w-24 md:w-32 shrink-0 bg-muted overflow-hidden relative group"
+                    className="block w-20 sm:w-24 md:w-32 shrink-0 bg-muted overflow-hidden relative group"
                   >
                     <img
                       src={product.image}
@@ -472,12 +472,12 @@ function CartPage() {
                     />
                   </Link>
                   <div className="flex-1 flex flex-col min-w-0">
-                    <div className="flex justify-between gap-4">
+                    <div className="flex justify-between items-start gap-2 sm:gap-4">
                       <div className="min-w-0">
                         <Link
                           to="/brand/$slug"
                           params={{ slug: product.brandSlug }}
-                          className="eyebrow mb-1 text-primary hover:text-primary/70 transition-colors"
+                          className="eyebrow mb-1 block truncate text-primary hover:text-primary/70 transition-colors"
                         >
                           {product.brand}
                         </Link>
@@ -513,13 +513,13 @@ function CartPage() {
                       <button
                         onClick={() => remove(lineId)}
                         aria-label="Remove from bag"
-                        className="text-muted-foreground hover:text-foreground transition-colors p-1"
+                        className="shrink-0 text-muted-foreground hover:text-foreground transition-colors p-1"
                       >
                         <X className="h-4 w-4" />
                       </button>
                     </div>
                     <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-3 sm:gap-4">
                         <div className="flex items-center border border-border bg-background">
                           <button
                             onClick={() => setQty(lineId, qty - 1)}
@@ -553,7 +553,7 @@ function CartPage() {
               ))}
             </div>
 
-            <aside className="lg:pl-8">
+            <aside className="lg:pl-8 min-w-0">
               <div className="border border-border p-6 md:p-8 sticky top-24 bg-card">
                 <div className="eyebrow mb-5">Order summary</div>
                 <div className="space-y-3.5 text-sm">

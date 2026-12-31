@@ -142,41 +142,28 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     void fetch("/api/products", { headers: { Accept: "application/json" } })
       .then(async (res) => {
         if (!res.ok) return;
-        const data = (await res.json().catch(() => ({}))) as { products?: StoredProduct[] };
-        const remote = data.products;
-        if (!remote || remote.length === 0) return;
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          products?: StoredProduct[];
+        };
+        if (!data.ok || !Array.isArray(data.products)) return;
         const currentDeleted = getDeletedProductIds();
-        const cleanRemote = remote.filter(
+        const cleanRemote = data.products.filter(
           (p) =>
             p &&
             !currentDeleted.has(String(p.id)) &&
             !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
             !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase()),
         );
-        if (cleanRemote.length === 0) return;
-        setUserProducts((prev) => {
-          const map = new Map<string, StoredProduct>();
-          for (const p of cleanRemote) {
-            map.set(p.id, p);
-          }
-          for (const p of prev) {
-            if (!currentDeleted.has(String(p.id)) && !map.has(p.id)) {
-              map.set(p.id, p);
-            }
-          }
-          const merged = Array.from(map.values()).filter(
-            (p) => !currentDeleted.has(String(p.id)),
-          );
-          try {
-            localStorage.setItem(KEY, JSON.stringify(merged));
-          } catch {}
-          return merged;
-        });
+        setUserProducts(cleanRemote);
+        try {
+          localStorage.setItem(KEY, JSON.stringify(cleanRemote));
+        } catch {}
       })
       .catch(() => undefined);
 
     void fetchRemoteProducts().then((remote) => {
-      if (remote && remote.length > 0) {
+      if (remote !== null) {
         const currentDeleted = getDeletedProductIds();
         const cleanRemote = remote.filter(
           (p) =>
@@ -185,24 +172,12 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
             !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
             !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase())
         );
-        setUserProducts((prev) => {
-          const map = new Map<string, StoredProduct>();
-          for (const p of cleanRemote) {
-            map.set(p.id, p as StoredProduct);
-          }
-          for (const p of prev) {
-            if (!currentDeleted.has(String(p.id)) && !map.has(p.id)) {
-              map.set(p.id, p);
-            }
-          }
-          const merged = Array.from(map.values()).filter(
-            (p) => !currentDeleted.has(String(p.id))
-          );
+        if (cleanRemote.length > 0) {
+          setUserProducts(cleanRemote as StoredProduct[]);
           try {
-            localStorage.setItem(KEY, JSON.stringify(merged));
+            localStorage.setItem(KEY, JSON.stringify(cleanRemote));
           } catch {}
-          return merged;
-        });
+        }
       }
     });
     const handleGovernanceSync = () => setGovernanceRevision((v) => v + 1);
