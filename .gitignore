@@ -20,6 +20,11 @@ dist-ssr
 .env.local.*
 !.env.example
 *.local
+playwright-report/
+test-results/
+backups/
+*.auth.enc
+*.backup.key
 
 # Wrangler / Cloudflare
 .wrangler/

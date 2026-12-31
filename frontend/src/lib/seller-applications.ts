@@ -232,7 +232,23 @@ export async function saveSellerDraft(draft: SellerApplicationDraft) {
   applications[profileId] = application;
   saveApplications(applications);
 
-  // Sync draft to Supabase if configured
+  // Sync draft to authoritative server API & Supabase if configured
+  if (typeof window !== "undefined") {
+    void fetch("/api/seller-applications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: application.id,
+        applicationNumber: application.application_number,
+        sellerType: application.seller_type,
+        country: application.country,
+        status: "draft",
+        personalDetails: application.personal_details,
+        businessDetails: application.business_details,
+        storeDetails: application.store_details,
+      }),
+    }).catch(() => undefined);
+  }
   void upsertRemoteSellerApplication(application);
 
   return id;
@@ -354,7 +370,23 @@ export async function submitSellerApplication(applicationId: string) {
   applications[profileId] = updated;
   saveApplications(applications);
 
-  // Sync to Supabase cloud
+  // Sync submitted dossier to authoritative server API & Supabase cloud
+  if (typeof window !== "undefined") {
+    void fetch("/api/seller-applications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: updated.id,
+        applicationNumber: updated.application_number,
+        sellerType: updated.seller_type,
+        country: updated.country,
+        status: "submitted",
+        personalDetails: updated.personal_details,
+        businessDetails: updated.business_details,
+        storeDetails: updated.store_details,
+      }),
+    }).catch(() => undefined);
+  }
   void upsertRemoteSellerApplication(updated);
 
   // Dispatch events for live updates across components / tabs

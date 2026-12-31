@@ -3,15 +3,11 @@ import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 import { useAuth } from "@/lib/auth-store";
 import { useOrders } from "@/lib/orders-store";
+import { useMessaging } from "@/lib/messaging-store";
 import {
-  HelpCircle,
   Mail,
   MessageSquare,
-  Phone,
   Clock,
-  Truck,
-  RotateCcw,
-  ShieldCheck,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -49,7 +45,18 @@ const FAQS = [
 function HelpPage() {
   const { user } = useAuth();
   const { orders } = useOrders();
+  const {
+    myTickets,
+    createSupportTicket,
+    replyToSupportTicket,
+    myThreads,
+    sendDirectMessage,
+    markThreadRead,
+  } = useMessaging();
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [activeReplyId, setActiveReplyId] = useState<string | null>(null);
+  const [ticketReplyText, setTicketReplyText] = useState("");
+  const [threadReplyMap, setThreadReplyMap] = useState<Record<string, string>>({});
 
   const [subject, setSubject] = useState("Order Inquiry");
   const [selectedOrderId, setSelectedOrderId] = useState("");
@@ -59,17 +66,38 @@ function HelpPage() {
 
   const userOrders = user ? orders.filter((o) => o.customerId === user.id) : [];
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
 
     setSending(true);
-    setTimeout(() => {
-      setSending(false);
-      setFeedback("Thank you. Your message has been routed to the FrashionCart Concierge team (Ticket #FC-SUP-" + Math.floor(10000 + Math.random() * 90000) + "). An advisor will reply to your registered email within 2-4 business hours.");
+    const category =
+      subject === "Order Inquiry"
+        ? "order"
+        : subject === "Return / Exchange"
+          ? "return"
+          : subject === "Payment / Invoice"
+            ? "payment"
+            : subject === "Designer / Seller Inquiry"
+              ? "seller_inquiry"
+              : "general";
+
+    const res = await createSupportTicket({
+      subject,
+      category,
+      orderNumber: selectedOrderId || undefined,
+      message,
+    });
+    setSending(false);
+    if (res.ok) {
+      setFeedback(
+        `Support ticket ${res.ticket.ticketNumber} created and routed to our Admin Support Queue. You can track replies below.`,
+      );
       setMessage("");
       setSelectedOrderId("");
-    }, 600);
+    } else {
+      setFeedback(res.error);
+    }
   };
 
   return (
@@ -174,6 +202,157 @@ function HelpPage() {
               {sending ? "Transmitting…" : "Send Message to Concierge"}
             </button>
           </form>
+        </section>
+
+        {/* My Support Tickets */}
+        <section className="space-y-4">
+          <div className="eyebrow border-b border-border pb-2">
+            My Support Tickets ({myTickets.length})
+          </div>
+          {myTickets.length === 0 ? (
+            <div className="border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+              You have no support tickets yet.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {myTickets.map((tkt) => (
+                <div key={tkt.id} className="border border-border bg-card p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                    <div>
+                      <span className="font-mono text-xs text-primary mr-2">
+                        {tkt.ticketNumber}
+                      </span>
+                      <span className="font-medium text-sm">{tkt.subject}</span>
+                    </div>
+                    <span className="text-[10px] uppercase tracking-widest border border-border px-2 py-0.5">
+                      {tkt.status}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {tkt.messages.map((m) => (
+                      <div key={m.id} className="text-xs border-l-2 border-primary/40 pl-3 py-1">
+                        <div className="text-[10px] text-muted-foreground uppercase">
+                          {m.senderName} ({m.sender}) ·{" "}
+                          {new Date(m.timestamp).toLocaleString("en-ZA")}
+                        </div>
+                        <p className="mt-0.5">{m.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                  {activeReplyId === tkt.id ? (
+                    <div className="flex gap-2 pt-2">
+                      <input
+                        type="text"
+                        value={ticketReplyText}
+                        onChange={(e) => setTicketReplyText(e.target.value)}
+                        placeholder="Add follow-up note..."
+                        className="flex-1 border border-border bg-transparent px-3 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          replyToSupportTicket(tkt.id, ticketReplyText);
+                          setTicketReplyText("");
+                          setActiveReplyId(null);
+                        }}
+                        className="bg-foreground text-background px-4 py-1.5 text-xs uppercase tracking-widest"
+                      >
+                        Send
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActiveReplyId(tkt.id)}
+                      className="text-xs uppercase tracking-widest underline text-primary"
+                    >
+                      Reply to ticket
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Direct Seller Conversations */}
+        <section className="space-y-4">
+          <div className="eyebrow border-b border-border pb-2">
+            Seller Messages ({myThreads.length})
+          </div>
+          {myThreads.length === 0 ? (
+            <div className="border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+              No direct messages with sellers yet. Ask a question from any product or order page.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {myThreads.map((th) => {
+                const hasUnread = th.messages.some(
+                  (m) => m.senderId !== user?.id && !m.readByBuyer,
+                );
+                return (
+                  <div
+                    key={th.id}
+                    onClick={() => hasUnread && markThreadRead(th.id)}
+                    className="border border-border bg-card p-5 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                      <div>
+                        <span className="font-medium text-sm">{th.sellerName}</span>
+                        <span className="text-xs text-muted-foreground ml-2">— {th.subject}</span>
+                      </div>
+                      {hasUnread && (
+                        <span className="text-[10px] uppercase tracking-widest bg-amber-500/20 text-amber-600 px-2 py-0.5">
+                          New Reply
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-2">
+                      {th.messages.map((m) => (
+                        <div key={m.id} className="text-xs border-l-2 border-border pl-3 py-1">
+                          <div className="text-[10px] text-muted-foreground uppercase">
+                            {m.senderName} ({m.senderRole}) ·{" "}
+                            {new Date(m.createdAt).toLocaleString("en-ZA")}
+                          </div>
+                          <p className="mt-0.5">{m.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={threadReplyMap[th.id] || ""}
+                        onChange={(e) =>
+                          setThreadReplyMap((prev) => ({ ...prev, [th.id]: e.target.value }))
+                        }
+                        placeholder="Message seller..."
+                        className="flex-1 border border-border bg-transparent px-3 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const text = (threadReplyMap[th.id] || "").trim();
+                          if (!text) return;
+                          await sendDirectMessage({
+                            threadId: th.id,
+                            sellerId: th.sellerId,
+                            sellerName: th.sellerName,
+                            subject: th.subject,
+                            body: text,
+                          });
+                          setThreadReplyMap((prev) => ({ ...prev, [th.id]: "" }));
+                          markThreadRead(th.id);
+                        }}
+                        className="bg-foreground text-background px-4 py-1.5 text-xs uppercase tracking-widest"
+                      >
+                        Send
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* Frequently Asked Questions */}

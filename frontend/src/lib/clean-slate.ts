@@ -116,7 +116,6 @@ const OFFICIAL_ADMIN_ACCOUNTS = [
     pendingSellerOnboarding: false,
     addresses: [],
     createdAt: "2026-01-01T00:00:00.000Z",
-    password: "FrashionCart@2026",
   },
   {
     id: "admin-finance",
@@ -146,7 +145,6 @@ const OFFICIAL_ADMIN_ACCOUNTS = [
     pendingSellerOnboarding: false,
     addresses: [],
     createdAt: "2026-01-01T00:00:00.000Z",
-    password: "Finance@2026",
   },
 ];
 

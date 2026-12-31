@@ -501,6 +501,88 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     updatedBy: "System",
     isSystem: true,
   },
+  {
+    id: "order_status_update",
+    name: "Order Status Update",
+    description: "Sent when an order progresses through confirmation or atelier processing.",
+    category: "order",
+    subject: "Order #{{orderNumber}} Status: {{orderStatus}}",
+    defaultBody: `
+<h1 style="font-family: 'Playfair Display', Georgia, serif; font-size: 24px; color: #ffffff; margin-top: 0; margin-bottom: 16px;">Order Status Updated</h1>
+<p>Dear {{customerName}},</p>
+<p>Your FrashionCart order <strong>#{{orderNumber}}</strong> has been updated to status <strong>{{orderStatus}}</strong>.</p>
+<div style="margin: 20px 0; padding: 16px; background-color: #1a1a1a; border: 1px solid #2e2e2e; border-radius: 4px; font-size: 13px; color: #b5b3ad;">
+  {{actionDetails}}
+</div>
+`,
+    variables: ["customerName", "orderNumber", "orderStatus", "actionDetails", "actionUrl"],
+    version: 1,
+    updatedAt: "2026-12-30T00:00:00.000Z",
+    updatedBy: "System",
+    isSystem: true,
+  },
+  {
+    id: "seller_product_moderation",
+    name: "Product Moderation Decision",
+    description: "Sent to a seller when an administrator approves, rejects, or suspends a listing.",
+    category: "seller",
+    subject: "Listing {{moderationStatus}}: {{productName}}",
+    defaultBody: `
+<h1 style="font-family: 'Playfair Display', Georgia, serif; font-size: 24px; color: #ffffff; margin-top: 0; margin-bottom: 16px;">Product Moderation Update</h1>
+<p>Dear {{applicantName}},</p>
+<p>Your marketplace listing <strong>{{productName}}</strong> under <strong>{{brandName}}</strong> has been marked <strong>{{moderationStatus}}</strong> by Marketplace Governance.</p>
+<div style="margin: 20px 0; padding: 16px; background-color: #1a1a1a; border-left: 3px solid #d4af37; font-size: 13px; color: #e2e0da;">
+  <strong>Review Notes:</strong> {{actionDetails}}
+</div>
+`,
+    variables: ["applicantName", "brandName", "productName", "moderationStatus", "actionDetails", "actionUrl"],
+    version: 1,
+    updatedAt: "2026-12-30T00:00:00.000Z",
+    updatedBy: "System",
+    isSystem: true,
+  },
+  {
+    id: "seller_suspended",
+    name: "Seller Account Status Notice",
+    description: "Sent to a seller when their storefront is suspended or reactivated.",
+    category: "seller",
+    subject: "Account Governance Notice: {{brandName}} ({{sellerStatus}})",
+    defaultBody: `
+<h1 style="font-family: 'Playfair Display', Georgia, serif; font-size: 24px; color: #ffffff; margin-top: 0; margin-bottom: 16px;">Storefront Governance Notice</h1>
+<p>Dear {{applicantName}},</p>
+<p>The FrashionCart seller account for <strong>{{brandName}}</strong> is now <strong>{{sellerStatus}}</strong> as of <strong>{{timestamp}}</strong>.</p>
+<div style="margin: 20px 0; padding: 16px; background-color: #241414; border: 1px solid #4a2323; border-radius: 4px; font-size: 13px; color: #f4c7c7;">
+  <strong>Details:</strong> {{actionDetails}}
+</div>
+<p>Contact <a href="mailto:frashioncart@frashioncart.com" style="color: #d4af37;">frashioncart@frashioncart.com</a> for compliance assistance.</p>
+`,
+    variables: ["applicantName", "brandName", "sellerStatus", "actionDetails", "timestamp", "actionUrl"],
+    version: 1,
+    updatedAt: "2026-12-30T00:00:00.000Z",
+    updatedBy: "System",
+    isSystem: true,
+  },
+  {
+    id: "admin_security_alert",
+    name: "Admin Alert: Security & System Event",
+    description: "Sent to marketplace administrators on repeated login failures, suspensions, or system errors.",
+    category: "admin",
+    subject: "Security Alert: {{eventTitle}}",
+    defaultBody: `
+<h1 style="font-family: 'Playfair Display', Georgia, serif; font-size: 24px; color: #ffffff; margin-top: 0; margin-bottom: 16px;">Administrator Security Alert</h1>
+<p>Operations &amp; Security Team,</p>
+<p>A critical security or system event occurred at <strong>{{timestamp}}</strong>:</p>
+<div style="margin: 20px 0; padding: 16px; background-color: #241414; border: 1px solid #592626; border-radius: 4px; color: #f2aaaa; font-size: 13px;">
+  <strong>Event:</strong> {{eventTitle}}<br>
+  <strong>Details:</strong> {{actionDetails}}
+</div>
+`,
+    variables: ["eventTitle", "actionDetails", "timestamp", "actionUrl"],
+    version: 1,
+    updatedAt: "2026-12-30T00:00:00.000Z",
+    updatedBy: "System",
+    isSystem: true,
+  },
 ];
 
 /**

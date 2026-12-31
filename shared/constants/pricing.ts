@@ -29,8 +29,35 @@ export function calculateVatBreakdown(amountInclusive: number) {
  */
 export function calculateShippingFee(subtotal: number, couponCode?: string): number {
   if (subtotal <= 0) return 0;
-  if (couponCode && couponCode.trim().toUpperCase() === "FREESHIP") return 0;
+  if (couponCode && couponCode.trim().toUpperCase() === "FREESHIP" && subtotal >= 1000) return 0;
   return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : FLAT_SHIPPING_FEE;
+}
+
+export function validateCouponCode(
+  subtotal: number,
+  couponCode?: string,
+): { valid: boolean; normalizedCode?: string; description?: string; error?: string } {
+  const code = (couponCode || "").trim().toUpperCase();
+  if (!code) return { valid: false, error: "Enter a promo code." };
+  if (code === PROMO_COUPON_CODE) {
+    return { valid: true, normalizedCode: code, description: "10% discount applied!" };
+  }
+  if (code === "FREESHIP") {
+    if (subtotal < 1000) {
+      return { valid: false, error: "FREESHIP requires a minimum subtotal of R1,000." };
+    }
+    return { valid: true, normalizedCode: code, description: "Complimentary delivery applied!" };
+  }
+  if (code === "LUXE200") {
+    if (subtotal < 1800) {
+      return { valid: false, error: "LUXE200 requires a minimum subtotal of R1,800." };
+    }
+    return { valid: true, normalizedCode: code, description: "R200 privilege discount applied!" };
+  }
+  return {
+    valid: false,
+    error: "Invalid code. Try 'WELCOME10', 'FREESHIP' (R1,000+), or 'LUXE200' (R1,800+).",
+  };
 }
 
 /**

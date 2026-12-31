@@ -13,6 +13,8 @@ import {
 import { useAuth } from "@/lib/auth-store";
 import { useProducts } from "@/lib/products-store";
 import { useOrders, type OrderStatus } from "@/lib/orders-store";
+import { useAdmin } from "@/lib/admin-store";
+import { useMessaging } from "@/lib/messaging-store";
 import { productSchema, toFieldErrors, type FieldErrors } from "@shared/validation";
 import { RequireRole } from "@/components/require-role";
 import {
@@ -30,6 +32,7 @@ import {
   AlertCircle,
   X,
   BookOpen,
+  MessageSquare,
 } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
 import { ImageUploadField } from "@/components/image-upload-field";
@@ -77,7 +80,7 @@ function SellerDashboardAccess() {
   );
 }
 
-type Tab = "overview" | "products" | "orders" | "stories" | "earnings" | "settings";
+type Tab = "overview" | "products" | "orders" | "messages" | "stories" | "earnings" | "settings";
 
 const PRESET_COLORS: ProductColor[] = [
   { name: "Black", hex: "#1a1614" },
@@ -108,10 +111,14 @@ function SellerDashboard() {
     cancelOrder,
     markCodPaymentCollected,
   } = useOrders();
+  const admin = useAdmin();
+  const { myThreads, sendDirectMessage, markThreadRead, unreadDirectCount } = useMessaging();
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("overview");
   const [showProductForm, setShowProductForm] = useState<boolean | null>(null);
   const [copied, setCopied] = useState(false);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState("");
 
   // Tracking modal state
   const [trackingModal, setTrackingModal] = useState<{
@@ -135,6 +142,15 @@ function SellerDashboard() {
   const products = byBrandOwner(user.id, user.brandName ?? undefined);
   const sellerOrders = getOrdersBySeller(user.id, user.brandName);
   const metrics = getSellerMetrics(user.id, user.brandName);
+  const sellerPayoutsList = admin.sellerPayouts.filter(
+    (p) =>
+      p.sellerId === user.id ||
+      (user.brandName && p.brandName.toLowerCase() === user.brandName.toLowerCase()),
+  );
+  const settledTotal = sellerPayoutsList
+    .filter((p) => p.status === "completed")
+    .reduce((sum, p) => sum + p.amount, 0);
+  const eligibleBalance = Math.max(0, metrics.netEarnings - settledTotal);
   const verified = user.sellerStatus === "approved";
   const statusLabel = user.sellerStatus?.replace("_", " ") ?? "pending";
 
@@ -182,6 +198,7 @@ function SellerDashboard() {
                 ["overview", LayoutGrid, "Overview"],
                 ["products", Package, "Products"],
                 ["orders", ShoppingBag, "Orders"],
+                ["messages", MessageSquare, unreadDirectCount > 0 ? `Messages (${unreadDirectCount})` : "Messages"],
                 ["stories", BookOpen, "Brand Stories"],
                 ["earnings", TrendingUp, "Earnings"],
                 ["settings", Settings, "Settings"],
@@ -446,9 +463,14 @@ function SellerDashboard() {
                                   </span>
                                   <select
                                     value={item.status}
-                                    disabled={order.status === "cancelled" || item.status === "cancelled"}
+                                    disabled={order.status === "cancelled" || order.status === "refunded" || item.status === "cancelled" || item.status === "refunded"}
                                     onChange={(e) => {
                                       const newSt = e.target.value as OrderStatus;
+                                      const unpaidOnline = order.paymentMethod !== "cod" && order.paymentStatus !== "paid";
+                                      if ((newSt === "shipped" || newSt === "delivered") && unpaidOnline) {
+                                        alert("Online payment has not cleared yet. Shipping is enabled after payment confirmation.");
+                                        return;
+                                      }
                                       if (newSt === "cancelled") {
                                         if (confirm(`Are you sure you want to cancel ${item.productName}? This will reconcile customer payment/refund and adjust earnings.`)) {
                                           handleUpdateStatus(order.id, item.id, "cancelled");
@@ -465,8 +487,8 @@ function SellerDashboard() {
                                   >
                                     <option value="confirmed" disabled={item.status === "delivered" || item.status === "cancelled"}>Confirmed</option>
                                     <option value="processing" disabled={item.status === "delivered" || item.status === "cancelled"}>Packed / Processing</option>
-                                    <option value="shipped" disabled={item.status === "delivered" || item.status === "cancelled"}>Shipped</option>
-                                    <option value="delivered" disabled={item.status === "cancelled"}>Delivered</option>
+                                    <option value="shipped" disabled={item.status === "delivered" || item.status === "cancelled" || (order.paymentMethod !== "cod" && order.paymentStatus !== "paid")}>Shipped</option>
+                                    <option value="delivered" disabled={item.status === "cancelled" || (order.paymentMethod !== "cod" && order.paymentStatus !== "paid")}>Delivered</option>
                                     <option value="cancelled" disabled={item.status === "delivered"}>Cancelled</option>
                                   </select>
                                 </div>
@@ -492,6 +514,128 @@ function SellerDashboard() {
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </>
+          )}
+
+          {tab === "messages" && (
+            <>
+              <div className="eyebrow mb-3">Buyer Communication</div>
+              <h1 className="font-display text-4xl mb-10">Customer Messages</h1>
+              {myThreads.length === 0 ? (
+                <div className="border border-dashed border-border p-12 text-center bg-card">
+                  <MessageSquare className="h-7 w-7 mx-auto text-muted-foreground mb-3" />
+                  <p className="text-sm text-muted-foreground">
+                    No customer inquiries yet. Shopper questions on your pieces or orders will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid gap-6 md:grid-cols-[280px_1fr]">
+                  <div className="border border-border bg-card divide-y divide-border">
+                    {myThreads.map((th) => {
+                      const active = (activeThreadId || myThreads[0]?.id) === th.id;
+                      const hasUnread = th.messages.some(
+                        (m) => m.senderId !== user.id && !m.readBySeller,
+                      );
+                      return (
+                        <button
+                          key={th.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveThreadId(th.id);
+                            markThreadRead(th.id);
+                          }}
+                          className={`w-full p-4 text-left transition ${
+                            active ? "bg-foreground text-background" : "hover:bg-secondary/50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-medium truncate">{th.buyerName}</span>
+                            {hasUnread && (
+                              <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
+                            )}
+                          </div>
+                          <div
+                            className={`text-[11px] truncate mt-1 ${
+                              active ? "text-background/70" : "text-muted-foreground"
+                            }`}
+                          >
+                            {th.subject}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(() => {
+                    const current = myThreads.find((t) => t.id === activeThreadId) || myThreads[0];
+                    if (!current) return null;
+                    return (
+                      <div className="border border-border bg-card p-6 flex flex-col justify-between gap-4">
+                        <div className="space-y-4">
+                          <div className="border-b border-border pb-3">
+                            <div className="eyebrow">
+                              {current.orderNumber
+                                ? `Order #${current.orderNumber}`
+                                : current.productTitle || "Product Enquiry"}
+                            </div>
+                            <h3 className="font-display text-xl mt-1">{current.subject}</h3>
+                            <p className="text-xs text-muted-foreground">
+                              Buyer: {current.buyerName}
+                            </p>
+                          </div>
+                          <div className="space-y-3 max-h-80 overflow-y-auto">
+                            {current.messages.map((msg) => (
+                              <div
+                                key={msg.id}
+                                className={`p-3 border text-xs ${
+                                  msg.senderRole === "seller"
+                                    ? "bg-primary/5 border-primary/20 ml-6"
+                                    : "bg-background border-border mr-6"
+                                }`}
+                              >
+                                <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
+                                  <span className="font-medium uppercase">{msg.senderName}</span>
+                                  <span>{new Date(msg.createdAt).toLocaleString("en-ZA")}</span>
+                                </div>
+                                <p>{msg.body}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (!replyDraft.trim()) return;
+                            await sendDirectMessage({
+                              threadId: current.id,
+                              sellerId: current.sellerId,
+                              sellerName: current.sellerName,
+                              subject: current.subject,
+                              body: replyDraft,
+                            });
+                            setReplyDraft("");
+                            markThreadRead(current.id);
+                          }}
+                          className="flex gap-2 border-t border-border pt-4"
+                        >
+                          <input
+                            type="text"
+                            value={replyDraft}
+                            onChange={(e) => setReplyDraft(e.target.value)}
+                            placeholder="Write your reply to the shopper..."
+                            className="flex-1 border border-border bg-transparent px-3 py-2 text-xs outline-none focus:border-foreground"
+                          />
+                          <button
+                            type="submit"
+                            className="bg-foreground text-background px-5 py-2 text-[11px] uppercase tracking-widest"
+                          >
+                            Reply
+                          </button>
+                        </form>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </>
@@ -525,14 +669,18 @@ function SellerDashboard() {
                 />
                 <StatCard
                   l="Eligible Payout Balance"
-                  v={formatZAR(metrics.netEarnings)}
-                  s="Status: Pending Settlement"
+                  v={formatZAR(eligibleBalance)}
+                  s={eligibleBalance > 0 ? "Status: Pending Settlement" : "Status: Up to Date"}
                   highlight
                 />
                 <StatCard
                   l="Settled Bank Transfers"
-                  v={formatZAR(0)}
-                  s="Status: None executed yet"
+                  v={formatZAR(settledTotal)}
+                  s={
+                    sellerPayoutsList.length > 0
+                      ? `${sellerPayoutsList.length} payout(s) processed`
+                      : "Status: None executed yet"
+                  }
                 />
               </div>
 
@@ -621,8 +769,26 @@ function SellerDashboard() {
                 brandName: user.brandName ?? "",
                 brandTagline: user.brandTagline ?? "",
                 brandLocation: user.brandLocation ?? "",
+                logoUrl: user.avatarUrl || undefined,
+                bankName: user.bankDetails?.bankName || "",
+                branchCode: user.bankDetails?.branchCode || "",
+                accountNumberMasked: user.bankDetails?.accountNumberMasked || "",
+                accountHolderName: user.bankDetails?.accountHolderName || "",
               }}
-              onSave={(v) => updateProfile(v)}
+              onSave={(v) =>
+                updateProfile({
+                  brandName: v.brandName,
+                  brandTagline: v.brandTagline,
+                  brandLocation: v.brandLocation,
+                  avatarUrl: v.logoUrl || null,
+                  bankDetails: {
+                    bankName: v.bankName || "",
+                    branchCode: v.branchCode || "",
+                    accountNumberMasked: v.accountNumberMasked || "",
+                    accountHolderName: v.accountHolderName || v.brandName,
+                  },
+                })
+              }
               onDeleteStorefront={async () => {
                 removeProductsByBrand(user.brandName ?? "", user.id);
                 await deleteSellerStorefront(user.id);
@@ -633,7 +799,7 @@ function SellerDashboard() {
         </main>
       </div>
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_oklch(0_0_0_/_0.06)] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_oklch(0_0_0_/_0.06)] backdrop-blur md:hidden"
         aria-label="Seller dashboard navigation"
       >
         {(
@@ -641,6 +807,7 @@ function SellerDashboard() {
             ["overview", LayoutGrid, "Dashboard"],
             ["products", Package, "Products"],
             ["orders", ShoppingBag, "Orders"],
+            ["messages", MessageSquare, "Messages"],
             ["stories", BookOpen, "Stories"],
             ["earnings", TrendingUp, "Earnings"],
             ["settings", Settings, "Settings"],
@@ -1193,13 +1360,25 @@ function ProductsTab({
               <input
                 defaultValue={String(p.price)}
                 type="number"
-                onBlur={(e) => onUpdate(p.id, { price: parseFloat(e.target.value) || p.price })}
+                min="1"
+                onBlur={(e) => {
+                  const nextPrice = parseFloat(e.target.value);
+                  if (Number.isFinite(nextPrice) && nextPrice > 0) {
+                    onUpdate(p.id, { price: nextPrice });
+                  }
+                }}
                 className="border-b border-border bg-transparent py-1 text-sm outline-none focus:border-foreground"
               />
               <input
                 defaultValue={String(p.stock)}
                 type="number"
-                onBlur={(e) => onUpdate(p.id, { stock: parseInt(e.target.value, 10) || 0 })}
+                min="0"
+                onBlur={(e) => {
+                  const nextStock = parseInt(e.target.value, 10);
+                  if (Number.isFinite(nextStock) && nextStock >= 0) {
+                    onUpdate(p.id, { stock: nextStock });
+                  }
+                }}
                 className="border-b border-border bg-transparent py-1 text-sm outline-none focus:border-foreground w-16"
               />
               <div className="text-xs text-muted-foreground">
@@ -1231,8 +1410,28 @@ function SettingsTab({
   onSave,
   onDeleteStorefront,
 }: {
-  initial: { brandName: string; brandTagline: string; brandLocation: string; logoUrl?: string; bannerUrl?: string };
-  onSave: (v: { brandName: string; brandTagline: string; brandLocation: string; logoUrl?: string; bannerUrl?: string }) => void;
+  initial: {
+    brandName: string;
+    brandTagline: string;
+    brandLocation: string;
+    logoUrl?: string;
+    bannerUrl?: string;
+    bankName?: string;
+    branchCode?: string;
+    accountNumberMasked?: string;
+    accountHolderName?: string;
+  };
+  onSave: (v: {
+    brandName: string;
+    brandTagline: string;
+    brandLocation: string;
+    logoUrl?: string;
+    bannerUrl?: string;
+    bankName?: string;
+    branchCode?: string;
+    accountNumberMasked?: string;
+    accountHolderName?: string;
+  }) => void;
   onDeleteStorefront?: () => Promise<void>;
 }) {
   const [v, setV] = useState(initial);
@@ -1290,14 +1489,31 @@ function SettingsTab({
         <div className="border-t border-border pt-4">
           <div className="eyebrow mb-3">Banking & Payout Details (South Africa)</div>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Bank Name" defaultValue="First National Bank (FNB)" />
-            <Field label="Branch Code" defaultValue="250655" />
-          </div>
-          <div className="mt-3">
             <Field
-              label="Account Number (Masked for Privacy)"
-              defaultValue="•••• •••• 9281"
-              readOnly
+              label="Bank Name"
+              value={v.bankName || ""}
+              onChange={(e) => setV({ ...v, bankName: e.target.value })}
+              placeholder="e.g. First National Bank (FNB)"
+            />
+            <Field
+              label="Branch Code"
+              value={v.branchCode || ""}
+              onChange={(e) => setV({ ...v, branchCode: e.target.value })}
+              placeholder="e.g. 250655"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4 mt-3">
+            <Field
+              label="Account Holder"
+              value={v.accountHolderName || ""}
+              onChange={(e) => setV({ ...v, accountHolderName: e.target.value })}
+              placeholder="Business or owner name"
+            />
+            <Field
+              label="Account Number (Masked)"
+              value={v.accountNumberMasked || ""}
+              onChange={(e) => setV({ ...v, accountNumberMasked: e.target.value })}
+              placeholder="e.g. ••••••9281"
             />
           </div>
         </div>

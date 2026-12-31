@@ -18,6 +18,7 @@ import { ThemeProvider } from "@/lib/theme-store";
 import { OrdersProvider } from "@/lib/orders-store";
 import { AdminProvider } from "@/lib/admin-store";
 import { EmailCentreProvider } from "@/lib/email-store";
+import { MessagingProvider } from "@/lib/messaging-store";
 import { BrandStoriesProvider } from "@/lib/brand-stories-store";
 import { autoExecuteCleanSlateMigration } from "@/lib/clean-slate";
 import { isMaintenanceModeEnabled } from "@/lib/maintenance";
@@ -341,9 +342,11 @@ function RootComponent() {
                 <CartProvider>
                   <OrdersProvider>
                     <AdminProvider>
-                      <BrandStoriesProvider>
-                        <Outlet />
-                      </BrandStoriesProvider>
+                      <MessagingProvider>
+                        <BrandStoriesProvider>
+                          <Outlet />
+                        </BrandStoriesProvider>
+                      </MessagingProvider>
                     </AdminProvider>
                   </OrdersProvider>
                 </CartProvider>

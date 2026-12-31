@@ -69,8 +69,10 @@ export type EmailTemplateDefinition = {
   isSystem?: boolean;
 };
 
+export type EmailProviderName = "GoogleWorkspace" | "Resend" | "Hostinger";
+
 export type EmailSettingsDiagnostic = {
-  provider: "Hostinger" | "Resend";
+  provider: EmailProviderName;
   sendingDomain: string;
   senderEmail: string;
   replyToEmail: string;
@@ -80,6 +82,9 @@ export type EmailSettingsDiagnostic = {
   lastTestedAt?: string;
   lastSuccessfulSend?: string;
   lastError?: string;
+  googleWorkspaceSmtpHost?: string;
+  googleWorkspaceSmtpPort?: number;
+  googleWorkspaceWebmailUrl?: string;
   hostingerSmtpHost?: string;
   hostingerSmtpPort?: number;
   hostingerImapHost?: string;

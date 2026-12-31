@@ -7,9 +7,10 @@ import { categoriesForProduct, formatZAR, priceAfterDiscount, PRODUCTS } from "@
 import { useProducts } from "@/lib/products-store";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
-import { Heart, RotateCcw, Shield, Check, Star, ChevronLeft, Truck } from "lucide-react";
+import { Heart, RotateCcw, Shield, Check, Star, ChevronLeft, Truck, MessageSquare } from "lucide-react";
 import { getProductReviews, submitProductReview, type ProductReview } from "@/lib/reviews";
 import { useAuth } from "@/lib/auth-store";
+import { useMessaging } from "@/lib/messaging-store";
 
 export const Route = createFileRoute("/product/$id")({
   head: ({ params }) => {
@@ -63,6 +64,7 @@ function ProductDetail() {
   const { add } = useCart();
   const { has, toggle } = useWishlist();
   const { user } = useAuth();
+  const { sendDirectMessage } = useMessaging();
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewBody, setReviewBody] = useState("");
@@ -72,15 +74,23 @@ function ProductDetail() {
   const [pending, setPending] = useState(false);
   const [added, setAdded] = useState(false);
   const [sizeErr, setSizeErr] = useState(false);
+  const [msgModalOpen, setMsgModalOpen] = useState(false);
+  const [msgBody, setMsgBody] = useState("");
+  const [msgStatus, setMsgStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (!product) {
       setReviews([]);
       return;
     }
-    void getProductReviews(product.id)
-      .then(setReviews)
-      .catch(() => setReviews([]));
+    const refresh = () => {
+      void getProductReviews(product.id)
+        .then(setReviews)
+        .catch(() => setReviews([]));
+    };
+    refresh();
+    window.addEventListener("frashioncart.reviews-updated", refresh);
+    return () => window.removeEventListener("frashioncart.reviews-updated", refresh);
   }, [product]);
 
   useEffect(() => {
@@ -436,7 +446,85 @@ function ProductDetail() {
               >
                 <Heart className={`h-4 w-4 ${wished ? "fill-primary" : ""}`} />
               </button>
+              <button
+                type="button"
+                aria-label="Message seller"
+                onClick={() => {
+                  setMsgStatus(null);
+                  setMsgModalOpen((v) => !v);
+                }}
+                className="border border-border px-4 py-4 text-xs uppercase tracking-widest hover:border-foreground/50 flex items-center gap-1.5"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span className="hidden sm:inline">Ask Seller</span>
+              </button>
             </div>
+
+            {msgModalOpen && (
+              <div className="mt-4 border border-border bg-secondary/20 p-4 space-y-3">
+                <div className="text-xs font-medium uppercase tracking-widest">
+                  Message {product.brand}
+                </div>
+                {!user ? (
+                  <p className="text-xs text-muted-foreground">
+                    Please{" "}
+                    <Link to="/login" className="underline text-foreground">
+                      sign in
+                    </Link>{" "}
+                    to message the seller about sizing, fabric, or custom lead times.
+                  </p>
+                ) : (
+                  <>
+                    <textarea
+                      rows={3}
+                      value={msgBody}
+                      onChange={(e) => setMsgBody(e.target.value)}
+                      placeholder={`Ask ${product.brand} about "${product.name}"...`}
+                      className="field-input w-full"
+                    />
+                    {msgStatus && <p className="text-xs text-primary">{msgStatus}</p>}
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setMsgModalOpen(false)}
+                        className="border border-border px-3 py-1.5 text-xs uppercase tracking-widest"
+                      >
+                        Close
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const sellerId =
+                            (product as typeof product & { ownerId?: string }).ownerId ||
+                            product.brandSlug ||
+                            product.brand;
+                          const r = await sendDirectMessage({
+                            sellerId,
+                            sellerName: product.brand,
+                            brandSlug: product.brandSlug,
+                            productId: product.id,
+                            productTitle: product.name,
+                            subject: `Question on ${product.name}`,
+                            body: msgBody,
+                          });
+                          if (r.ok) {
+                            setMsgBody("");
+                            setMsgStatus(
+                              "Message sent! View replies in Account -> Support & Messages.",
+                            );
+                          } else {
+                            setMsgStatus(r.error);
+                          }
+                        }}
+                        className="btn-primary px-4 py-1.5 text-xs"
+                      >
+                        Send Message
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Trust signals */}
             <div className="mt-8 grid grid-cols-1 gap-3 border border-border bg-secondary/30 p-4 sm:grid-cols-3">

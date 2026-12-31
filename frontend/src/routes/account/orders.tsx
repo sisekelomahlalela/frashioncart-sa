@@ -3,6 +3,7 @@ import { AccountLayout } from "@/components/account-layout";
 import { RequireRole } from "@/components/require-role";
 import { useOrders, type Order } from "@/lib/orders-store";
 import { useAuth } from "@/lib/auth-store";
+import { useMessaging } from "@/lib/messaging-store";
 import { formatZAR } from "@/lib/mock-data";
 import {
   Package,
@@ -14,6 +15,7 @@ import {
   ExternalLink,
   RotateCcw,
   ShoppingBag,
+  MessageSquare,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -29,11 +31,15 @@ export const Route = createFileRoute("/account/orders")({
 function CustomerOrdersPage() {
   const { user } = useAuth();
   const { getOrdersByCustomer, cancelOrder } = useOrders();
+  const { sendDirectMessage } = useMessaging();
   const customerOrders = user ? getOrdersByCustomer(user.id) : [];
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelModalOrder, setCancelModalOrder] = useState<any | null>(null);
+  const [contactOrder, setContactOrder] = useState<Order | null>(null);
+  const [contactBody, setContactBody] = useState("");
+  const [contactNotice, setContactNotice] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(
     customerOrders[0]?.id || null,
   );
@@ -282,6 +288,17 @@ function CustomerOrdersPage() {
                           >
                             <RotateCcw className="h-3 w-3" /> Return or Exchange Items
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setContactOrder(order);
+                              setContactBody("");
+                              setContactNotice(null);
+                            }}
+                            className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-primary hover:opacity-80 underline underline-offset-4"
+                          >
+                            <MessageSquare className="h-3 w-3" /> Contact Seller
+                          </button>
                           {order.status !== "delivered" && order.status !== "cancelled" && order.status !== "shipped" && (
                             <button
                               type="button"
@@ -308,6 +325,59 @@ function CustomerOrdersPage() {
               );
             })
           )}
+        </div>
+      )}
+
+      {/* Contact Seller Modal */}
+      {contactOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-xl space-y-4">
+            <h3 className="font-display text-lg text-foreground">
+              Message {contactOrder.items[0]?.brandName || "Seller"} — Order #{contactOrder.orderNumber}
+            </h3>
+            <textarea
+              rows={4}
+              value={contactBody}
+              onChange={(e) => setContactBody(e.target.value)}
+              placeholder="Write your question about delivery, sizing, or packaging..."
+              className="w-full border border-border bg-background p-2.5 text-xs text-foreground outline-none focus:border-foreground"
+            />
+            {contactNotice && <p className="text-xs text-primary">{contactNotice}</p>}
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setContactOrder(null)}
+                className="border border-border px-4 py-2 text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const first = contactOrder.items[0];
+                  if (!first) return;
+                  const res = await sendDirectMessage({
+                    sellerId: first.sellerId,
+                    sellerName: first.brandName,
+                    brandSlug: first.brandSlug,
+                    orderId: contactOrder.id,
+                    orderNumber: contactOrder.orderNumber,
+                    subject: `Order #${contactOrder.orderNumber} enquiry`,
+                    body: contactBody,
+                  });
+                  if (res.ok) {
+                    setContactBody("");
+                    setContactNotice("Message delivered to seller dashboard & Messages inbox.");
+                  } else {
+                    setContactNotice(res.error);
+                  }
+                }}
+                className="bg-foreground text-background px-4 py-2 text-xs uppercase tracking-wider font-semibold"
+              >
+                Send Message
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

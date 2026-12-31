@@ -6,6 +6,7 @@ export type SmtpConnectionOptions = {
   host: string;
   port: number;
   secure: boolean;
+  requireTls?: boolean;
   user: string;
   password: string;
   timeoutMs?: number;
@@ -100,9 +101,12 @@ class SmtpClient {
   private pendingResolve: ((res: SmtpResponse) => void) | null = null;
   private pendingReject: ((err: Error) => void) | null = null;
   private closed = false;
+  private isEncrypted = false;
+  public capabilities = "";
 
-  private constructor(socket: net.Socket | tls.TLSSocket) {
+  private constructor(socket: net.Socket | tls.TLSSocket, isEncrypted = false) {
     this.socket = socket;
+    this.isEncrypted = isEncrypted;
     this.attachListeners(socket);
   }
 
@@ -178,66 +182,136 @@ class SmtpClient {
 
   static async connect(opts: SmtpConnectionOptions): Promise<SmtpClient> {
     const timeoutMs = opts.timeoutMs ?? 12000;
-    const socket = await new Promise<net.Socket | tls.TLSSocket>((resolve, reject) => {
-      const onError = (err: Error) => reject(err);
-      const sock = opts.secure
-        ? tls.connect(
-            { host: opts.host, port: opts.port, servername: opts.host, timeout: timeoutMs },
-            () => {
-              sock.off("error", onError);
-              resolve(sock);
-            },
-          )
-        : net.connect({ host: opts.host, port: opts.port, timeout: timeoutMs }, () => {
-            sock.off("error", onError);
-            resolve(sock);
-          });
-      sock.setTimeout(timeoutMs);
+    const requireTls = opts.requireTls ?? true;
+    const sock = opts.secure
+      ? tls.connect({
+          host: opts.host,
+          port: opts.port,
+          servername: opts.host,
+          rejectUnauthorized: true,
+          timeout: timeoutMs,
+        })
+      : net.connect({ host: opts.host, port: opts.port, timeout: timeoutMs });
+    sock.setTimeout(timeoutMs);
+
+    // Attach listeners synchronously before handshake completes so initial 220 bytes are never missed
+    const client = new SmtpClient(sock, opts.secure);
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const onError = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        sock.off("timeout", onTimeout);
+        reject(err);
+      };
+      const onTimeout = () => {
+        if (settled) return;
+        settled = true;
+        sock.off("error", onError);
+        sock.destroy();
+        reject(new Error("SMTP connection timed out."));
+      };
+      const readyEvent = opts.secure ? "secureConnect" : "connect";
+      sock.once(readyEvent, () => {
+        if (settled) return;
+        settled = true;
+        sock.off("error", onError);
+        sock.off("timeout", onTimeout);
+        resolve();
+      });
       sock.once("error", onError);
+      sock.once("timeout", onTimeout);
     });
 
-    const client = new SmtpClient(socket);
     const greeting = await client.readResponse();
     if (greeting.code !== 220) {
       client.close();
       throw new Error(`Unexpected SMTP greeting (${greeting.code}): ${greeting.lines.join(" ")}`);
     }
 
-    const ehlo = await client.command(`EHLO frashioncart.local`, [250]);
+    let ehlo = await client.command(`EHLO frashioncart.com`, [250]);
 
-    if (!opts.secure && ehlo.lines.some((l) => l.toUpperCase().includes("STARTTLS"))) {
-      await client.command("STARTTLS", [220]);
-      const upgraded = await new Promise<tls.TLSSocket>((resolve, reject) => {
-        const tlsSock = tls.connect(
-          {
-            socket: client.socket as net.Socket,
-            host: opts.host,
-            servername: opts.host,
-            timeout: timeoutMs,
-          },
-          () => resolve(tlsSock),
-        );
-        tlsSock.once("error", reject);
-      });
-      client.socket.removeAllListeners();
-      client.socket = upgraded;
-      client.buffer = "";
-      client.attachListeners(upgraded);
-      await client.command(`EHLO frashioncart.local`, [250]);
+    if (!opts.secure) {
+      const supportsStartTls = ehlo.lines.some((l) => l.toUpperCase().includes("STARTTLS"));
+      if (!supportsStartTls) {
+        if (requireTls) {
+          client.close();
+          throw new Error(
+            "SMTP server does not advertise required STARTTLS encryption; aborting to prevent credential downgrade.",
+          );
+        }
+      } else {
+        await client.command("STARTTLS", [220]);
+        // Detach plaintext listeners before TLS upgrade so pre-upgrade events cannot race
+        client.socket.removeAllListeners();
+        const upgraded = await new Promise<tls.TLSSocket>((resolve, reject) => {
+          let settled = false;
+          const tlsSock = tls.connect(
+            {
+              socket: client.socket as net.Socket,
+              host: opts.host,
+              servername: opts.host,
+              rejectUnauthorized: true,
+              timeout: timeoutMs,
+            },
+            () => {
+              if (settled) return;
+              settled = true;
+              tlsSock.off("error", onUpgradeError);
+              tlsSock.off("timeout", onUpgradeTimeout);
+              resolve(tlsSock);
+            },
+          );
+          const onUpgradeError = (err: Error) => {
+            if (settled) return;
+            settled = true;
+            tlsSock.destroy();
+            reject(err);
+          };
+          const onUpgradeTimeout = () => {
+            if (settled) return;
+            settled = true;
+            tlsSock.destroy();
+            reject(new Error("SMTP STARTTLS handshake timed out."));
+          };
+          tlsSock.once("error", onUpgradeError);
+          tlsSock.once("timeout", onUpgradeTimeout);
+          tlsSock.setTimeout(timeoutMs);
+        });
+        client.socket = upgraded;
+        client.isEncrypted = true;
+        client.buffer = "";
+        client.attachListeners(upgraded);
+        ehlo = await client.command(`EHLO frashioncart.com`, [250]);
+      }
     }
 
+    client.capabilities = ehlo.lines.join(" ").toUpperCase();
     return client;
   }
 
-  async authenticate(user: string, password: string): Promise<void> {
-    const authToken = Buffer.from(`\u0000${user}\u0000${password}`, "utf8").toString("base64");
-    try {
-      await this.command(`AUTH PLAIN ${authToken}`, [235]);
-    } catch {
-      await this.command("AUTH LOGIN", [334]);
-      await this.command(Buffer.from(user, "utf8").toString("base64"), [334]);
-      await this.command(Buffer.from(password, "utf8").toString("base64"), [235]);
+  async authenticate(user: string, password: string, requireTls = true): Promise<void> {
+    if (requireTls && !this.isEncrypted) {
+      throw new Error("Refusing SMTP authentication over an unencrypted connection.");
     }
+    const authToken = Buffer.from(`\u0000${user}\u0000${password}`, "utf8").toString("base64");
+    const supportsPlain = !this.capabilities || this.capabilities.includes("PLAIN");
+    if (supportsPlain) {
+      try {
+        await this.command(`AUTH PLAIN ${authToken}`, [235]);
+        return;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        // Do not mask explicit 535/534 authentication failures with a blind retry
+        if (/\(53[45]\)/.test(msg) || this.closed) {
+          throw err;
+        }
+      }
+    }
+    await this.command("AUTH LOGIN", [334]);
+    await this.command(Buffer.from(user, "utf8").toString("base64"), [334]);
+    await this.command(Buffer.from(password, "utf8").toString("base64"), [235]);
   }
 
   close() {
@@ -257,7 +331,7 @@ class SmtpClient {
 export async function verifySmtpConnection(opts: SmtpConnectionOptions): Promise<void> {
   const client = await SmtpClient.connect(opts);
   try {
-    await client.authenticate(opts.user, opts.password);
+    await client.authenticate(opts.user, opts.password, opts.requireTls ?? true);
   } finally {
     client.close();
   }
@@ -273,7 +347,7 @@ export async function sendSmtpMail(opts: SmtpSendOptions): Promise<{ messageId: 
 
   const client = await SmtpClient.connect(opts);
   try {
-    await client.authenticate(opts.user, opts.password);
+    await client.authenticate(opts.user, opts.password, opts.requireTls ?? true);
     await client.command(`MAIL FROM:<${fromAddr}>`, [250]);
     await client.command(`RCPT TO:<${toAddr}>`, [250, 251]);
     await client.command("DATA", [354]);

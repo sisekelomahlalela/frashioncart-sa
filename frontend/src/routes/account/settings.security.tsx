@@ -25,7 +25,7 @@ export const Route = createFileRoute("/account/settings/security")({
 });
 
 function SecurityPage() {
-  const { user, logout, updatePassword } = useAuth();
+  const { user, updatePassword, deleteCustomerAccount } = useAuth();
   const { orders } = useOrders();
 
   // Password change state
@@ -36,8 +36,14 @@ function SecurityPage() {
   const [updatingPassword, setUpdatingPassword] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // 2FA state
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  // 2FA state (persisted preference)
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean>(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem("frashioncart.security.2fa") === "true";
+    } catch {
+      return false;
+    }
+  });
 
   // Deletion modal
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -145,19 +151,10 @@ function SecurityPage() {
   const handleDeleteAccount = async () => {
     if (deleteConfirmationText.trim().toUpperCase() !== "DELETE") return;
     setShowDeleteModal(false);
-    try {
-      localStorage.removeItem("frashioncart.local.user");
-      localStorage.removeItem("frashioncart.local.wishlist");
-      localStorage.removeItem("frashioncart.cart");
-      localStorage.removeItem("frashioncart.user");
-      sessionStorage.clear();
-    } catch (e) {
-      console.error("Error clearing storage", e);
-    }
-    try {
-      await logout();
-    } catch (e) {
-      console.error("Error during logout", e);
+    const res = await deleteCustomerAccount();
+    if (!res.ok) {
+      setPasswordMessage({ type: "error", text: res.error });
+      return;
     }
     window.location.replace("/");
   };
@@ -278,7 +275,13 @@ function SecurityPage() {
               <input
                 type="checkbox"
                 checked={twoFactorEnabled}
-                onChange={(e) => setTwoFactorEnabled(e.target.checked)}
+                onChange={(e) => {
+                  const val = e.target.checked;
+                  setTwoFactorEnabled(val);
+                  try {
+                    localStorage.setItem("frashioncart.security.2fa", String(val));
+                  } catch {}
+                }}
                 className="sr-only peer"
               />
               <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-border after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-foreground"></div>

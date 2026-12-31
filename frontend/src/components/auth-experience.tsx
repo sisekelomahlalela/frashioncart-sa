@@ -9,12 +9,16 @@ type AuthMode = "login" | "signup";
 
 export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
   const isSignup = initialMode === "signup";
-  const { user, ready, login, register, loginWithGoogle } = useAuth();
+  const { user, ready, login, register, loginWithGoogle, requestPasswordReset } = useAuth();
   const navigate = useNavigate();
   const [sellerIntent, setSellerIntent] = useState(false);
   const [pending, setPending] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
   const [error, setError] = useState("");
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState("");
+  const [recoveryNotice, setRecoveryNotice] = useState("");
+  const [recoveryPending, setRecoveryPending] = useState(false);
 
   // Form states
   const [email, setEmail] = useState("");
@@ -358,13 +362,28 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                 <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                   Password
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
+                <div className="flex items-center gap-3">
+                  {!isSignup && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecoveryOpen((v) => !v);
+                        setRecoveryEmail(email);
+                        setRecoveryNotice("");
+                      }}
+                      className="text-[10px] text-primary hover:underline transition-colors"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
               </div>
               <input
                 type={showPassword ? "text" : "password"}
@@ -372,7 +391,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                minLength={6}
+                minLength={8}
                 className="field-input py-2 text-xs w-full"
               />
             </div>
@@ -388,7 +407,7 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  minLength={6}
+                  minLength={8}
                   className="field-input py-2 text-xs w-full"
                 />
               </div>
@@ -453,24 +472,51 @@ export function AuthExperience({ initialMode }: { initialMode: AuthMode }) {
             )}
           </div>
 
-          {/* Administrative quick-fill helper for convenience */}
-          {!isSignup && (
-            <div className="mt-6 rounded border border-border/60 bg-muted/30 p-3 text-xs">
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1.5">
-                <span>Administrator Access:</span>
+          {!isSignup && recoveryOpen && (
+            <div className="mt-5 rounded border border-border bg-card p-4 space-y-3 text-xs">
+              <div className="font-medium text-foreground">Reset your password</div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Enter your registered email address and we will send password recovery instructions.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  value={recoveryEmail}
+                  onChange={(e) => setRecoveryEmail(e.target.value)}
+                  placeholder="name@example.co.za"
+                  className="field-input py-2 text-xs flex-1"
+                />
                 <button
                   type="button"
-                  onClick={() => {
-                    setEmail("support@frashioncart.co.za");
-                    setPassword("FrashionCart@2026");
+                  disabled={recoveryPending}
+                  onClick={async () => {
+                    setRecoveryPending(true);
+                    const res = await requestPasswordReset(recoveryEmail);
+                    setRecoveryPending(false);
+                    setRecoveryNotice(res.message || res.error || "Check your email.");
                   }}
-                  className="text-primary hover:underline text-[10px] font-medium"
+                  className="bg-foreground text-background px-4 py-2 text-[10px] uppercase tracking-widest font-medium hover:opacity-90"
                 >
-                  Fill Admin Credentials
+                  {recoveryPending ? "Sending…" : "Send link"}
                 </button>
               </div>
+              {recoveryNotice && (
+                <p className="text-[11px] text-primary leading-relaxed">{recoveryNotice}</p>
+              )}
+            </div>
+          )}
+
+          {/* Administrative portal link (no hardcoded credentials exposed) */}
+          {!isSignup && (
+            <div className="mt-6 rounded border border-border/60 bg-muted/30 p-3 text-xs">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
+                <span>Administrator Access</span>
+                <Link to="/admin/login" className="text-primary hover:underline text-[10px] font-medium">
+                  Control Center Portal →
+                </Link>
+              </div>
               <p className="text-[10px] text-muted-foreground leading-normal">
-                Company administrators can log in here or via the dedicated Control Center portal.
+                Authorized marketplace administrators sign in with their @frashioncart.co.za governance credentials.
               </p>
             </div>
           )}

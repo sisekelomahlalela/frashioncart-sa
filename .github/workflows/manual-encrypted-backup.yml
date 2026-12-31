@@ -1,0 +1,91 @@
+name: Manual Encrypted Supabase Backup
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_legacy:
+        description: "Include the 9 co-located legacy portfolio tables in a separate archive section"
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+jobs:
+  encrypted-backup:
+    name: Create & Verify 19-Table Encrypted Backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository (read-only)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install runtime backup dependency
+        run: npm ci --ignore-scripts --omit=dev
+
+      - name: Validate required backup secrets are configured
+        env:
+          HAS_SUPABASE_URL: ${{ secrets.SUPABASE_URL != '' }}
+          HAS_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY != '' }}
+          HAS_ENC_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAS_SUPABASE_URL" != "true" || "$HAS_SERVICE_KEY" != "true" || "$HAS_ENC_KEY" != "true" ]]; then
+            echo "ERROR: Required secrets (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, BACKUP_ENCRYPTION_KEY) must all be configured."
+            exit 1
+          fi
+
+      - name: Run 19-table encrypted Supabase backup (read-only select)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          INCLUDE_LEGACY: ${{ inputs.include_legacy }}
+        run: |
+          set -euo pipefail
+          mkdir -p backups
+          if [[ "$INCLUDE_LEGACY" == "true" ]]; then
+            node scripts/backup-supabase.mjs --include-legacy > backup-run.json
+          else
+            node scripts/backup-supabase.mjs > backup-run.json
+          fi
+
+      - name: Verify backup JSON schema, 19-table coverage & AES-256-GCM vault integrity
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-backup.mjs > backup-verify.json
+          {
+            echo "### Encrypted Backup Verification Summary"
+            echo '```json'
+            cat backup-verify.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
+          echo "Backup verification completed."
+
+      - name: Upload sanitized snapshot and encrypted auth vault artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frashioncart-supabase-backup-${{ github.run_number }}
+          path: |
+            backups/frashioncart-backup-*.json
+            backups/frashioncart-backup-*.auth.enc
+          if-no-files-found: error
+          retention-days: 7
+          include-hidden-files: false
+
+      - name: Clean runner workspace backup files
+        if: always()
+        run: rm -rf backups backup-run.json backup-verify.json
