@@ -202,7 +202,64 @@ function getCurrentApplication() {
   return { profileId, applications, application: applications[profileId] ?? null };
 }
 
-export async function loadMySellerApplication(_profileId: string) {
+function getOptionalAuthHeaders(): Record<string, string> {
+  try {
+    const token = localStorage.getItem("frashioncart.session_token");
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function loadMySellerApplication(profileId: string) {
+  if (typeof window !== "undefined" && typeof fetch === "function") {
+    try {
+      const resp = await fetch("/api/seller-applications", {
+        headers: { Accept: "application/json", ...getOptionalAuthHeaders() },
+      });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          applications?: Array<Record<string, any>>;
+        };
+        if (data.ok && Array.isArray(data.applications)) {
+          const apps = readApplications();
+          const match = data.applications.find((a) => a.userId === profileId) || data.applications[0];
+          if (!match) {
+            if (apps[profileId]) {
+              delete apps[profileId];
+              saveApplications(apps);
+            }
+            return null;
+          }
+          const synced: LocalApplication = {
+            id: match.id,
+            application_number: match.applicationNumber,
+            profile_id: match.userId,
+            status: match.status,
+            seller_type: match.sellerType || "individual",
+            country: match.country || "South Africa",
+            personal_details: match.personalDetails || {},
+            business_details: match.businessDetails || {},
+            store_details: match.storeDetails || {},
+            action_required_reason: match.actionRequiredReason ?? null,
+            rejection_reason: match.rejectionReason ?? null,
+            submitted_at: match.submittedAt ?? null,
+            created_at: match.createdAt || new Date().toISOString(),
+            updated_at: match.updatedAt || new Date().toISOString(),
+            payoutSaved: apps[profileId]?.payoutSaved ?? true,
+            documents: apps[profileId]?.documents ?? [],
+            acceptedAgreements: apps[profileId]?.acceptedAgreements ?? [],
+          };
+          apps[profileId] = synced;
+          saveApplications(apps);
+          return synced;
+        }
+      }
+    } catch {
+      // Fallback to local storage in offline unit harness
+    }
+  }
   return getCurrentApplication().application;
 }
 
@@ -236,7 +293,7 @@ export async function saveSellerDraft(draft: SellerApplicationDraft) {
   if (typeof window !== "undefined") {
     void fetch("/api/seller-applications", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...getOptionalAuthHeaders() },
       body: JSON.stringify({
         id: application.id,
         applicationNumber: application.application_number,
@@ -374,7 +431,7 @@ export async function submitSellerApplication(applicationId: string) {
   if (typeof window !== "undefined") {
     void fetch("/api/seller-applications", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...getOptionalAuthHeaders() },
       body: JSON.stringify({
         id: updated.id,
         applicationNumber: updated.application_number,

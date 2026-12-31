@@ -217,6 +217,7 @@ function AdminDashboard() {
   const sellersList = useMemo(() => {
     const list: Array<{
       id: string;
+      userId?: string;
       brandName: string;
       designer: string;
       email: string;
@@ -239,6 +240,7 @@ function AdminDashboard() {
     // 1. Applications submitted via onboarding
     admin.sellerApplications.forEach((app) => {
       seenIds.add(app.id);
+      if (app.profile_id) seenIds.add(app.profile_id);
       const brandName =
         (app.store_details?.brand_name as string) ||
         (app.store_details?.store_name as string) ||
@@ -276,6 +278,7 @@ function AdminDashboard() {
 
       list.push({
         id: app.id,
+        userId: app.profile_id,
         brandName,
         designer,
         email,
@@ -329,6 +332,7 @@ function AdminDashboard() {
 
         list.push({
           id: acc.id,
+          userId: acc.id,
           brandName,
           designer,
           email,
@@ -929,12 +933,16 @@ function AdminDashboard() {
                         <button
                           onClick={async () => {
                             if (confirm(`Are you sure you want to permanently delete storefront "${seller.brandName}"? All listed products will be delisted and seller privileges removed.`)) {
-                              removeProductsByBrand(seller.brandName, seller.id);
-                              await deleteSellerStorefront(seller.id);
+                              const delRes = await deleteSellerStorefront(seller.id);
+                              if (!delRes.ok) {
+                                showNotification(delRes.error || `Failed to delete storefront "${seller.brandName}".`);
+                                return;
+                              }
+                              removeProductsByBrand(seller.brandName, seller.userId || seller.id);
                               admin.logAdminAction({
                                 category: "seller",
                                 action: "STOREFRONT_DELETED",
-                                targetId: seller.id,
+                                targetId: seller.userId || seller.id,
                                 targetName: seller.brandName,
                                 details: `Permanently deleted storefront "${seller.brandName}" and delisted products.`,
                               });
@@ -2279,12 +2287,16 @@ function AdminDashboard() {
               <button
                 onClick={async () => {
                   if (confirm(`Are you sure you want to permanently delete storefront "${selectedSellerApp.brandName}"? All listed products will be delisted and seller privileges removed.`)) {
-                    removeProductsByBrand(selectedSellerApp.brandName, selectedSellerApp.id);
-                    await deleteSellerStorefront(selectedSellerApp.id);
+                    const delRes = await deleteSellerStorefront(selectedSellerApp.id);
+                    if (!delRes.ok) {
+                      showNotification(delRes.error || `Failed to delete storefront "${selectedSellerApp.brandName}".`);
+                      return;
+                    }
+                    removeProductsByBrand(selectedSellerApp.brandName, selectedSellerApp.userId || selectedSellerApp.id);
                     admin.logAdminAction({
                       category: "seller",
                       action: "STOREFRONT_DELETED",
-                      targetId: selectedSellerApp.id,
+                      targetId: selectedSellerApp.userId || selectedSellerApp.id,
                       targetName: selectedSellerApp.brandName,
                       details: `Permanently deleted storefront "${selectedSellerApp.brandName}" and delisted products from dossier.`,
                     });

@@ -1526,4 +1526,217 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
       else delete process.env.VITE_SUPABASE_ANON_KEY;
     }
   });
+
+  it("13. Storefront deletion by Admin (appId) & Seller syncs Admin/Seller views, archives ordered products, and enforces RBAC", async () => {
+    const admin = await loginRootAdmin();
+    const financeRes = await apiReq("/api/auth/admin/login", {
+      method: "POST",
+      body: {
+        email: "finance@frashioncart.co.za",
+        password: process.env.ADMIN_FINANCE_PASSWORD || "Finance@2026",
+      },
+    });
+    const financeToken = ((await financeRes?.json()) as { token: string }).token;
+
+    // 1. Register seller user & submit application (getting app.id distinct from user.id)
+    const reg = await registerAndLoginBuyer("store.delete.seller@example.com", "Nandi Dube", "10.0.13.1");
+    const appRes = await apiReq("/api/seller-applications", {
+      method: "POST",
+      token: reg.token,
+      body: {
+        applicationNumber: "FC-DEL-001",
+        sellerType: "individual",
+        country: "South Africa",
+        status: "submitted",
+        personalDetails: { full_legal_name: "Nandi Dube", email: "store.delete.seller@example.com" },
+        businessDetails: { legal_name: "Dube Couture" },
+        storeDetails: { brand_name: "Dube Couture", store_name: "Dube Couture", city: "Cape Town" },
+      },
+    });
+    expect(appRes?.status).toBe(201);
+    const appId = ((await appRes?.json()) as { application: { id: string } }).application.id;
+
+    // Approve seller
+    const approveRes = await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}/approve`, {
+      method: "POST",
+      token: admin.token,
+      body: { notes: "Approved for deletion lifecycle test" },
+    });
+    expect(approveRes?.status).toBe(200);
+
+    // Re-login seller to get fresh seller session token
+    const sellerLogin = await apiReq("/api/auth/login", {
+      method: "POST",
+      body: { email: "store.delete.seller@example.com", password: "BuyerPass!2026" },
+    });
+    expect(sellerLogin?.status).toBe(200);
+    const sellerToken = ((await sellerLogin?.json()) as { token: string }).token;
+
+    // Regression: Admin suspend & reactivate work when called with app.id
+    expect(
+      (await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}/suspend`, { method: "POST", token: admin.token, body: { reason: "Pause test" } }))?.status,
+    ).toBe(200);
+    expect(
+      (await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}/reactivate`, { method: "POST", token: admin.token, body: { notes: "Resume test" } }))?.status,
+    ).toBe(200);
+
+    // Seller creates 2 products: one unordered (will be deleted), one ordered (must be archived for financial history)
+    const p1Res = await apiReq("/api/products", {
+      method: "POST",
+      token: sellerToken,
+      body: {
+        name: "Unordered Linen Coat",
+        price: 1200,
+        category: "Outerwear",
+        gender: "Women",
+        sizes: ["M"],
+        colors: [{ name: "Black", hex: "#000000" }],
+        image: "/img1.jpg",
+        stock: 4,
+      },
+    });
+    const p2Res = await apiReq("/api/products", {
+      method: "POST",
+      token: sellerToken,
+      body: {
+        name: "Ordered Silk Dress",
+        price: 1500,
+        category: "Dresses",
+        gender: "Women",
+        sizes: ["S"],
+        colors: [{ name: "Ivory", hex: "#fffff0" }],
+        image: "/img2.jpg",
+        stock: 3,
+      },
+    });
+    expect(p1Res?.status).toBe(201);
+    expect(p2Res?.status).toBe(201);
+    const p1Id = ((await p1Res?.json()) as { product: { id: string } }).product.id;
+    const p2Id = ((await p2Res?.json()) as { product: { id: string } }).product.id;
+
+    // Buyer places order on p2
+    const buyer = await registerAndLoginBuyer("store.delete.buyer@example.com", "Buyer One", "10.0.13.2");
+    const ordRes = await apiReq("/api/orders", {
+      method: "POST",
+      token: buyer.token,
+      body: {
+        customerEmail: "store.delete.buyer@example.com",
+        customerName: "Buyer One",
+        items: [{ productId: p2Id, quantity: 1 }],
+        shippingAddress: {
+          fullName: "Buyer One",
+          street: "10 Long St",
+          city: "Cape Town",
+          province: "Western Cape",
+          postalCode: "8001",
+          phone: "0821112222",
+        },
+        paymentMethod: "cod",
+      },
+    });
+    expect(ordRes?.status).toBe(201);
+
+    // RBAC checks: unauth -> 401, buyer -> 403, finance -> 403
+    expect((await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}`, { method: "DELETE" }))?.status).toBe(401);
+    expect((await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}`, { method: "DELETE", token: buyer.token }))?.status).toBe(403);
+    expect((await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}`, { method: "DELETE", token: financeToken }))?.status).toBe(403);
+
+    // Root Admin deletes storefront by appId
+    const delRes = await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}`, {
+      method: "DELETE",
+      token: admin.token,
+    });
+    expect(delRes?.status).toBe(200);
+    const delJson = (await delRes?.json()) as {
+      ok: boolean;
+      deletedUserId: string;
+      deletedApplicationIds: string[];
+      affectedProducts: number;
+      archivedProducts: number;
+    };
+    expect(delJson.ok).toBe(true);
+    expect(delJson.deletedUserId).toBe(reg.user.id);
+    expect(delJson.deletedApplicationIds).toContain(appId);
+    expect(delJson.affectedProducts).toBe(2);
+    expect(delJson.archivedProducts).toBe(1);
+
+    // Both Admin & Seller see 0 seller applications for this store
+    const adminApps = ((await (await apiReq("/api/seller-applications", { token: admin.token }))?.json()) as {
+      applications: Array<{ id: string }>;
+    }).applications;
+    expect(adminApps.some((a) => a.id === appId)).toBe(false);
+
+    const sellerApps = ((await (await apiReq("/api/seller-applications", { token: sellerToken }))?.json()) as {
+      applications: Array<{ id: string }>;
+    }).applications;
+    expect(sellerApps.length).toBe(0);
+
+    // Seller's session immediately reflects customer role & cleared store state
+    const sessJson = (await (await apiReq("/api/auth/session", { token: sellerToken }))?.json()) as {
+      user: { role: string; sellerStatus: string | null; brandName: string | null };
+    };
+    expect(sessJson.user.role).toBe("customer");
+    expect(sessJson.user.sellerStatus).toBeNull();
+    expect(sessJson.user.brandName).toBeNull();
+
+    // Unordered product deleted; ordered product archived (moderationStatus=rejected, stock=0), NOT public
+    expect(marketplaceEngine.products.has(p1Id)).toBe(false);
+    expect(marketplaceEngine.products.get(p2Id)?.moderationStatus).toBe("rejected");
+    expect(marketplaceEngine.products.get(p2Id)?.stock).toBe(0);
+    const publicProds = ((await (await apiReq("/api/products"))?.json()) as {
+      products: Array<{ id: string }>;
+    }).products;
+    expect(publicProds.some((p) => p.id === p1Id || p.id === p2Id)).toBe(false);
+
+    // Seller blocked from creating new products after storefront deletion
+    expect(
+      (
+        await apiReq("/api/products", {
+          method: "POST",
+          token: sellerToken,
+          body: {
+            name: "Ghost Shirt",
+            price: 500,
+            category: "Tops",
+            gender: "Women",
+            sizes: ["S"],
+            colors: [],
+            image: "/g.jpg",
+            stock: 1,
+          },
+        })
+      )?.status,
+    ).toBe(403);
+
+    // Audit log recorded
+    const audits = ((await (await apiReq("/api/admin/audit-logs", { token: admin.token }))?.json()) as {
+      auditLogs: Array<{ action: string; targetId?: string }>;
+    }).auditLogs;
+    expect(audits.some((a) => a.action === "STOREFRONT_DELETED" && a.targetId === reg.user.id)).toBe(true);
+
+    // Seller self-service DELETE /api/seller/storefront lifecycle
+    const selfAppRes = await apiReq("/api/seller-applications", {
+      method: "POST",
+      token: sellerToken,
+      body: {
+        applicationNumber: "FC-DEL-002",
+        sellerType: "individual",
+        country: "South Africa",
+        status: "submitted",
+        personalDetails: { full_legal_name: "Nandi Dube" },
+        businessDetails: {},
+        storeDetails: { brand_name: "Nandi Reopened" },
+      },
+    });
+    expect(selfAppRes?.status).toBe(201);
+    const selfDel = await apiReq("/api/seller/storefront", {
+      method: "DELETE",
+      token: sellerToken,
+    });
+    expect(selfDel?.status).toBe(200);
+    const afterSelfApps = ((await (await apiReq("/api/seller-applications", { token: sellerToken }))?.json()) as {
+      applications: Array<{ id: string }>;
+    }).applications;
+    expect(afterSelfApps.length).toBe(0);
+  });
 });

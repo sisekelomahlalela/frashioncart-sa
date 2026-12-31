@@ -206,11 +206,28 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
       }
     });
     const handleGovernanceSync = () => setGovernanceRevision((v) => v + 1);
+    const handleStorefrontDeleted = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ userId?: string; targetId?: string }>).detail;
+      if (detail?.userId || detail?.targetId) {
+        setUserProducts((prev) => {
+          const next = prev.filter(
+            (p) => p.ownerId !== detail.userId && p.ownerId !== detail.targetId,
+          );
+          try {
+            localStorage.setItem(KEY, JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+      setGovernanceRevision((v) => v + 1);
+    };
     window.addEventListener("storage", handleGovernanceSync);
     window.addEventListener("frashioncart.governance-updated", handleGovernanceSync);
+    window.addEventListener("frashioncart.storefront-deleted", handleStorefrontDeleted);
     return () => {
       window.removeEventListener("storage", handleGovernanceSync);
       window.removeEventListener("frashioncart.governance-updated", handleGovernanceSync);
+      window.removeEventListener("frashioncart.storefront-deleted", handleStorefrontDeleted);
     };
   }, []);
 

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   formatZAR,
   CATEGORIES,
@@ -48,7 +48,10 @@ export const Route = createFileRoute("/seller/")({
 });
 
 function SellerDashboardAccess() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  useEffect(() => {
+    void refreshUser();
+  }, []);
   if (user && user.role === "seller" && user.sellerStatus === "approved") {
     return <SellerDashboard />;
   }
@@ -790,8 +793,9 @@ function SellerDashboard() {
                 })
               }
               onDeleteStorefront={async () => {
+                const res = await deleteSellerStorefront(user.id);
+                if (!res.ok) return;
                 removeProductsByBrand(user.brandName ?? "", user.id);
-                await deleteSellerStorefront(user.id);
                 navigate({ to: "/" });
               }}
             />

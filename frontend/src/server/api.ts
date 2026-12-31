@@ -413,6 +413,13 @@ async function routeServerApiRequest(
     });
   }
 
+  if (pathname === "/api/seller/storefront" && method === "DELETE") {
+    const session = await requireAuthSession(request);
+    if (session instanceof Response) return session;
+    const res = marketplaceEngine.deleteSellerStorefront(session, session.sub);
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
   // ── 2. PRODUCTS & MODERATION ROUTES ─────────────────────────────────────────
 
   if (pathname === "/api/products") {
@@ -853,6 +860,17 @@ async function routeServerApiRequest(
       adminSession,
       decodeURIComponent(sellerReactivateMatch[1]),
       body?.notes,
+    );
+    return jsonResponse(res, res.ok ? 200 : res.status);
+  }
+
+  const sellerDeleteMatch = pathname.match(/^\/api\/admin\/sellers\/([^/]+)$/);
+  if (sellerDeleteMatch && method === "DELETE") {
+    const adminSession = await requireAdminSession(request);
+    if (adminSession instanceof Response) return adminSession;
+    const res = marketplaceEngine.deleteSellerStorefront(
+      adminSession,
+      decodeURIComponent(sellerDeleteMatch[1]),
     );
     return jsonResponse(res, res.ok ? 200 : res.status);
   }

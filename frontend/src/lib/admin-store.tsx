@@ -702,6 +702,16 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
 
     try {
+      await fetch(`/api/admin/sellers/${encodeURIComponent(targetId)}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ notes: reviewerNotes }),
+      });
+    } catch {
+      // ignore offline
+    }
+
+    try {
       const rawAccounts = localStorage.getItem("frashioncart.accounts");
       if (rawAccounts) {
         const accounts = JSON.parse(rawAccounts) as StoredAccount[];

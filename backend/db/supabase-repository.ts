@@ -518,6 +518,7 @@ export async function dbUpsertUser(user: ServerUser): Promise<boolean> {
       password_hash: user.passwordHash,
       brand_name: user.brandName ?? null,
       brand_slug: user.brandSlug ?? null,
+      store_name: user.brandName ?? null,
       seller_status: user.sellerStatus ?? null,
       brand_status:
         user.sellerStatus === "approved" ||
@@ -527,6 +528,17 @@ export async function dbUpsertUser(user: ServerUser): Promise<boolean> {
         user.sellerStatus === "pending"
           ? user.sellerStatus
           : null,
+      ...(user.role === "customer" && !user.sellerStatus && !user.brandName
+        ? {
+            brand_public_id: null,
+            brand_location: null,
+            brand_tagline: null,
+            seller_profile_id: null,
+            seller_application_id: null,
+            seller_application_status: null,
+            pending_seller_onboarding: false,
+          }
+        : {}),
       bank_details: user.bankDetails ?? null,
       created_at: user.createdAt,
       updated_at: new Date().toISOString(),
@@ -986,6 +998,14 @@ export async function dbUpsertSellerApplication(app: ServerSellerApplication): P
     },
     { onConflict: "id" },
   );
+  return !error;
+}
+
+export async function dbDeleteSellerApplication(appId: string): Promise<boolean> {
+  const sb = getServiceSupabase();
+  if (!sb) return false;
+  const { error } = await sb.from("seller_applications").delete().eq("id", appId);
+  if (error) console.warn("[DB] dbDeleteSellerApplication error:", error.message);
   return !error;
 }
 

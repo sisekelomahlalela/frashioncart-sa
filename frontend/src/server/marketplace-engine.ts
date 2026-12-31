@@ -29,6 +29,7 @@ import {
   dbDecrementProductStockAtomic,
   dbDeleteCategory,
   dbDeleteProduct,
+  dbDeleteSellerApplication,
   dbFetchUserProfile,
   dbHasEmailIdempotencyKey,
   dbIncrementProductStockAtomic,
@@ -1497,13 +1498,15 @@ class MarketplaceEngine {
     if (!this.hasAdminPermission(adminSession, "sellers")) {
       return { ok: false as const, status: 403, error: "Seller governance permission required." };
     }
-    const seller = this.users.get(sellerId);
+    const app = this.sellerApplications.get(sellerId);
+    const resolvedUserId = app ? app.userId : sellerId;
+    const seller = this.users.get(resolvedUserId);
     if (!seller) return { ok: false as const, status: 404, error: "Seller not found." };
     seller.sellerStatus = "suspended";
     this.trackWrite(dbUpsertUser(seller));
     // Delist seller products while suspended
     for (const product of this.products.values()) {
-      if (product.ownerId === sellerId && product.moderationStatus === "published") {
+      if (product.ownerId === resolvedUserId && product.moderationStatus === "published") {
         product.moderationStatus = "suspended";
         product.moderationReason = reason || "Seller storefront suspended by administrator";
         this.trackWrite(dbUpsertProduct(product));
@@ -1541,14 +1544,16 @@ class MarketplaceEngine {
     if (!this.hasAdminPermission(adminSession, "sellers")) {
       return { ok: false as const, status: 403, error: "Seller governance permission required." };
     }
-    const seller = this.users.get(sellerId);
+    const app = this.sellerApplications.get(sellerId);
+    const resolvedUserId = app ? app.userId : sellerId;
+    const seller = this.users.get(resolvedUserId);
     if (!seller) return { ok: false as const, status: 404, error: "Seller not found." };
     seller.role = "seller";
     seller.sellerStatus = "approved";
     seller.isActive = true;
     this.trackWrite(dbUpsertUser(seller));
     for (const product of this.products.values()) {
-      if (product.ownerId === sellerId && product.moderationStatus === "suspended") {
+      if (product.ownerId === resolvedUserId && product.moderationStatus === "suspended") {
         product.moderationStatus = "published";
         product.moderationReason = undefined;
         this.trackWrite(dbUpsertProduct(product));
@@ -1580,6 +1585,118 @@ class MarketplaceEngine {
       },
     });
     return { ok: true as const, user: this.sanitizeUser(seller) };
+  }
+
+  /**
+   * Permanently removes a seller storefront & application while reverting the
+   * user account to customer and archiving any products referenced in historical orders.
+   */
+  deleteSellerStorefront(actorSession: SessionClaims, targetId: string) {
+    const matchedApp = this.sellerApplications.get(targetId);
+    const resolvedUserId = matchedApp ? matchedApp.userId : targetId;
+    const isAdminActor = isAdminRole(actorSession.role);
+
+    if (isAdminActor) {
+      if (!this.hasAdminPermission(actorSession, "sellers")) {
+        return { ok: false as const, status: 403, error: "Seller governance permission required." };
+      }
+    } else if (resolvedUserId !== actorSession.sub) {
+      return { ok: false as const, status: 403, error: "Forbidden." };
+    }
+
+    const relatedApps = Array.from(this.sellerApplications.values()).filter(
+      (a) => a.id === targetId || a.userId === resolvedUserId,
+    );
+    const seller = this.users.get(resolvedUserId);
+
+    if (!seller && relatedApps.length === 0) {
+      return { ok: false as const, status: 404, error: "Storefront not found." };
+    }
+
+    if (seller && isAdminRole(seller.role)) {
+      return {
+        ok: false as const,
+        status: 403,
+        error: "Administrator accounts cannot be deleted via storefront closure.",
+      };
+    }
+
+    const brandNamesLower = new Set<string>();
+    if (seller?.brandName?.trim()) brandNamesLower.add(seller.brandName.trim().toLowerCase());
+    for (const app of relatedApps) {
+      const storeBrand =
+        (typeof app.storeDetails?.brand_name === "string" && app.storeDetails.brand_name) ||
+        (typeof app.storeDetails?.store_name === "string" && app.storeDetails.store_name) ||
+        "";
+      if (storeBrand.trim()) brandNamesLower.add(storeBrand.trim().toLowerCase());
+    }
+    const primaryBrandName =
+      seller?.brandName ||
+      Array.from(brandNamesLower)[0] ||
+      seller?.fullName ||
+      targetId;
+
+    const deletedApplicationIds: string[] = [];
+    for (const app of relatedApps) {
+      this.sellerApplications.delete(app.id);
+      deletedApplicationIds.push(app.id);
+      this.trackWrite(dbDeleteSellerApplication(app.id));
+    }
+
+    if (seller) {
+      seller.role = "customer";
+      seller.sellerStatus = null;
+      seller.brandName = null;
+      seller.brandSlug = null;
+      seller.bankDetails = null;
+      this.trackWrite(dbUpsertUser(seller));
+    }
+
+    let affectedProducts = 0;
+    let archivedProducts = 0;
+    for (const product of Array.from(this.products.values())) {
+      const belongsToOwner = seller ? product.ownerId === seller.id : product.ownerId === resolvedUserId;
+      const belongsToBrand =
+        product.brand && brandNamesLower.has(product.brand.trim().toLowerCase());
+      if (!belongsToOwner && !belongsToBrand) continue;
+
+      affectedProducts += 1;
+      const referencedInOrders = Array.from(this.orders.values()).some((o) =>
+        o.items.some((i) => i.productId === product.id),
+      );
+      if (referencedInOrders) {
+        product.moderationStatus = "rejected";
+        product.stock = 0;
+        product.moderationReason = "Storefront deleted; historical order records preserved";
+        product.updatedAt = new Date().toISOString();
+        this.trackWrite(dbUpsertProduct(product));
+        archivedProducts += 1;
+      } else {
+        this.products.delete(product.id);
+        this.trackWrite(dbDeleteProduct(product.id));
+      }
+    }
+
+    this.appendAudit({
+      actorId: actorSession.sub,
+      actorEmail: actorSession.email,
+      actorName: actorSession.firstName || actorSession.email,
+      actorRole: actorSession.role,
+      category: "seller",
+      action: "STOREFRONT_DELETED",
+      targetId: seller?.id || resolvedUserId,
+      targetName: primaryBrandName,
+      details: `Permanently deleted storefront "${primaryBrandName}" (${deletedApplicationIds.length} application record(s), ${affectedProducts} product(s) processed, ${archivedProducts} archived for order history).`,
+    });
+
+    return {
+      ok: true as const,
+      deletedUserId: seller?.id || resolvedUserId,
+      deletedApplicationIds,
+      affectedProducts,
+      archivedProducts,
+      user: seller ? this.sanitizeUser(seller) : null,
+    };
   }
 
   setUserActiveStatusAdmin(

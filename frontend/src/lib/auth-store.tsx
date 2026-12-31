@@ -508,19 +508,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 user?: Partial<User>;
               };
               if (sData.authenticated && sData.user?.id && !cancelled) {
+                const su = sData.user;
+                const clearedSeller =
+                  su.role === "customer" && !su.sellerStatus && !su.brandName;
                 setUser((prev) => {
                   const synced: User = {
                     ...(prev || ({} as User)),
-                    id: sData.user!.id!,
-                    email: sData.user!.email || prev?.email || "",
+                    id: su.id!,
+                    email: su.email || prev?.email || "",
                     emailVerified: true,
-                    role: (sData.user!.role as Role) || prev?.role || "customer",
-                    firstName: sData.user!.firstName || prev?.firstName || "",
-                    lastName: sData.user!.lastName || prev?.lastName || "",
-                    fullName: sData.user!.fullName || prev?.fullName || null,
-                    isActive: sData.user!.isActive !== false,
-                    sellerStatus: sData.user!.sellerStatus ?? prev?.sellerStatus ?? null,
-                    brandName: sData.user!.brandName ?? prev?.brandName ?? null,
+                    role: (su.role as Role) || prev?.role || "customer",
+                    firstName: su.firstName || prev?.firstName || "",
+                    lastName: su.lastName || prev?.lastName || "",
+                    fullName: su.fullName || prev?.fullName || null,
+                    isActive: su.isActive !== false,
+                    sellerStatus: "sellerStatus" in su ? (su.sellerStatus ?? null) : (prev?.sellerStatus ?? null),
+                    brandStatus: clearedSeller
+                      ? null
+                      : ("sellerStatus" in su ? ((su.sellerStatus as BrandStatus) ?? null) : (prev?.brandStatus ?? null)),
+                    brandName: "brandName" in su ? (su.brandName ?? null) : (prev?.brandName ?? null),
+                    storeName: "brandName" in su ? (su.brandName ?? null) : (prev?.storeName ?? null),
+                    ...(clearedSeller
+                      ? {
+                          brandSlug: undefined,
+                          brandPublicId: null,
+                          sellerProfileId: null,
+                          sellerApplicationId: null,
+                          sellerApplicationStatus: null,
+                          sellerApplicationNumber: null,
+                          sellerApplicationActionReason: null,
+                          sellerApplicationRejectionReason: null,
+                          brandId: null,
+                          brandLocation: null,
+                          brandTagline: null,
+                          pendingSellerOnboarding: false,
+                          bankDetails: null,
+                        }
+                      : {}),
                   };
                   persistUser(synced);
                   return synced;
@@ -579,6 +603,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
         if (data.authenticated && data.user?.id && !cancelled) {
           const u = data.user;
+          const clearedSeller = u.role === "customer" && !u.sellerStatus && !u.brandName;
           setUser((prev) => {
             const hydrated: User = {
               id: u.id!,
@@ -591,23 +616,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               phone: u.phone ?? prev?.phone ?? null,
               avatarUrl: prev?.avatarUrl ?? null,
               isActive: u.isActive !== false,
-              sellerProfileId: prev?.sellerProfileId ?? null,
-              sellerStatus: u.sellerStatus ?? prev?.sellerStatus ?? null,
-              brandStatus: (u.sellerStatus as BrandStatus) ?? prev?.brandStatus ?? null,
-              storeName: u.brandName ?? prev?.storeName ?? null,
-              brandPublicId: prev?.brandPublicId ?? null,
-              sellerApplicationId: prev?.sellerApplicationId ?? null,
-              sellerApplicationStatus: prev?.sellerApplicationStatus ?? null,
-              sellerApplicationNumber: prev?.sellerApplicationNumber ?? null,
-              sellerApplicationActionReason: prev?.sellerApplicationActionReason ?? null,
-              sellerApplicationRejectionReason: prev?.sellerApplicationRejectionReason ?? null,
-              brandId: prev?.brandId ?? null,
-              brandName: u.brandName ?? prev?.brandName ?? null,
-              brandLocation: prev?.brandLocation ?? null,
-              brandTagline: prev?.brandTagline ?? null,
-              pendingSellerOnboarding: prev?.pendingSellerOnboarding ?? false,
+              sellerProfileId: clearedSeller ? null : (prev?.sellerProfileId ?? null),
+              sellerStatus: "sellerStatus" in u ? (u.sellerStatus ?? null) : (prev?.sellerStatus ?? null),
+              brandStatus: clearedSeller
+                ? null
+                : ("sellerStatus" in u ? ((u.sellerStatus as BrandStatus) ?? null) : (prev?.brandStatus ?? null)),
+              storeName: "brandName" in u ? (u.brandName ?? null) : (prev?.storeName ?? null),
+              brandPublicId: clearedSeller ? null : (prev?.brandPublicId ?? null),
+              sellerApplicationId: clearedSeller ? null : (prev?.sellerApplicationId ?? null),
+              sellerApplicationStatus: clearedSeller ? null : (prev?.sellerApplicationStatus ?? null),
+              sellerApplicationNumber: clearedSeller ? null : (prev?.sellerApplicationNumber ?? null),
+              sellerApplicationActionReason: clearedSeller ? null : (prev?.sellerApplicationActionReason ?? null),
+              sellerApplicationRejectionReason: clearedSeller ? null : (prev?.sellerApplicationRejectionReason ?? null),
+              brandId: clearedSeller ? null : (prev?.brandId ?? null),
+              brandName: "brandName" in u ? (u.brandName ?? null) : (prev?.brandName ?? null),
+              brandLocation: clearedSeller ? null : (prev?.brandLocation ?? null),
+              brandTagline: clearedSeller ? null : (prev?.brandTagline ?? null),
+              pendingSellerOnboarding: clearedSeller ? false : (prev?.pendingSellerOnboarding ?? false),
               addresses: prev?.addresses ?? [],
-              bankDetails: u.bankDetails ?? prev?.bankDetails ?? null,
+              bankDetails: clearedSeller ? null : ("bankDetails" in u ? (u.bankDetails ?? null) : (prev?.bankDetails ?? null)),
               createdAt: u.createdAt || prev?.createdAt || new Date().toISOString(),
             };
             persistUser(hydrated);
@@ -1162,6 +1189,105 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
+      let next: User = { ...current };
+      let serverSynced = false;
+
+      if (typeof fetch === "function") {
+        try {
+          const authHeaders = getAuthHeaders();
+          const [sessResp, appResp] = await Promise.all([
+            fetch("/api/auth/session", { headers: { Accept: "application/json", ...authHeaders } }),
+            fetch("/api/seller-applications", { headers: { Accept: "application/json", ...authHeaders } }),
+          ]);
+
+          if (appResp.ok) {
+            const appData = (await appResp.json().catch(() => ({}))) as {
+              ok?: boolean;
+              applications?: Array<Record<string, any>>;
+            };
+            if (appData.ok && Array.isArray(appData.applications)) {
+              const appsMap = JSON.parse(localStorage.getItem(SELLER_APPLICATIONS_KEY) || "{}") as Record<
+                string,
+                any
+              >;
+              const mine = appData.applications.find((a) => a.userId === current.id);
+              if (!mine) {
+                if (appsMap[current.id]) {
+                  delete appsMap[current.id];
+                  localStorage.setItem(SELLER_APPLICATIONS_KEY, JSON.stringify(appsMap));
+                }
+              } else {
+                appsMap[current.id] = {
+                  ...(appsMap[current.id] || {}),
+                  id: mine.id,
+                  profile_id: mine.userId,
+                  application_number: mine.applicationNumber,
+                  status: mine.status,
+                  seller_type: mine.sellerType || "individual",
+                  country: mine.country || "South Africa",
+                  personal_details: mine.personalDetails || {},
+                  business_details: mine.businessDetails || {},
+                  store_details: mine.storeDetails || {},
+                  action_required_reason: mine.actionRequiredReason ?? null,
+                  rejection_reason: mine.rejectionReason ?? null,
+                  submitted_at: mine.submittedAt ?? null,
+                  created_at: mine.createdAt || new Date().toISOString(),
+                  updated_at: mine.updatedAt || new Date().toISOString(),
+                };
+                localStorage.setItem(SELLER_APPLICATIONS_KEY, JSON.stringify(appsMap));
+              }
+            }
+          }
+
+          if (sessResp.ok) {
+            const sessData = (await sessResp.json().catch(() => ({}))) as {
+              authenticated?: boolean;
+              user?: Partial<User>;
+            };
+            if (sessData.authenticated && sessData.user?.id) {
+              const su = sessData.user;
+              const clearedSeller =
+                su.role === "customer" && !su.sellerStatus && !su.brandName;
+              serverSynced = true;
+              next = {
+                ...next,
+                id: su.id!,
+                email: su.email || next.email,
+                role: (su.role as Role) || next.role,
+                firstName: su.firstName || next.firstName,
+                lastName: su.lastName || next.lastName,
+                fullName: su.fullName || next.fullName,
+                isActive: su.isActive !== false,
+                sellerStatus: "sellerStatus" in su ? (su.sellerStatus ?? null) : next.sellerStatus,
+                brandStatus: clearedSeller
+                  ? null
+                  : ("sellerStatus" in su ? ((su.sellerStatus as BrandStatus) ?? null) : next.brandStatus),
+                brandName: "brandName" in su ? (su.brandName ?? null) : next.brandName,
+                storeName: "brandName" in su ? (su.brandName ?? null) : next.storeName,
+                ...(clearedSeller
+                  ? {
+                      brandPublicId: null,
+                      sellerProfileId: null,
+                      sellerApplicationId: null,
+                      sellerApplicationStatus: null,
+                      sellerApplicationNumber: null,
+                      sellerApplicationActionReason: null,
+                      sellerApplicationRejectionReason: null,
+                      brandId: null,
+                      brandLocation: null,
+                      brandTagline: null,
+                      pendingSellerOnboarding: false,
+                      bankDetails: null,
+                    }
+                  : {}),
+              };
+            }
+          }
+        } catch {
+          // Offline / unit test harness falls back to local sync below
+        }
+      }
+
       const applications = JSON.parse(
         localStorage.getItem(SELLER_APPLICATIONS_KEY) || "{}",
       ) as Record<
@@ -1175,34 +1301,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           store_details?: { store_name?: string; brand_name?: string };
         }
       >;
-      const application = applications[current.id];
+      const application = applications[next.id];
       const isApproved = application?.status === "approved";
       const approvedBrandName =
         application?.store_details?.brand_name ||
         application?.store_details?.store_name ||
-        current.brandName ||
-        current.storeName ||
+        next.brandName ||
+        next.storeName ||
         "My Atelier";
-      const next: User = application
-        ? {
-            ...current,
-            sellerApplicationId: application.id,
-            sellerApplicationStatus: application.status,
-            sellerApplicationNumber: application.application_number,
-            sellerApplicationActionReason: application.action_required_reason ?? null,
-            sellerApplicationRejectionReason: application.rejection_reason ?? null,
-            pendingSellerOnboarding: false,
-            ...(isApproved
-              ? {
-                  role: "seller" as Role,
-                  sellerStatus: "approved",
-                  brandStatus: "approved" as BrandStatus,
-                  storeName: approvedBrandName,
-                  brandName: approvedBrandName,
-                }
-              : {}),
-          }
-        : current;
+      if (application) {
+        next = {
+          ...next,
+          sellerApplicationId: application.id,
+          sellerApplicationStatus: application.status,
+          sellerApplicationNumber: application.application_number,
+          sellerApplicationActionReason: application.action_required_reason ?? null,
+          sellerApplicationRejectionReason: application.rejection_reason ?? null,
+          pendingSellerOnboarding: false,
+          ...(isApproved
+            ? {
+                role: "seller" as Role,
+                sellerStatus: "approved",
+                brandStatus: "approved" as BrandStatus,
+                storeName: approvedBrandName,
+                brandName: approvedBrandName,
+              }
+            : {}),
+        };
+      } else if (serverSynced && next.role === "customer" && !next.sellerStatus && !next.brandName) {
+        next = {
+          ...next,
+          sellerApplicationId: null,
+          sellerApplicationStatus: null,
+          sellerApplicationNumber: null,
+          sellerApplicationActionReason: null,
+          sellerApplicationRejectionReason: null,
+          brandStatus: null,
+          storeName: null,
+          brandName: null,
+          pendingSellerOnboarding: false,
+        };
+      }
       persistUser(next);
       setUser(next);
 
@@ -1485,10 +1624,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const deleteSellerStorefront: AuthContextType["deleteSellerStorefront"] = async (userId) => {
     const targetId = userId || user?.id;
-    if (!targetId) return { ok: false, error: "No user specified." };
+    if (!targetId) return { ok: false, error: "No storefront or user specified." };
+
+    let resolvedUserId = targetId;
+    const deletedAppIds = new Set<string>([targetId]);
+
+    if (typeof fetch === "function") {
+      try {
+        const isSelfDelete =
+          Boolean(user && user.id === targetId && user.role !== "admin" && user.role !== "super_admin");
+        const endpoint = isSelfDelete
+          ? "/api/seller/storefront"
+          : `/api/admin/sellers/${encodeURIComponent(targetId)}`;
+        const resp = await fetch(endpoint, {
+          method: "DELETE",
+          headers: { Accept: "application/json", ...getAuthHeaders() },
+        });
+        const apiData = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          deletedUserId?: string;
+          deletedApplicationIds?: string[];
+        };
+        if (resp.status >= 400) {
+          return { ok: false, error: apiData.error || "Failed to delete storefront on server." };
+        }
+        if (apiData.deletedUserId) resolvedUserId = apiData.deletedUserId;
+        if (Array.isArray(apiData.deletedApplicationIds)) {
+          for (const appId of apiData.deletedApplicationIds) {
+            if (appId) deletedAppIds.add(appId);
+          }
+        }
+      } catch {
+        if (import.meta.env.PROD) {
+          return { ok: false, error: "Could not reach server to delete storefront." };
+        }
+      }
+    }
 
     // 1. If targeting currently logged-in user, update current user state
-    if (user && user.id === targetId) {
+    if (user && (user.id === resolvedUserId || user.id === targetId)) {
       updateUser((current) => {
         const next: User = {
           ...current,
@@ -1508,6 +1683,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           sellerApplicationActionReason: null,
           sellerApplicationRejectionReason: null,
           pendingSellerOnboarding: false,
+          bankDetails: null,
         };
         void upsertRemoteProfile(next);
         return next;
@@ -1520,7 +1696,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (rawAccounts) {
         const accounts = JSON.parse(rawAccounts) as StoredAccount[];
         const updated = accounts.map((acc) => {
-          if (acc.id === targetId) {
+          if (
+            acc.id === resolvedUserId ||
+            acc.id === targetId ||
+            (acc.sellerApplicationId && deletedAppIds.has(acc.sellerApplicationId))
+          ) {
             const nextAcc: StoredAccount = {
               ...acc,
               role: acc.role === "admin" || acc.role === "super_admin" ? acc.role : "customer",
@@ -1539,6 +1719,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               sellerApplicationActionReason: null,
               sellerApplicationRejectionReason: null,
               pendingSellerOnboarding: false,
+              bankDetails: null,
             };
             void upsertRemoteProfile(nextAcc);
             return nextAcc;
@@ -1558,7 +1739,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const apps = JSON.parse(rawApps) as Record<string, any>;
         let deleted = false;
         for (const [profId, app] of Object.entries(apps)) {
-          if (profId === targetId || app.profile_id === targetId || app.id === targetId) {
+          if (
+            profId === resolvedUserId ||
+            profId === targetId ||
+            app.profile_id === resolvedUserId ||
+            app.profile_id === targetId ||
+            deletedAppIds.has(app.id)
+          ) {
             delete apps[profId];
             deleted = true;
           }
@@ -1576,7 +1763,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const rawStories = localStorage.getItem("frashioncart.brand_stories");
       if (rawStories) {
         const stories = JSON.parse(rawStories) as any[];
-        const remainingStories = stories.filter((s) => s.authorId !== targetId);
+        const remainingStories = stories.filter(
+          (s) => s.authorId !== resolvedUserId && s.authorId !== targetId,
+        );
         localStorage.setItem("frashioncart.brand_stories", JSON.stringify(remainingStories));
       }
     } catch {}
@@ -1584,7 +1773,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       window.dispatchEvent(new Event("storage"));
       window.dispatchEvent(new Event("frashioncart.seller-application-updated"));
-      window.dispatchEvent(new Event("frashioncart.storefront-deleted"));
+      window.dispatchEvent(new Event("frashioncart.governance-updated"));
+      window.dispatchEvent(
+        new CustomEvent("frashioncart.storefront-deleted", {
+          detail: { userId: resolvedUserId, targetId },
+        }),
+      );
     } catch {}
 
     return { ok: true };
