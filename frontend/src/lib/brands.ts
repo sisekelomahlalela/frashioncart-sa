@@ -75,118 +75,158 @@ export async function getPublicBrands(providedProducts?: Product[]): Promise<Pub
     });
   };
 
-  // 1. Discover approved seller applications from Supabase
-  try {
-    const remoteApps = await fetchRemoteSellerApplications();
-    if (remoteApps && remoteApps.length > 0) {
-      for (const app of remoteApps) {
-        if (app.status === "approved" || app.status === "submitted") {
-          const store = (app.store_details as Record<string, any>) || {};
-          const personal = (app.personal_details as Record<string, any>) || {};
-          const brandName = (
-            (store.brand_name as string) ||
-            (store.store_name as string) ||
-            app.applicantName ||
-            ""
-          ).trim();
-          if (brandName) {
-            const city = personal.city ? `${personal.city}, South Africa` : "South Africa";
+  // 0. Discover authoritative approved storefronts from backend API (service-role PostgreSQL)
+  let serverBrandsLoaded = false;
+  if (typeof window !== "undefined" && typeof fetch === "function") {
+    try {
+      const resp = await fetch("/api/brands", { headers: { Accept: "application/json" } });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          brands?: PublicBrand[];
+        };
+        if (data.ok && Array.isArray(data.brands)) {
+          serverBrandsLoaded = true;
+          for (const sbBrand of data.brands) {
+            if (sbBrand?.name) {
+              registerBrand({
+                id: sbBrand.id || sbBrand.slug,
+                slug: sbBrand.slug,
+                name: sbBrand.name,
+                location: sbBrand.location || "South Africa",
+                tagline: sbBrand.tagline || "Verified independent South African atelier",
+                verified: Boolean(sbBrand.verified),
+                rating: sbBrand.rating ?? 5.0,
+                reviews: sbBrand.reviews ?? 1,
+                createdAt: sbBrand.createdAt,
+                logoUrl: sbBrand.logoUrl,
+                bannerUrl: sbBrand.bannerUrl,
+                productsCount: sbBrand.productsCount || 0,
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      // Offline / SSR unit test fallback below
+    }
+  }
+
+  // 1-2. Offline / direct Supabase fallback ONLY when /api/brands was unreachable
+  if (!serverBrandsLoaded) {
+    try {
+      const remoteApps = await fetchRemoteSellerApplications();
+      if (remoteApps && remoteApps.length > 0) {
+        for (const app of remoteApps) {
+          if (app.status === "approved") {
+            const store = (app.store_details as Record<string, any>) || {};
+            const personal = (app.personal_details as Record<string, any>) || {};
+            const brandName = (
+              (store.brand_name as string) ||
+              (store.store_name as string) ||
+              app.applicantName ||
+              ""
+            ).trim();
+            if (brandName) {
+              const city = personal.city ? `${personal.city}, South Africa` : "South Africa";
+              registerBrand({
+                id: app.id,
+                name: brandName,
+                slug: (store.brand_slug as string) || slugify(brandName),
+                location: city,
+                tagline: (store.tagline as string) || "Verified independent South African atelier",
+                verified: true,
+                logoUrl: store.logo_url as string | undefined,
+                bannerUrl: store.banner_url as string | undefined,
+                designerName: (personal.full_legal_name as string) || app.applicantName,
+                createdAt: app.created_at,
+              });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[Brands] Failed to fetch remote seller applications:", err);
+    }
+
+    try {
+      const remoteProfiles = await fetchRemoteProfiles();
+      if (remoteProfiles && remoteProfiles.length > 0) {
+        for (const p of remoteProfiles) {
+          if ((p.role === "seller" || p.sellerStatus === "approved") && p.brandName && p.isActive !== false) {
+            registerBrand({
+              id: p.id,
+              name: p.brandName,
+              slug: slugify(p.brandName),
+              location: p.brandLocation || "South Africa",
+              tagline: p.brandTagline || "Independent South African fashion designer",
+              verified: p.sellerStatus === "approved",
+              designerName: p.fullName || undefined,
+              logoUrl: p.avatarUrl || undefined,
+              createdAt: p.createdAt,
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[Brands] Failed to fetch remote profiles:", err);
+    }
+  }
+
+  // 3. LocalStorage fallback ONLY when backend API was unreachable
+  if (!serverBrandsLoaded) {
+    try {
+      const rawApps = localStorage.getItem("frashioncart.local.seller-applications");
+      if (rawApps) {
+        const applications = JSON.parse(rawApps) as Record<string, any>;
+        for (const app of Object.values(applications)) {
+          if (
+            app.status === "approved" &&
+            (app.store_details?.brand_name || app.store_details?.store_name)
+          ) {
+            const name = String(app.store_details.brand_name || app.store_details.store_name);
+            const city = app.personal_details?.city
+              ? `${app.personal_details.city}, South Africa`
+              : "South Africa";
             registerBrand({
               id: app.id,
-              name: brandName,
-              slug: (store.brand_slug as string) || slugify(brandName),
+              name,
+              slug: (app.store_details.brand_slug as string) || slugify(name),
               location: city,
-              tagline: (store.tagline as string) || "Verified independent South African atelier",
-              verified: app.status === "approved",
-              logoUrl: store.logo_url as string | undefined,
-              bannerUrl: store.banner_url as string | undefined,
-              designerName: (personal.full_legal_name as string) || app.applicantName,
+              tagline: app.store_details.tagline || "Independent South African fashion label",
+              verified: true,
+              logoUrl: app.store_details.logo_url,
+              bannerUrl: app.store_details.banner_url,
               createdAt: app.created_at,
             });
           }
         }
       }
+    } catch (err) {
+      console.warn("[Brands] Failed to read local seller applications:", err);
     }
-  } catch (err) {
-    console.warn("[Brands] Failed to fetch remote seller applications:", err);
-  }
 
-  // 2. Discover approved seller profiles from Supabase
-  try {
-    const remoteProfiles = await fetchRemoteProfiles();
-    if (remoteProfiles && remoteProfiles.length > 0) {
-      for (const p of remoteProfiles) {
-        if ((p.role === "seller" || p.sellerStatus === "approved") && p.brandName) {
+    // 4. Discover logged-in local seller brand when offline
+    try {
+      const rawUser = localStorage.getItem("frashioncart.local.user");
+      if (rawUser) {
+        const user = JSON.parse(rawUser);
+        if (user && user.brandName && (user.role === "seller" || user.sellerStatus === "approved")) {
           registerBrand({
-            id: p.id,
-            name: p.brandName,
-            slug: slugify(p.brandName),
-            location: p.brandLocation || "South Africa",
-            tagline: p.brandTagline || "Independent South African fashion designer",
-            verified: p.sellerStatus === "approved",
-            designerName: p.fullName || undefined,
-            logoUrl: p.avatarUrl || undefined,
-            createdAt: p.createdAt,
+            id: user.id,
+            name: user.brandName,
+            slug: user.brandPublicId || slugify(user.brandName),
+            location: user.brandLocation || "South Africa",
+            tagline: user.brandTagline || "Independent South African fashion designer",
+            verified: user.sellerStatus === "approved",
+            designerName: user.fullName,
+            logoUrl: user.avatarUrl || undefined,
+            createdAt: user.createdAt,
           });
         }
       }
-    }
-  } catch (err) {
-    console.warn("[Brands] Failed to fetch remote profiles:", err);
+    } catch {}
   }
-
-  // 3. Discover seller applications from localStorage (client cache / local dev)
-  try {
-    const rawApps = localStorage.getItem("frashioncart.local.seller-applications");
-    if (rawApps) {
-      const applications = JSON.parse(rawApps) as Record<string, any>;
-      for (const app of Object.values(applications)) {
-        if (
-          app.status === "approved" &&
-          (app.store_details?.brand_name || app.store_details?.store_name)
-        ) {
-          const name = String(app.store_details.brand_name || app.store_details.store_name);
-          const city = app.personal_details?.city
-            ? `${app.personal_details.city}, South Africa`
-            : "South Africa";
-          registerBrand({
-            id: app.id,
-            name,
-            slug: (app.store_details.brand_slug as string) || slugify(name),
-            location: city,
-            tagline: app.store_details.tagline || "Independent South African fashion label",
-            verified: true,
-            logoUrl: app.store_details.logo_url,
-            bannerUrl: app.store_details.banner_url,
-            createdAt: app.created_at,
-          });
-        }
-      }
-    }
-  } catch (err) {
-    console.warn("[Brands] Failed to read local seller applications:", err);
-  }
-
-  // 4. Discover logged-in local seller brand
-  try {
-    const rawUser = localStorage.getItem("frashioncart.local.user");
-    if (rawUser) {
-      const user = JSON.parse(rawUser);
-      if (user && user.brandName && (user.role === "seller" || user.sellerStatus === "approved")) {
-        registerBrand({
-          id: user.id,
-          name: user.brandName,
-          slug: user.brandPublicId || slugify(user.brandName),
-          location: user.brandLocation || "South Africa",
-          tagline: user.brandTagline || "Independent South African fashion designer",
-          verified: user.sellerStatus === "approved",
-          designerName: user.fullName,
-          logoUrl: user.avatarUrl || undefined,
-          createdAt: user.createdAt,
-        });
-      }
-    }
-  } catch {}
 
   // 5. Discover brands from all products in the catalogue
   const productPool: Product[] = [];

@@ -172,17 +172,95 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       setThreads(readThreadsFromStorage());
       setWallet(readWalletFromStorage());
     };
+    const syncRemote = () => {
+      if (!user?.id) return;
+      const headers = { Accept: "application/json", ...getAuthHeaders() };
+      void fetch("/api/tickets", { headers })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            tickets?: SupportTicket[];
+          };
+          if (data.ok && Array.isArray(data.tickets)) {
+            persistTickets(data.tickets);
+          }
+        })
+        .catch(() => undefined);
+
+      void fetch("/api/messages", { headers })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            threads?: Array<{
+              id: string;
+              customerId: string;
+              customerName: string;
+              sellerId: string;
+              sellerBrandName: string;
+              productId?: string;
+              productName?: string;
+              orderNumber?: string;
+              createdAt: string;
+              updatedAt: string;
+              messages: Array<{
+                id: string;
+                senderRole: "customer" | "seller";
+                senderId: string;
+                senderName: string;
+                text: string;
+                timestamp: string;
+                readByCustomer: boolean;
+                readBySeller: boolean;
+              }>;
+            }>;
+          };
+          if (data.ok && Array.isArray(data.threads)) {
+            const mapped: DirectThread[] = data.threads.map((t) => ({
+              id: t.id,
+              buyerId: t.customerId,
+              buyerName: t.customerName,
+              buyerEmail: "",
+              sellerId: t.sellerId,
+              sellerName: t.sellerBrandName,
+              productId: t.productId,
+              productTitle: t.productName,
+              orderNumber: t.orderNumber,
+              subject: t.productName ? `Enquiry: ${t.productName}` : `Chat with ${t.sellerBrandName}`,
+              status: "open",
+              createdAt: t.createdAt,
+              updatedAt: t.updatedAt,
+              messages: (t.messages || []).map((m) => ({
+                id: m.id,
+                senderId: m.senderId,
+                senderName: m.senderName,
+                senderRole: m.senderRole === "seller" ? "seller" : "buyer",
+                body: m.text,
+                createdAt: m.timestamp,
+                readByBuyer: m.readByCustomer,
+                readBySeller: m.readBySeller,
+              })),
+            }));
+            persistThreads(mapped);
+          }
+        })
+        .catch(() => undefined);
+    };
+    syncRemote();
     window.addEventListener("storage", sync);
     window.addEventListener("frashioncart.tickets-updated", sync);
     window.addEventListener("frashioncart.messages-updated", sync);
     window.addEventListener("frashioncart.wallet-updated", sync);
+    window.addEventListener("frashioncart.governance-updated", syncRemote);
     return () => {
       window.removeEventListener("storage", sync);
       window.removeEventListener("frashioncart.tickets-updated", sync);
       window.removeEventListener("frashioncart.messages-updated", sync);
       window.removeEventListener("frashioncart.wallet-updated", sync);
+      window.removeEventListener("frashioncart.governance-updated", syncRemote);
     };
-  }, []);
+  }, [getAuthHeaders, user?.id, user?.role]);
 
   const persistTickets = (next: SupportTicket[]) => {
     setTickets(next);

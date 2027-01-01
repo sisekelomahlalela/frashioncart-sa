@@ -1739,4 +1739,173 @@ describe("FrashionCart End-to-End Multi-Vendor Marketplace Integration & Securit
     }).applications;
     expect(afterSelfApps.length).toBe(0);
   });
+
+  it("14. Approved shopper-opened storefront appears on /api/brands & /api/brands/:slug (0 PII), plus shopper /api/returns & Finance refund/password precedence", async () => {
+    const prevFinPw = process.env.ADMIN_FINANCE_PASSWORD;
+    process.env.ADMIN_FINANCE_PASSWORD = "CustomFinanceSecret!2027";
+    marketplaceEngine.resetForTests();
+
+    try {
+      // Simulate stale DB admin-finance password hash overwritten during seedAdmins + DB user hydration check
+      const financeLogin = await apiReq("/api/auth/admin/login", {
+        method: "POST",
+        ip: "10.0.14.1",
+        body: { email: "finance@frashioncart.co.za", password: "CustomFinanceSecret!2027" },
+      });
+      expect(financeLogin?.status).toBe(200);
+      const financeToken = ((await financeLogin?.json()) as { token: string }).token;
+
+      const root = await loginRootAdmin();
+
+      // Registered shopper opens a store via onboarding without pre-existing brandName
+      const shopper = await registerAndLoginBuyer("shopper.store@example.com", "Zanele Khumalo", "10.0.14.2");
+      const appRes = await apiReq("/api/seller-applications", {
+        method: "POST",
+        token: shopper.token,
+        body: {
+          sellerType: "individual",
+          country: "South Africa",
+          status: "submitted",
+          personalDetails: {
+            full_legal_name: "Zanele Khumalo",
+            email: "shopper.store@example.com",
+            city: "Johannesburg",
+            id_number: "9001015009087",
+          },
+          businessDetails: { registration_number: "2027/123456/07" },
+          storeDetails: {
+            store_name: "Khumalo Silk House",
+            tagline: "Handwoven Johannesburg silhouettes",
+          },
+        },
+      });
+      expect(appRes?.status).toBe(201);
+      const appId = ((await appRes?.json()) as { application: { id: string } }).application.id;
+
+      // Before approval -> MUST NOT be publicly listed on /api/brands
+      const brandsBefore = ((await (await apiReq("/api/brands"))?.json()) as {
+        brands: Array<{ name: string }>;
+      }).brands;
+      expect(brandsBefore.some((b) => b.name === "Khumalo Silk House")).toBe(false);
+
+      // Admin approves -> store name propagated onto seller & immediately visible on /api/brands and /api/brands/:slug even with 0 products
+      const approveRes = await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}/approve`, {
+        method: "POST",
+        token: root.token,
+        body: { notes: "Approved" },
+      });
+      expect(approveRes?.status).toBe(200);
+
+      const brandsAfter = ((await (await apiReq("/api/brands"))?.json()) as {
+        brands: Array<{ slug: string; name: string; location: string; email?: string }>;
+      }).brands;
+      const khumalo = brandsAfter.find((b) => b.name === "Khumalo Silk House");
+      expect(khumalo).toBeDefined();
+      expect(khumalo?.slug).toBe("khumalo-silk-house");
+      expect(khumalo?.location).toContain("Johannesburg");
+      expect(JSON.stringify(khumalo)).not.toContain("9001015009087");
+      expect(JSON.stringify(khumalo)).not.toContain("shopper.store@example.com");
+
+      const brandDetailRes = await apiReq("/api/brands/khumalo-silk-house");
+      expect(brandDetailRes?.status).toBe(200);
+      const brandDetail = (await brandDetailRes?.json()) as { brand: { name: string }; products: unknown[] };
+      expect(brandDetail.brand.name).toBe("Khumalo Silk House");
+      expect(Array.isArray(brandDetail.products)).toBe(true);
+
+      // Seller logs in, creates a product, another buyer places COD order, Finance marks collected, buyer requests return via /api/returns, Finance refunds & restocks
+      const sellerLogin = await apiReq("/api/auth/login", {
+        method: "POST",
+        body: { email: "shopper.store@example.com", password: "BuyerPass!2026" },
+      });
+      const sellerToken = ((await sellerLogin?.json()) as { token: string }).token;
+      const pRes = await apiReq("/api/products", {
+        method: "POST",
+        token: sellerToken,
+        body: {
+          name: "Johannesburg Organza Dress",
+          price: 2200,
+          category: "Dresses",
+          gender: "Women",
+          sizes: ["M"],
+          colors: [{ name: "Gold", hex: "#d4af37" }],
+          image: "/assets/p1.jpg",
+          stock: 3,
+        },
+      });
+      const prodId = ((await pRes?.json()) as { product: { id: string } }).product.id;
+
+      const buyer2 = await registerAndLoginBuyer("return.buyer@example.com", "Palesa Ndlovu", "10.0.14.3");
+      const ordRes = await apiReq("/api/orders", {
+        method: "POST",
+        token: buyer2.token,
+        body: {
+          customerEmail: "return.buyer@example.com",
+          customerName: "Palesa Ndlovu",
+          items: [{ productId: prodId, quantity: 1 }],
+          shippingAddress: {
+            fullName: "Palesa Ndlovu",
+            street: "22 Rivonia Rd",
+            city: "Sandton",
+            province: "Gauteng",
+            postalCode: "2196",
+            phone: "0829998877",
+          },
+          paymentMethod: "cod",
+        },
+      });
+      const ord = ((await ordRes?.json()) as { order: { id: string; items: Array<{ id: string }> } }).order;
+      expect(marketplaceEngine.products.get(prodId)?.stock).toBe(2);
+
+      // Finance confirms cash collection
+      expect(
+        (
+          await apiReq(`/api/admin/orders/${ord.id}/cod-collected`, {
+            method: "POST",
+            token: financeToken,
+            body: { receiptNumber: "FIN-REC-14" },
+          })
+        )?.status,
+      ).toBe(200);
+
+      // Buyer submits return request via POST /api/returns
+      const retRes = await apiReq("/api/returns", {
+        method: "POST",
+        token: buyer2.token,
+        body: { orderId: ord.id, itemId: ord.items[0].id, reason: "Wrong size" },
+      });
+      expect(retRes?.status).toBe(201);
+      const retId = ((await retRes?.json()) as { returnRequest: { id: string } }).returnRequest.id;
+
+      // Buyer sees own return; another buyer does NOT
+      const myReturns = ((await (await apiReq("/api/returns", { token: buyer2.token }))?.json()) as {
+        returns: Array<{ id: string }>;
+      }).returns;
+      expect(myReturns.some((r) => r.id === retId)).toBe(true);
+      const otherReturns = ((await (await apiReq("/api/returns", { token: shopper.token }))?.json()) as {
+        returns: Array<{ id: string }>;
+      }).returns;
+      expect(otherReturns.some((r) => r.id === retId)).toBe(false);
+
+      // Finance refunds via POST /api/admin/refunds -> order refunded & stock restored 2 -> 3
+      const refRes = await apiReq("/api/admin/refunds", {
+        method: "POST",
+        token: financeToken,
+        body: { orderId: ord.id, returnId: retId, reason: "Approved return settlement", restock: true },
+      });
+      expect(refRes?.status).toBe(200);
+      expect(marketplaceEngine.products.get(prodId)?.stock).toBe(3);
+
+      // Suspend store -> disappears from /api/brands immediately
+      expect(
+        (await apiReq(`/api/admin/sellers/${encodeURIComponent(appId)}/suspend`, { method: "POST", token: root.token, body: { reason: "Pause" } }))?.status,
+      ).toBe(200);
+      const brandsAfterSuspend = ((await (await apiReq("/api/brands"))?.json()) as {
+        brands: Array<{ name: string }>;
+      }).brands;
+      expect(brandsAfterSuspend.some((b) => b.name === "Khumalo Silk House")).toBe(false);
+    } finally {
+      if (prevFinPw === undefined) delete process.env.ADMIN_FINANCE_PASSWORD;
+      else process.env.ADMIN_FINANCE_PASSWORD = prevFinPw;
+    }
+  });
 });

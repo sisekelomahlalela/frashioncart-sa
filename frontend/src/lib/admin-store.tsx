@@ -225,6 +225,21 @@ const DEFAULT_SETTINGS: MarketplaceSettings = {
   },
 };
 
+type ServerAdminUser = {
+  id: string;
+  email: string;
+  role: Role;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  phone?: string | null;
+  isActive: boolean;
+  brandName?: string | null;
+  brandSlug?: string | null;
+  sellerStatus?: BrandStatus | "action_required" | null;
+  createdAt?: string;
+};
+
 type AdminContextType = {
   auditLogs: AdminAuditLog[];
   returnRequests: ReturnRequest[];
@@ -234,6 +249,8 @@ type AdminContextType = {
   categories: MarketplaceCategory[];
   settings: MarketplaceSettings;
   sellerApplications: AdminSellerApplication[];
+  serverUsers: ServerAdminUser[];
+  refreshOverview: () => Promise<void>;
   loadSellerApplications: () => Promise<void>;
   productModeration: Record<string, { status: ModerationStatus; reason?: string; at: string; by: string }>;
   logAdminAction: (params: {
@@ -301,6 +318,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
   const [settings, setSettings] = useState<MarketplaceSettings>(DEFAULT_SETTINGS);
   const [sellerApplications, setSellerApplications] = useState<AdminSellerApplication[]>([]);
+  const [serverUsers, setServerUsers] = useState<ServerAdminUser[]>([]);
   const [productModeration, setProductModerationState] = useState<
     Record<string, { status: ModerationStatus; reason?: string; at: string; by: string }>
   >({});
@@ -588,71 +606,68 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Hydrate authoritative server admin records (payouts, returns, tickets, settings, audit logs) when admin signs in
-  useEffect(() => {
+  // Hydrate authoritative server admin records (users, payouts, returns, tickets, settings, audit logs) when admin signs in
+  const refreshOverview = async () => {
     if (!user || (user.role !== "admin" && user.role !== "super_admin")) return;
-    void fetch("/api/admin/overview", { headers: { Accept: "application/json", ...getAuthHeaders() } })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          payouts?: SellerPayout[];
-          returns?: ReturnRequest[];
-          tickets?: SupportTicket[];
-          categories?: MarketplaceCategory[];
-          staffMembers?: StaffMember[];
-          settings?: Partial<MarketplaceSettings>;
-          auditLogs?: AdminAuditLog[];
-        };
-        if (!data.ok) return;
-        if (Array.isArray(data.categories) && data.categories.length > 0) {
-          setCategories(data.categories);
-        }
-        if (Array.isArray(data.staffMembers) && data.staffMembers.length > 0) {
-          setStaffMembers((prev) => {
-            const map = new Map<string, StaffMember>();
-            for (const s of data.staffMembers!) map.set(s.id, s);
-            for (const s of prev) if (!map.has(s.id)) map.set(s.id, s);
-            return Array.from(map.values());
-          });
-        }
-        if (Array.isArray(data.payouts) && data.payouts.length > 0) {
-          setSellerPayouts((prev) => {
-            const map = new Map<string, SellerPayout>();
-            for (const p of data.payouts!) map.set(p.id, p);
-            for (const p of prev) if (!map.has(p.id)) map.set(p.id, p);
-            return Array.from(map.values());
-          });
-        }
-        if (Array.isArray(data.returns) && data.returns.length > 0) {
-          setReturnRequests((prev) => {
-            const map = new Map<string, ReturnRequest>();
-            for (const r of data.returns!) map.set(r.id, r);
-            for (const r of prev) if (!map.has(r.id)) map.set(r.id, r);
-            return Array.from(map.values());
-          });
-        }
-        if (Array.isArray(data.tickets) && data.tickets.length > 0) {
-          setSupportTickets((prev) => {
-            const map = new Map<string, SupportTicket>();
-            for (const t of data.tickets!) map.set(t.id, t);
-            for (const t of prev) if (!map.has(t.id)) map.set(t.id, t);
-            return Array.from(map.values());
-          });
-        }
-        if (data.settings) {
-          setSettings((prev) => ({ ...prev, ...data.settings }));
-        }
-        if (Array.isArray(data.auditLogs) && data.auditLogs.length > 0) {
-          setAuditLogs((prev) => {
-            const map = new Map<string, AdminAuditLog>();
-            for (const a of data.auditLogs!) map.set(a.id, a);
-            for (const a of prev) if (!map.has(a.id)) map.set(a.id, a);
-            return Array.from(map.values());
-          });
-        }
-      })
-      .catch(() => undefined);
+    try {
+      const res = await fetch("/api/admin/overview", {
+        headers: { Accept: "application/json", ...getAuthHeaders() },
+      });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        users?: ServerAdminUser[];
+        payouts?: SellerPayout[];
+        returns?: ReturnRequest[];
+        tickets?: SupportTicket[];
+        categories?: MarketplaceCategory[];
+        staffMembers?: StaffMember[];
+        settings?: Partial<MarketplaceSettings>;
+        auditLogs?: AdminAuditLog[];
+      };
+      if (!data.ok) return;
+      if (Array.isArray(data.users)) {
+        setServerUsers(data.users);
+      }
+      if (Array.isArray(data.categories) && data.categories.length > 0) {
+        setCategories(data.categories);
+      }
+      if (Array.isArray(data.staffMembers) && data.staffMembers.length > 0) {
+        setStaffMembers((prev) => {
+          const map = new Map<string, StaffMember>();
+          for (const s of data.staffMembers!) map.set(s.id, s);
+          for (const s of prev) if (!map.has(s.id)) map.set(s.id, s);
+          return Array.from(map.values());
+        });
+      }
+      if (Array.isArray(data.payouts)) {
+        setSellerPayouts(data.payouts);
+      }
+      if (Array.isArray(data.returns)) {
+        setReturnRequests(data.returns);
+        try {
+          localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(data.returns));
+        } catch {}
+      }
+      if (Array.isArray(data.tickets)) {
+        setSupportTickets(data.tickets);
+      }
+      if (data.settings) {
+        setSettings((prev) => ({ ...prev, ...data.settings }));
+      }
+      if (Array.isArray(data.auditLogs)) {
+        setAuditLogs(data.auditLogs);
+      }
+    } catch {
+      // ignore offline
+    }
+  };
+
+  useEffect(() => {
+    void refreshOverview();
+    const onGov = () => void refreshOverview();
+    window.addEventListener("frashioncart.governance-updated", onGov);
+    return () => window.removeEventListener("frashioncart.governance-updated", onGov);
   }, [getAuthHeaders, user?.id, user?.role]);
 
   const logAdminAction: AdminContextType["logAdminAction"] = ({
@@ -1552,6 +1567,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         categories,
         settings,
         sellerApplications,
+        serverUsers,
+        refreshOverview,
         loadSellerApplications,
         productModeration,
         logAdminAction,

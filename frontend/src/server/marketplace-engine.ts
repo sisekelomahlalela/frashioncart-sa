@@ -486,9 +486,14 @@ class MarketplaceEngine {
         if (existingSeed && existingSeed.id !== u.id && existingSeed.email === u.email) {
           this.users.delete(existingSeed.id);
         }
+        const preferEnvAdminHash =
+          (u.id === "admin-root" && Boolean(process.env.ADMIN_ROOT_PASSWORD)) ||
+          (u.id === "admin-finance" && Boolean(process.env.ADMIN_FINANCE_PASSWORD));
         this.users.set(u.id, {
           ...u,
-          passwordHash: u.passwordHash || existingSeed?.passwordHash || "",
+          passwordHash: preferEnvAdminHash
+            ? existingSeed!.passwordHash
+            : u.passwordHash || existingSeed?.passwordHash || "",
         });
       }
       this.products.clear();
@@ -1316,7 +1321,12 @@ class MarketplaceEngine {
 
     const user = this.users.get(session.sub);
     if (user) {
-      const storeName = String((input.storeDetails?.store_name as string) || user.brandName || "").trim();
+      const storeName = String(
+        (input.storeDetails?.brand_name as string) ||
+          (input.storeDetails?.store_name as string) ||
+          user.brandName ||
+          "",
+      ).trim();
       if (storeName) {
         user.brandName = storeName;
         user.brandSlug = storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -1328,7 +1338,12 @@ class MarketplaceEngine {
     }
 
     if (nextStatus === "submitted") {
-      const brandLabel = String((input.storeDetails?.store_name as string) || user?.brandName || session.email);
+      const brandLabel = String(
+        (input.storeDetails?.brand_name as string) ||
+          (input.storeDetails?.store_name as string) ||
+          user?.brandName ||
+          session.email,
+      );
       void this.dispatchSystemEmail({
         templateId: "seller_app_received",
         to: session.email,
@@ -1372,6 +1387,18 @@ class MarketplaceEngine {
     const resolvedUserId = app ? app.userId : sellerId;
     const seller = this.users.get(resolvedUserId);
     if (!seller) return { ok: false as const, status: 404, error: "Seller account not found." };
+    const resolvedBrandName = String(
+      (app?.storeDetails?.brand_name as string) ||
+        (app?.storeDetails?.store_name as string) ||
+        seller.brandName ||
+        "",
+    ).trim();
+    if (resolvedBrandName) {
+      seller.brandName = resolvedBrandName;
+      seller.brandSlug =
+        String((app?.storeDetails?.brand_slug as string) || "").trim() ||
+        resolvedBrandName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    }
     seller.role = "seller";
     seller.sellerStatus = "approved";
     seller.isActive = true;
@@ -1755,6 +1782,155 @@ class MarketplaceEngine {
     return Array.from(this.products.values()).filter(
       (p) => p.moderationStatus === "published" && !this.isSellerBlocked(p.ownerId),
     );
+  }
+
+  listPublicBrands() {
+    const slugifyBrand = (s: string) =>
+      s
+        .toLowerCase()
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+
+    const publicProducts = this.listPublicProducts();
+    const map = new Map<
+      string,
+      {
+        id: string;
+        slug: string;
+        name: string;
+        location: string;
+        tagline: string;
+        verified: boolean;
+        rating: number;
+        reviews: number;
+        createdAt: string;
+        logoUrl?: string;
+        bannerUrl?: string;
+        productsCount: number;
+      }
+    >();
+
+    const upsertEntry = (entry: {
+      id: string;
+      slug?: string;
+      name: string;
+      location?: string;
+      tagline?: string;
+      verified?: boolean;
+      rating?: number;
+      reviews?: number;
+      createdAt?: string;
+      logoUrl?: string;
+      bannerUrl?: string;
+      productsCount?: number;
+    }) => {
+      const cleanName = entry.name.trim();
+      if (!cleanName) return;
+      const slug = slugifyBrand(entry.slug?.trim() || cleanName);
+      if (!slug) return;
+      const existing = map.get(slug);
+      if (existing) {
+        if ((!existing.location || existing.location === "South Africa") && entry.location && entry.location !== "South Africa") {
+          existing.location = entry.location;
+        }
+        if ((!existing.tagline || existing.tagline.includes("fashion")) && entry.tagline) {
+          existing.tagline = entry.tagline;
+        }
+        if (entry.logoUrl && !existing.logoUrl) existing.logoUrl = entry.logoUrl;
+        if (entry.bannerUrl && !existing.bannerUrl) existing.bannerUrl = entry.bannerUrl;
+        if (entry.verified) existing.verified = true;
+        if (entry.productsCount) existing.productsCount += entry.productsCount;
+        return;
+      }
+      map.set(slug, {
+        id: entry.id || slug,
+        slug,
+        name: cleanName,
+        location: entry.location || "South Africa",
+        tagline: entry.tagline || "Independent South African fashion label",
+        verified: entry.verified ?? true,
+        rating: entry.rating ?? 5.0,
+        reviews: entry.reviews ?? 1,
+        createdAt: entry.createdAt || new Date().toISOString(),
+        logoUrl: entry.logoUrl,
+        bannerUrl: entry.bannerUrl,
+        productsCount: entry.productsCount || 0,
+      });
+    };
+
+    for (const app of this.sellerApplications.values()) {
+      if (app.status !== "approved") continue;
+      if (this.isSellerBlocked(app.userId)) continue;
+      const store = app.storeDetails || {};
+      const personal = app.personalDetails || {};
+      const name = String(
+        (store.brand_name as string) || (store.store_name as string) || this.users.get(app.userId)?.brandName || "",
+      ).trim();
+      if (!name) continue;
+      const city = personal.city ? `${String(personal.city)}, South Africa` : "South Africa";
+      upsertEntry({
+        id: app.id,
+        slug: (store.brand_slug as string) || slugifyBrand(name),
+        name,
+        location: city,
+        tagline: (store.tagline as string) || "Verified independent South African atelier",
+        verified: true,
+        logoUrl: typeof store.logo_url === "string" ? store.logo_url : undefined,
+        bannerUrl: typeof store.banner_url === "string" ? store.banner_url : undefined,
+        createdAt: app.createdAt,
+      });
+    }
+
+    for (const u of this.users.values()) {
+      if (u.role === "seller" && u.sellerStatus === "approved" && u.isActive && u.brandName) {
+        upsertEntry({
+          id: u.id,
+          slug: u.brandSlug || slugifyBrand(u.brandName),
+          name: u.brandName,
+          location: "South Africa",
+          tagline: "Verified independent South African fashion label",
+          verified: true,
+          createdAt: u.createdAt,
+        });
+      }
+    }
+
+    for (const p of publicProducts) {
+      if (!p.brand?.trim()) continue;
+      upsertEntry({
+        id: p.brandSlug || slugifyBrand(p.brand),
+        slug: p.brandSlug || slugifyBrand(p.brand),
+        name: p.brand,
+        verified: true,
+        rating: 5.0,
+        createdAt: p.createdAt,
+        productsCount: 1,
+      });
+    }
+
+    return Array.from(map.values());
+  }
+
+  getPublicBrandBySlug(slug: string) {
+    const clean = slug
+      .toLowerCase()
+      .trim()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const brands = this.listPublicBrands();
+    const brand = brands.find((b) => b.slug.toLowerCase() === clean);
+    if (!brand) return null;
+    const products = this.listPublicProducts().filter(
+      (p) =>
+        p.brandSlug.toLowerCase() === clean ||
+        p.brand.toLowerCase() === brand.name.toLowerCase(),
+    );
+    return { brand, products };
   }
 
   createProduct(
@@ -3011,6 +3187,73 @@ class MarketplaceEngine {
       reason: notes,
     });
     return { ok: true as const, returnRequest: existing };
+  }
+
+  listReturnsForSession(session: SessionClaims): ServerReturnRequest[] {
+    if (isAdminRole(session.role)) {
+      return Array.from(this.returns.values());
+    }
+    return Array.from(this.returns.values()).filter(
+      (r) =>
+        r.customerId === session.sub ||
+        r.customerEmail.toLowerCase() === session.email.toLowerCase(),
+    );
+  }
+
+  createReturnRequest(
+    session: SessionClaims,
+    input: {
+      orderId: string;
+      itemId: string;
+      reason: string;
+      notes?: string;
+    },
+  ) {
+    const order = this.orders.get(input.orderId);
+    if (!order) return { ok: false as const, status: 404, error: "Order not found." };
+    if (!isAdminRole(session.role) && order.customerId !== session.sub) {
+      return { ok: false as const, status: 403, error: "Forbidden." };
+    }
+    const item = order.items.find((i) => i.id === input.itemId);
+    if (!item) return { ok: false as const, status: 404, error: "Order item not found." };
+    if (!input.reason?.trim()) {
+      return { ok: false as const, status: 400, error: "Return reason is required." };
+    }
+
+    const ret: ServerReturnRequest = {
+      id: `ret_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`,
+      returnNumber: `RET-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      itemId: item.id,
+      customerId: session.sub,
+      customerName: order.customerName,
+      customerEmail: order.customerEmail,
+      productId: item.productId,
+      productName: item.productName,
+      brandName: item.brandName,
+      quantity: item.quantity,
+      refundAmount: item.lineTotal,
+      reason: input.reason.trim(),
+      notes: input.notes?.trim() || undefined,
+      status: "requested",
+      requestedAt: new Date().toISOString(),
+    };
+    this.returns.set(ret.id, ret);
+    this.trackWrite(dbUpsertReturnRequest(ret));
+    this.appendAudit({
+      actorId: session.sub,
+      actorEmail: session.email,
+      actorName: session.firstName || session.email,
+      actorRole: session.role,
+      category: "return",
+      action: "RETURN_REQUESTED",
+      targetId: ret.id,
+      targetName: ret.returnNumber,
+      details: `Return requested for Order #${order.orderNumber} (${item.productName}).`,
+      reason: ret.reason,
+    });
+    return { ok: true as const, returnRequest: ret };
   }
 
   processPayout(

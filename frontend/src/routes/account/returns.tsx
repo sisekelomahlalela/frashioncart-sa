@@ -46,7 +46,7 @@ export type ReturnRequest = {
 const RETURNS_STORAGE_KEY = "frashioncart.returns";
 
 function ReturnsPage() {
-  const { user } = useAuth();
+  const { user, getAuthHeaders } = useAuth();
   const { orders } = useOrders();
   const [returns, setReturns] = useState<ReturnRequest[]>([]);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -86,6 +86,25 @@ function ReturnsPage() {
 
     loadReturns();
 
+    // Sync authoritative return requests from backend API & Supabase
+    if (user?.id) {
+      void fetch("/api/returns", { headers: { Accept: "application/json", ...getAuthHeaders() } })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            returns?: ReturnRequest[];
+          };
+          if (data.ok && Array.isArray(data.returns)) {
+            setReturns(data.returns);
+            try {
+              localStorage.setItem(RETURNS_STORAGE_KEY, JSON.stringify(data.returns));
+            } catch {}
+          }
+        })
+        .catch(() => undefined);
+    }
+
     // Connect to Supabase when configured
     void fetchRemoteReturns().then((remote) => {
       if (remote && remote.length > 0) {
@@ -111,7 +130,7 @@ function ReturnsPage() {
       window.removeEventListener("storage", handleUpdate);
       window.removeEventListener("frashioncart.return-updated", handleUpdate);
     };
-  }, []);
+  }, [getAuthHeaders, user?.id]);
 
   const persistReturns = (next: ReturnRequest[]) => {
     setReturns(next);
@@ -131,7 +150,7 @@ function ReturnsPage() {
   const selectedOrder = orders.find((o) => o.id === selectedOrderId);
   const selectedItem = selectedOrder?.items.find((i) => i.id === selectedItemId);
 
-  const handleCreateReturn = (e: React.FormEvent) => {
+  const handleCreateReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !selectedOrder || !selectedItem) {
       setMessage({ type: "error", text: "Please select an order and item to return." });
@@ -139,9 +158,36 @@ function ReturnsPage() {
     }
 
     setSaving(true);
+    let serverRet: Partial<ReturnRequest> | undefined;
+    try {
+      const resp = await fetch("/api/returns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({
+          orderId: selectedOrder.id,
+          itemId: selectedItem.id,
+          reason: returnReason,
+          notes: returnNotes.trim() || undefined,
+        }),
+      });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as { returnRequest?: Partial<ReturnRequest> };
+        serverRet = data.returnRequest;
+      } else if (resp.status >= 400) {
+        const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+        setSaving(false);
+        setMessage({ type: "error", text: errData.error || "Could not submit return request." });
+        return;
+      }
+    } catch {
+      // Offline fallback continues cleanly below
+    }
+
     const newReturn: ReturnRequest = {
-      id: `ret_${Date.now().toString(36)}`,
-      returnNumber: `RET-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+      id: serverRet?.id || `ret_${Date.now().toString(36)}`,
+      returnNumber:
+        serverRet?.returnNumber ||
+        `RET-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
       orderId: selectedOrder.id,
       orderNumber: selectedOrder.orderNumber,
       customerId: user.id,
@@ -159,8 +205,8 @@ function ReturnsPage() {
       notes: returnNotes.trim() || undefined,
       customerNotes: returnNotes.trim() || undefined,
       status: "requested",
-      refundAmount: selectedItem.lineTotal,
-      requestedAt: new Date().toISOString(),
+      refundAmount: serverRet?.refundAmount ?? selectedItem.lineTotal,
+      requestedAt: serverRet?.requestedAt || new Date().toISOString(),
       courier: "Courier Guy Return Service",
     };
 
@@ -170,6 +216,7 @@ function ReturnsPage() {
     try {
       window.dispatchEvent(new Event("storage"));
       window.dispatchEvent(new Event("frashioncart.return-submitted"));
+      window.dispatchEvent(new Event("frashioncart.governance-updated"));
     } catch {}
     setSaving(false);
     setShowCreateModal(false);

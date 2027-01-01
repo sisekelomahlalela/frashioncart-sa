@@ -290,21 +290,25 @@ export async function saveSellerDraft(draft: SellerApplicationDraft) {
   saveApplications(applications);
 
   // Sync draft to authoritative server API & Supabase if configured
-  if (typeof window !== "undefined") {
-    void fetch("/api/seller-applications", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...getOptionalAuthHeaders() },
-      body: JSON.stringify({
-        id: application.id,
-        applicationNumber: application.application_number,
-        sellerType: application.seller_type,
-        country: application.country,
-        status: "draft",
-        personalDetails: application.personal_details,
-        businessDetails: application.business_details,
-        storeDetails: application.store_details,
-      }),
-    }).catch(() => undefined);
+  if (typeof window !== "undefined" && typeof fetch === "function") {
+    try {
+      await fetch("/api/seller-applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getOptionalAuthHeaders() },
+        body: JSON.stringify({
+          id: application.id,
+          applicationNumber: application.application_number,
+          sellerType: application.seller_type,
+          country: application.country,
+          status: "draft",
+          personalDetails: application.personal_details,
+          businessDetails: application.business_details,
+          storeDetails: application.store_details,
+        }),
+      });
+    } catch {
+      // Ignore offline unit harness errors
+    }
   }
   void upsertRemoteSellerApplication(application);
 
@@ -428,21 +432,31 @@ export async function submitSellerApplication(applicationId: string) {
   saveApplications(applications);
 
   // Sync submitted dossier to authoritative server API & Supabase cloud
-  if (typeof window !== "undefined") {
-    void fetch("/api/seller-applications", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...getOptionalAuthHeaders() },
-      body: JSON.stringify({
-        id: updated.id,
-        applicationNumber: updated.application_number,
-        sellerType: updated.seller_type,
-        country: updated.country,
-        status: "submitted",
-        personalDetails: updated.personal_details,
-        businessDetails: updated.business_details,
-        storeDetails: updated.store_details,
-      }),
-    }).catch(() => undefined);
+  if (typeof window !== "undefined" && typeof fetch === "function") {
+    try {
+      const resp = await fetch("/api/seller-applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getOptionalAuthHeaders() },
+        body: JSON.stringify({
+          id: updated.id,
+          applicationNumber: updated.application_number,
+          sellerType: updated.seller_type,
+          country: updated.country,
+          status: "submitted",
+          personalDetails: updated.personal_details,
+          businessDetails: updated.business_details,
+          storeDetails: updated.store_details,
+        }),
+      });
+      if (resp.status >= 400) {
+        const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || "Could not submit seller application.");
+      }
+    } catch (err) {
+      if (import.meta.env.PROD && err instanceof Error) {
+        throw err;
+      }
+    }
   }
   void upsertRemoteSellerApplication(updated);
 

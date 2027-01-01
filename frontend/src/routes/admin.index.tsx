@@ -122,6 +122,8 @@ function AdminDashboard() {
   const [trackingCarrier, setTrackingCarrier] = useState("The Courier Guy");
   const [trackingNumber, setTrackingNumber] = useState("");
   const [codReceiptNumber, setCodReceiptNumber] = useState("");
+  const [isCollectingCod, setIsCollectingCod] = useState(false);
+  const [isRefundingOrder, setIsRefundingOrder] = useState(false);
   const [selectedReturn, setSelectedReturn] = useState<any | null>(null);
   const [returnNotes, setReturnNotes] = useState("");
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
@@ -297,9 +299,15 @@ function AdminDashboard() {
       });
     });
 
-    // 2. Registered accounts with seller intent or seller role
-    const allAccounts = getRegisteredAccounts();
-    allAccounts.forEach((acc) => {
+    // 2. Registered accounts with seller intent or seller role (server authoritative + local cache)
+    const serverAccountsMap = new Map<string, any>();
+    for (const acc of getRegisteredAccounts()) {
+      serverAccountsMap.set(acc.id, acc);
+    }
+    for (const su of admin.serverUsers) {
+      serverAccountsMap.set(su.id, { ...(serverAccountsMap.get(su.id) || {}), ...su });
+    }
+    serverAccountsMap.forEach((acc) => {
       if ((acc.role === "seller" || acc.brandName || acc.pendingSellerOnboarding) && !seenIds.has(acc.id)) {
         seenIds.add(acc.id);
         const brandName = acc.brandName || acc.storeName || acc.fullName || "Independent Brand";
@@ -352,7 +360,7 @@ function AdminDashboard() {
     });
 
     return list;
-  }, [admin.sellerApplications, products, orders]);
+  }, [admin.sellerApplications, admin.serverUsers, products, orders]);
 
   // Dynamic seller finances computed from real orders and settlements
   const sellerFinancials = useMemo(() => {
@@ -409,17 +417,28 @@ function AdminDashboard() {
       });
   }, [sellersList, orders, admin.sellerPayouts, admin.settings.platformCommissionRate]);
 
-  // Dynamic customer list from registered accounts and real order history
+  // Dynamic customer list from server PostgreSQL profiles, local registered accounts, and order history
   const customerList = useMemo(() => {
-    const accounts = getRegisteredAccounts().filter(
-      (a) => a.role === "customer" || (!a.role.includes("admin") && a.role !== "seller"),
-    );
+    const mergedMap = new Map<string, any>();
+    for (const acc of getRegisteredAccounts()) {
+      if (acc.role === "customer" || (!acc.role.includes("admin") && acc.role !== "seller")) {
+        mergedMap.set(acc.email.toLowerCase(), acc);
+      }
+    }
+    for (const su of admin.serverUsers) {
+      if (su.role === "customer" || (!su.role.includes("admin") && su.role !== "seller")) {
+        mergedMap.set(su.email.toLowerCase(), {
+          ...(mergedMap.get(su.email.toLowerCase()) || {}),
+          ...su,
+        });
+      }
+    }
     const orderCustomers = new Map<
       string,
       { id: string; name: string; email: string; city: string; orders: number; spend: number; active: boolean }
     >();
 
-    accounts.forEach((acc) => {
+    mergedMap.forEach((acc) => {
       orderCustomers.set(acc.email.toLowerCase(), {
         id: acc.id,
         name: acc.fullName || `${acc.firstName} ${acc.lastName}`.trim() || acc.email,
@@ -452,7 +471,7 @@ function AdminDashboard() {
     });
 
     return Array.from(orderCustomers.values());
-  }, [orders, admin.auditLogs]);
+  }, [orders, admin.auditLogs, admin.serverUsers]);
 
   // Dynamic reviews list from product reviews store
   const reviewsList = useMemo(() => {
@@ -733,7 +752,7 @@ function AdminDashboard() {
                     </div>
                     <div className="flex items-center gap-2 text-emerald-400">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
-                      <span>PayFast & Yoco 3D-Secure 2.0 Enabled</span>
+                      <span>Cash on Delivery (COD) Active · R15,000 Cap</span>
                     </div>
                     <div className="flex items-center gap-2 text-emerald-400">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -2626,25 +2645,77 @@ function AdminDashboard() {
                     className="flex-1 rounded border border-white/20 bg-black/40 px-3 py-1.5 text-xs text-white outline-none"
                   />
                   <button
+                    disabled={isCollectingCod}
                     onClick={async () => {
-                      await markCodPaymentCollected(
-                        selectedOrder.id,
-                        codReceiptNumber.trim() || undefined,
-                      );
-                      admin.logAdminAction({
-                        category: "finance",
-                        action: "COD_PAYMENT_COLLECTED",
-                        targetId: selectedOrder.id,
-                        details: `Confirmed Cash on Delivery collection of ${formatZAR(selectedOrder.totalAmount)} for Order #${selectedOrder.orderNumber}. Ref: ${codReceiptNumber || "CASH-VERIFIED"}`,
-                      });
-                      setSelectedOrder(null);
-                      showNotification("COD Payment collection verified.");
+                      if (isCollectingCod) return;
+                      setIsCollectingCod(true);
+                      try {
+                        await markCodPaymentCollected(
+                          selectedOrder.id,
+                          codReceiptNumber.trim() || undefined,
+                        );
+                        admin.logAdminAction({
+                          category: "finance",
+                          action: "COD_PAYMENT_COLLECTED",
+                          targetId: selectedOrder.id,
+                          details: `Confirmed Cash on Delivery collection of ${formatZAR(selectedOrder.totalAmount)} for Order #${selectedOrder.orderNumber}. Ref: ${codReceiptNumber || "CASH-VERIFIED"}`,
+                        });
+                        setSelectedOrder(null);
+                        showNotification("COD Payment collection verified.");
+                      } finally {
+                        setIsCollectingCod(false);
+                      }
                     }}
-                    className="rounded bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400"
+                    className="rounded bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400 disabled:opacity-50"
                   >
-                    Confirm Collection
+                    {isCollectingCod ? "Confirming..." : "Confirm Collection"}
                   </button>
                 </div>
+              </div>
+            )}
+
+            {/* Refund & Inventory Restoration for paid orders */}
+            {selectedOrder.paymentStatus === "paid" && selectedOrder.status !== "refunded" && (
+              <div className="rounded border border-blue-500/30 bg-blue-500/10 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <div className="font-semibold text-blue-300">Paid Order Refund & Inventory Restoration</div>
+                  <p className="text-blue-200/70">Refund {formatZAR(selectedOrder.totalAmount)} and restore item stock atomically.</p>
+                </div>
+                <button
+                  disabled={isRefundingOrder}
+                  onClick={async () => {
+                    if (isRefundingOrder) return;
+                    if (!confirm(`Process refund of ${formatZAR(selectedOrder.totalAmount)} for Order #${selectedOrder.orderNumber} and restore stock?`)) {
+                      return;
+                    }
+                    setIsRefundingOrder(true);
+                    try {
+                      const resp = await fetch("/api/admin/refunds", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+                        body: JSON.stringify({
+                          orderId: selectedOrder.id,
+                          reason: "Refund processed from Admin Order Governance",
+                          restock: true,
+                        }),
+                      });
+                      const resData = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+                      if (!resp.ok || !resData.ok) {
+                        showNotification(resData.error || "Could not process refund.");
+                        return;
+                      }
+                      window.dispatchEvent(new Event("frashioncart.governance-updated"));
+                      await admin.refreshOverview();
+                      setSelectedOrder(null);
+                      showNotification(`Refund settled and stock restored for Order #${selectedOrder.orderNumber}.`);
+                    } finally {
+                      setIsRefundingOrder(false);
+                    }
+                  }}
+                  className="rounded bg-blue-500 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-400 disabled:opacity-50"
+                >
+                  {isRefundingOrder ? "Refunding..." : `Refund ${formatZAR(selectedOrder.totalAmount)}`}
+                </button>
               </div>
             )}
 

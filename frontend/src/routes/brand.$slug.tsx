@@ -47,21 +47,30 @@ function BrandStore() {
 
   useEffect(() => {
     let cancelled = false;
-    void getPublicBrands(all)
-      .then((res) => {
-        if (!cancelled) {
-          setBrands(res);
-          setLoaded(true);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setBrands([]);
-          setLoaded(true);
-        }
-      });
+    const refreshBrands = () => {
+      void getPublicBrands(all)
+        .then((res) => {
+          if (!cancelled) {
+            setBrands(res);
+            setLoaded(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setBrands([]);
+            setLoaded(true);
+          }
+        });
+    };
+    refreshBrands();
+    window.addEventListener("frashioncart.governance-updated", refreshBrands);
+    window.addEventListener("frashioncart.storefront-deleted", refreshBrands);
+    window.addEventListener("frashioncart.seller-application-updated", refreshBrands);
     return () => {
       cancelled = true;
+      window.removeEventListener("frashioncart.governance-updated", refreshBrands);
+      window.removeEventListener("frashioncart.storefront-deleted", refreshBrands);
+      window.removeEventListener("frashioncart.seller-application-updated", refreshBrands);
     };
   }, [all]);
 

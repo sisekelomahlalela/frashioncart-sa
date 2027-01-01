@@ -386,6 +386,17 @@ async function routeServerApiRequest(
     return jsonResponse({ error: "Method Not Allowed" }, 405);
   }
 
+  if (pathname === "/api/brands" && method === "GET") {
+    return jsonResponse({ ok: true, brands: marketplaceEngine.listPublicBrands() });
+  }
+
+  const brandSlugMatch = pathname.match(/^\/api\/brands\/([^/]+)$/);
+  if (brandSlugMatch && method === "GET") {
+    const found = marketplaceEngine.getPublicBrandBySlug(decodeURIComponent(brandSlugMatch[1]));
+    if (!found) return jsonResponse({ ok: false, error: "Brand not found." }, 404);
+    return jsonResponse({ ok: true, ...found });
+  }
+
   if (pathname === "/api/categories" && method === "GET") {
     return jsonResponse({
       ok: true,
@@ -723,6 +734,28 @@ async function routeServerApiRequest(
   }
 
   // ── 5. MESSAGING & SUPPORT TICKETS ──────────────────────────────────────────
+
+  if (pathname === "/api/returns") {
+    const session = await requireAuthSession(request);
+    if (session instanceof Response) return session;
+    if (method === "GET") {
+      return jsonResponse({ ok: true, returns: marketplaceEngine.listReturnsForSession(session) });
+    }
+    if (method === "POST") {
+      const body = await readJsonBody<{
+        orderId: string;
+        itemId: string;
+        reason: string;
+        notes?: string;
+      }>(request);
+      if (!body?.orderId || !body?.itemId || !body?.reason) {
+        return jsonResponse({ ok: false, error: "orderId, itemId, and reason are required." }, 400);
+      }
+      const res = marketplaceEngine.createReturnRequest(session, body);
+      return jsonResponse(res, res.ok ? 201 : res.status);
+    }
+    return jsonResponse({ error: "Method Not Allowed" }, 405);
+  }
 
   if (pathname === "/api/tickets") {
     const session = await requireAuthSession(request);

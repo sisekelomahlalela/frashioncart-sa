@@ -139,28 +139,32 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
     }
 
     // Connect to backend API and Supabase when configured
-    void fetch("/api/products", { headers: { Accept: "application/json" } })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          products?: StoredProduct[];
-        };
-        if (!data.ok || !Array.isArray(data.products)) return;
-        const currentDeleted = getDeletedProductIds();
-        const cleanRemote = data.products.filter(
-          (p) =>
-            p &&
-            !currentDeleted.has(String(p.id)) &&
-            !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
-            !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase()),
-        );
-        setUserProducts(cleanRemote);
-        try {
-          localStorage.setItem(KEY, JSON.stringify(cleanRemote));
-        } catch {}
-      })
-      .catch(() => undefined);
+    const syncRemoteProducts = () => {
+      void fetch("/api/products", { headers: { Accept: "application/json" } })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            products?: StoredProduct[];
+          };
+          if (!data.ok || !Array.isArray(data.products)) return;
+          const currentDeleted = getDeletedProductIds();
+          const cleanRemote = data.products.filter(
+            (p) =>
+              p &&
+              !currentDeleted.has(String(p.id)) &&
+              !LEGACY_MOCK_PRODUCT_IDS.has(String(p.id)) &&
+              !LEGACY_MOCK_NAMES.has((p.name || "").toLowerCase()),
+          );
+          setUserProducts(cleanRemote);
+          try {
+            localStorage.setItem(KEY, JSON.stringify(cleanRemote));
+          } catch {}
+        })
+        .catch(() => undefined);
+    };
+
+    syncRemoteProducts();
 
     void fetchRemoteProducts().then((remote) => {
       if (remote !== null) {
@@ -180,7 +184,10 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
         }
       }
     });
-    const handleGovernanceSync = () => setGovernanceRevision((v) => v + 1);
+    const handleGovernanceSync = () => {
+      setGovernanceRevision((v) => v + 1);
+      syncRemoteProducts();
+    };
     const handleStorefrontDeleted = (ev: Event) => {
       const detail = (ev as CustomEvent<{ userId?: string; targetId?: string }>).detail;
       if (detail?.userId || detail?.targetId) {
@@ -195,6 +202,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
         });
       }
       setGovernanceRevision((v) => v + 1);
+      syncRemoteProducts();
     };
     window.addEventListener("storage", handleGovernanceSync);
     window.addEventListener("frashioncart.governance-updated", handleGovernanceSync);

@@ -165,26 +165,25 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     }
 
     // Connect to backend API and Supabase when configured
-    if (user?.id) {
+    const syncRemoteOrders = () => {
+      if (!user?.id) return;
       void fetch("/api/orders", { headers: { Accept: "application/json", ...getAuthHeaders() } })
         .then(async (res) => {
           if (!res.ok) return;
-          const data = (await res.json().catch(() => ({}))) as { orders?: Order[] };
-          const serverOrders = data.orders;
-          if (!serverOrders || serverOrders.length === 0) return;
-          setOrders((prev) => {
-            const map = new Map<string, Order>();
-            for (const o of serverOrders) map.set(o.id, o);
-            for (const o of prev) if (!map.has(o.id)) map.set(o.id, o);
-            const merged = Array.from(map.values());
-            try {
-              localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(merged));
-            } catch {}
-            return merged;
-          });
+          const data = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            orders?: Order[];
+          };
+          if (!data.ok || !Array.isArray(data.orders)) return;
+          setOrders(data.orders);
+          try {
+            localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(data.orders));
+          } catch {}
         })
         .catch(() => undefined);
-    }
+    };
+
+    syncRemoteOrders();
 
     void fetchRemoteOrders().then((remote) => {
       if (remote && remote.length > 0) {
@@ -214,7 +213,15 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         });
       }
     });
-  }, [getAuthHeaders, user?.id]);
+
+    const handleSync = () => syncRemoteOrders();
+    window.addEventListener("frashioncart.governance-updated", handleSync);
+    window.addEventListener("frashioncart.storefront-deleted", handleSync);
+    return () => {
+      window.removeEventListener("frashioncart.governance-updated", handleSync);
+      window.removeEventListener("frashioncart.storefront-deleted", handleSync);
+    };
+  }, [getAuthHeaders, user?.id, user?.role]);
 
   const persist = (next: Order[]) => {
     setOrders(next);
